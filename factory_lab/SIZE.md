@@ -1,6 +1,6 @@
 # Factory Lab 배포 크기와 실행 성능
 
-이 페이지의 표는 예지보전을 추가하기 전의 최적화 기록입니다. [승인 재확인과 정책 비교](POLICY_AUDIT.md)를 포함한 기본 단일 파일은 171,549바이트, 고압축 단일 파일은 159,497바이트입니다. [새 기능의 비용과 기존 동작 비교](MAINTENANCE_COST.md)를 참고하세요.
+이 페이지의 표는 예지보전을 추가하기 전의 최적화 기록입니다. [정책 비교 최적화](MAINTENANCE_COST.md) 후 기본 단일 파일은 171,998바이트, 고압축 단일 파일은 159,943바이트입니다. 빌드별 크기와 SHA-256은 [측정 파일](benchmarks/maintenance_optimization.json)에 있습니다.
 
 [기준 버전 9397623](https://github.com/Pyeong-an/open-mes-korea/commit/9397623)과 [경량 빌드 36e23d6](https://github.com/Pyeong-an/open-mes-korea/commit/36e23d6)를 비교했다. [측정값과 결과 해시](benchmarks/size.json)를 함께 제공한다.
 
