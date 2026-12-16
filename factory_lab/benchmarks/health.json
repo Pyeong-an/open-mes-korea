@@ -1,0 +1,684 @@
+{
+  "synthetic": true,
+  "model": "health-lab-1",
+  "sha256": {
+    "health.py": "80b28fa29552dbaba10a146593a0a2fba3a9d32419b523132203f0de451a11b3",
+    "health_model.py": "c4c90caa83e7b7c26bede2d1bc7519af15ca539245703f5e245f4fae8087fe44",
+    "health_config.py": "1644cbe797ff1f15d90b4c071c580f5699aa4ba52e845f151ec6cb083da56bce",
+    "wear.py": "a1137d6b2b842d465615b33c6449d15a098f240cc09c98f9fb751190d7981953",
+    "engine.py": "0dbe98733d155016366e6dfd862e4b75dca96c8a85fc67869c959877414c2d86",
+    "train_health.py": "30b5e07f4cde26f6a885b45b9d0aa984164231fc8a9abf3c207ed879ec7ec2b6",
+    "evaluate_health.py": "5974dc14db82659f9d6af4e44fe6ad6c1e27275abcc874e4ca4fc4303eae6d55"
+  },
+  "splits": {
+    "fit": [
+      1000000,
+      72,
+      3
+    ],
+    "calibrate": [
+      2000000,
+      60,
+      24
+    ],
+    "test": [
+      3000000,
+      120,
+      102
+    ]
+  },
+  "lead_inclusive": [
+    10,
+    30
+  ],
+  "thresholds": {
+    "knn": 4.7445470719,
+    "three_sigma": 4.1022456559,
+    "trend": 7.4519758161,
+    "level": 0.7637984686,
+    "anomaly": 0.09754864,
+    "logistic": 0.9014469888
+  },
+  "normal_blocks": 102,
+  "normal_seconds": {
+    "total": 459000,
+    "hold": 816,
+    "running": 366544,
+    "idle": 91640
+  },
+  "observed_seconds": 511081,
+  "held_seconds": 4656,
+  "hold_fraction": 0.00911,
+  "healthy_alarm_burden": {
+    "knn": {
+      "false_per_100h": 0.0,
+      "running_starts": 0,
+      "running_seconds": 0,
+      "idle_starts": 0,
+      "idle_seconds": 0
+    },
+    "three_sigma": {
+      "false_per_100h": 0.0,
+      "running_starts": 0,
+      "running_seconds": 0,
+      "idle_starts": 0,
+      "idle_seconds": 0
+    },
+    "trend": {
+      "false_per_100h": 0.0,
+      "running_starts": 0,
+      "running_seconds": 0,
+      "idle_starts": 0,
+      "idle_seconds": 0
+    },
+    "level": {
+      "false_per_100h": 0.0,
+      "running_starts": 0,
+      "running_seconds": 0,
+      "idle_starts": 0,
+      "idle_seconds": 0
+    },
+    "logistic": {
+      "false_per_100h": 0.0,
+      "running_starts": 0,
+      "running_seconds": 0,
+      "idle_starts": 0,
+      "idle_seconds": 0
+    },
+    "original_knn": {
+      "false_per_100h": 2.94644,
+      "running_starts": 3,
+      "running_seconds": 3,
+      "idle_starts": 2,
+      "idle_seconds": 2
+    },
+    "original_three_sigma": {
+      "false_per_100h": 0.0,
+      "running_starts": 0,
+      "running_seconds": 0,
+      "idle_starts": 0,
+      "idle_seconds": 0
+    },
+    "temporal": {
+      "false_per_100h": 0.0,
+      "running_starts": 0,
+      "running_seconds": 0,
+      "idle_starts": 0,
+      "idle_seconds": 0
+    }
+  },
+  "anomaly_after_onset": {
+    "original_knn": {
+      "trials": 360,
+      "detected": 360,
+      "median_delay_s": 14.0,
+      "wilson_95": [
+        0.98944,
+        1
+      ]
+    },
+    "original_three_sigma": {
+      "trials": 360,
+      "detected": 360,
+      "median_delay_s": 29.0,
+      "wilson_95": [
+        0.98944,
+        1
+      ]
+    },
+    "temporal": {
+      "trials": 360,
+      "detected": 360,
+      "median_delay_s": 9.0,
+      "wilson_95": [
+        0.98944,
+        1
+      ]
+    }
+  },
+  "sudden": {
+    "trials": 120,
+    "original_knn_at_stop": 120
+  },
+  "forecast": {
+    "knn": {
+      "total": {
+        "trials": 480,
+        "hits": 307,
+        "early": 26,
+        "late": 27,
+        "miss": 120,
+        "recall": 0.63958,
+        "wilson_95": [
+          0.59568,
+          0.68127
+        ],
+        "median_s": 18,
+        "p10_s": 12
+      },
+      "with_precursor": {
+        "trials": 360,
+        "hits": 307,
+        "early": 26,
+        "late": 27,
+        "miss": 0,
+        "recall": 0.85278,
+        "wilson_95": [
+          0.81246,
+          0.88565
+        ],
+        "median_s": 18,
+        "p10_s": 12
+      },
+      "starts": 360,
+      "precision": 0.85278,
+      "by_kind": {
+        "slow": {
+          "trials": 120,
+          "hits": 100,
+          "early": 20,
+          "late": 0,
+          "miss": 0,
+          "recall": 0.83333,
+          "wilson_95": [
+            0.75655,
+            0.88944
+          ],
+          "median_s": 22.0,
+          "p10_s": 15
+        },
+        "fast": {
+          "trials": 120,
+          "hits": 95,
+          "early": 0,
+          "late": 25,
+          "miss": 0,
+          "recall": 0.79167,
+          "wilson_95": [
+            0.71052,
+            0.85472
+          ],
+          "median_s": 13,
+          "p10_s": 10
+        },
+        "intermittent": {
+          "trials": 120,
+          "hits": 112,
+          "early": 6,
+          "late": 2,
+          "miss": 0,
+          "recall": 0.93333,
+          "wilson_95": [
+            0.87395,
+            0.96583
+          ],
+          "median_s": 19.5,
+          "p10_s": 14
+        },
+        "sudden": {
+          "trials": 120,
+          "hits": 0,
+          "early": 0,
+          "late": 0,
+          "miss": 120,
+          "recall": 0.0,
+          "wilson_95": [
+            0,
+            0.03102
+          ],
+          "median_s": null,
+          "p10_s": null
+        }
+      }
+    },
+    "three_sigma": {
+      "total": {
+        "trials": 480,
+        "hits": 317,
+        "early": 17,
+        "late": 26,
+        "miss": 120,
+        "recall": 0.66042,
+        "wilson_95": [
+          0.61693,
+          0.70136
+        ],
+        "median_s": 18,
+        "p10_s": 12
+      },
+      "with_precursor": {
+        "trials": 360,
+        "hits": 317,
+        "early": 17,
+        "late": 26,
+        "miss": 0,
+        "recall": 0.88056,
+        "wilson_95": [
+          0.84297,
+          0.9101
+        ],
+        "median_s": 18,
+        "p10_s": 12
+      },
+      "starts": 360,
+      "precision": 0.88056,
+      "by_kind": {
+        "slow": {
+          "trials": 120,
+          "hits": 108,
+          "early": 12,
+          "late": 0,
+          "miss": 0,
+          "recall": 0.9,
+          "wilson_95": [
+            0.83332,
+            0.94187
+          ],
+          "median_s": 22.0,
+          "p10_s": 15
+        },
+        "fast": {
+          "trials": 120,
+          "hits": 98,
+          "early": 0,
+          "late": 22,
+          "miss": 0,
+          "recall": 0.81667,
+          "wilson_95": [
+            0.73799,
+            0.8757
+          ],
+          "median_s": 13.0,
+          "p10_s": 10
+        },
+        "intermittent": {
+          "trials": 120,
+          "hits": 111,
+          "early": 5,
+          "late": 4,
+          "miss": 0,
+          "recall": 0.925,
+          "wilson_95": [
+            0.86359,
+            0.96004
+          ],
+          "median_s": 19,
+          "p10_s": 14
+        },
+        "sudden": {
+          "trials": 120,
+          "hits": 0,
+          "early": 0,
+          "late": 0,
+          "miss": 120,
+          "recall": 0.0,
+          "wilson_95": [
+            0,
+            0.03102
+          ],
+          "median_s": null,
+          "p10_s": null
+        }
+      }
+    },
+    "trend": {
+      "total": {
+        "trials": 480,
+        "hits": 303,
+        "early": 30,
+        "late": 27,
+        "miss": 120,
+        "recall": 0.63125,
+        "wilson_95": [
+          0.58721,
+          0.67321
+        ],
+        "median_s": 18,
+        "p10_s": 12
+      },
+      "with_precursor": {
+        "trials": 360,
+        "hits": 303,
+        "early": 30,
+        "late": 27,
+        "miss": 0,
+        "recall": 0.84167,
+        "wilson_95": [
+          0.80038,
+          0.87574
+        ],
+        "median_s": 18,
+        "p10_s": 12
+      },
+      "starts": 367,
+      "precision": 0.82561,
+      "by_kind": {
+        "slow": {
+          "trials": 120,
+          "hits": 100,
+          "early": 19,
+          "late": 1,
+          "miss": 0,
+          "recall": 0.83333,
+          "wilson_95": [
+            0.75655,
+            0.88944
+          ],
+          "median_s": 19.0,
+          "p10_s": 12
+        },
+        "fast": {
+          "trials": 120,
+          "hits": 97,
+          "early": 0,
+          "late": 23,
+          "miss": 0,
+          "recall": 0.80833,
+          "wilson_95": [
+            0.72879,
+            0.86875
+          ],
+          "median_s": 15,
+          "p10_s": 11
+        },
+        "intermittent": {
+          "trials": 120,
+          "hits": 106,
+          "early": 11,
+          "late": 3,
+          "miss": 0,
+          "recall": 0.88333,
+          "wilson_95": [
+            0.81367,
+            0.92922
+          ],
+          "median_s": 19.0,
+          "p10_s": 14
+        },
+        "sudden": {
+          "trials": 120,
+          "hits": 0,
+          "early": 0,
+          "late": 0,
+          "miss": 120,
+          "recall": 0.0,
+          "wilson_95": [
+            0,
+            0.03102
+          ],
+          "median_s": null,
+          "p10_s": null
+        }
+      }
+    },
+    "level": {
+      "total": {
+        "trials": 480,
+        "hits": 321,
+        "early": 10,
+        "late": 29,
+        "miss": 120,
+        "recall": 0.66875,
+        "wilson_95": [
+          0.62545,
+          0.70937
+        ],
+        "median_s": 18,
+        "p10_s": 11
+      },
+      "with_precursor": {
+        "trials": 360,
+        "hits": 321,
+        "early": 10,
+        "late": 29,
+        "miss": 0,
+        "recall": 0.89167,
+        "wilson_95": [
+          0.85533,
+          0.91973
+        ],
+        "median_s": 18,
+        "p10_s": 11
+      },
+      "starts": 360,
+      "precision": 0.89167,
+      "by_kind": {
+        "slow": {
+          "trials": 120,
+          "hits": 115,
+          "early": 5,
+          "late": 0,
+          "miss": 0,
+          "recall": 0.95833,
+          "wilson_95": [
+            0.90616,
+            0.98207
+          ],
+          "median_s": 22,
+          "p10_s": 17
+        },
+        "fast": {
+          "trials": 120,
+          "hits": 91,
+          "early": 0,
+          "late": 29,
+          "miss": 0,
+          "recall": 0.75833,
+          "wilson_95": [
+            0.6745,
+            0.82614
+          ],
+          "median_s": 12,
+          "p10_s": 10
+        },
+        "intermittent": {
+          "trials": 120,
+          "hits": 115,
+          "early": 5,
+          "late": 0,
+          "miss": 0,
+          "recall": 0.95833,
+          "wilson_95": [
+            0.90616,
+            0.98207
+          ],
+          "median_s": 19,
+          "p10_s": 15
+        },
+        "sudden": {
+          "trials": 120,
+          "hits": 0,
+          "early": 0,
+          "late": 0,
+          "miss": 120,
+          "recall": 0.0,
+          "wilson_95": [
+            0,
+            0.03102
+          ],
+          "median_s": null,
+          "p10_s": null
+        }
+      }
+    },
+    "logistic": {
+      "total": {
+        "trials": 480,
+        "hits": 333,
+        "early": 12,
+        "late": 15,
+        "miss": 120,
+        "recall": 0.69375,
+        "wilson_95": [
+          0.65111,
+          0.73331
+        ],
+        "median_s": 18,
+        "p10_s": 11
+      },
+      "with_precursor": {
+        "trials": 360,
+        "hits": 333,
+        "early": 12,
+        "late": 15,
+        "miss": 0,
+        "recall": 0.925,
+        "wilson_95": [
+          0.89308,
+          0.94795
+        ],
+        "median_s": 18,
+        "p10_s": 11
+      },
+      "starts": 360,
+      "precision": 0.925,
+      "by_kind": {
+        "slow": {
+          "trials": 120,
+          "hits": 116,
+          "early": 4,
+          "late": 0,
+          "miss": 0,
+          "recall": 0.96667,
+          "wilson_95": [
+            0.91742,
+            0.98696
+          ],
+          "median_s": 20.0,
+          "p10_s": 15
+        },
+        "fast": {
+          "trials": 120,
+          "hits": 106,
+          "early": 0,
+          "late": 14,
+          "miss": 0,
+          "recall": 0.88333,
+          "wilson_95": [
+            0.81367,
+            0.92922
+          ],
+          "median_s": 12.0,
+          "p10_s": 10
+        },
+        "intermittent": {
+          "trials": 120,
+          "hits": 111,
+          "early": 8,
+          "late": 1,
+          "miss": 0,
+          "recall": 0.925,
+          "wilson_95": [
+            0.86359,
+            0.96004
+          ],
+          "median_s": 19,
+          "p10_s": 15
+        },
+        "sudden": {
+          "trials": 120,
+          "hits": 0,
+          "early": 0,
+          "late": 0,
+          "miss": 120,
+          "recall": 0.0,
+          "wilson_95": [
+            0,
+            0.03102
+          ],
+          "median_s": null,
+          "p10_s": null
+        }
+      }
+    }
+  },
+  "paired_logistic_against": {
+    "knn": {
+      "wins": 47,
+      "losses": 21,
+      "paired_exact_two_sided_p": 0.0021862
+    },
+    "three_sigma": {
+      "wins": 36,
+      "losses": 20,
+      "paired_exact_two_sided_p": 0.0440465
+    },
+    "trend": {
+      "wins": 50,
+      "losses": 20,
+      "paired_exact_two_sided_p": 0.0004403
+    },
+    "level": {
+      "wins": 23,
+      "losses": 11,
+      "paired_exact_two_sided_p": 0.0576127
+    }
+  },
+  "probability_diagnostic": {
+    "records": 503365,
+    "brier": 0.013888,
+    "expected_calibration_error": 0.05292,
+    "bins": [
+      {
+        "lower": 0.0,
+        "n": 481450,
+        "predicted": 0.059055,
+        "observed": 0.007519
+      },
+      {
+        "lower": 0.1,
+        "n": 6374,
+        "predicted": 0.118679,
+        "observed": 0.037025
+      },
+      {
+        "lower": 0.2,
+        "n": 1469,
+        "predicted": 0.249959,
+        "observed": 0.132743
+      },
+      {
+        "lower": 0.3,
+        "n": 1363,
+        "predicted": 0.347797,
+        "observed": 0.170213
+      },
+      {
+        "lower": 0.4,
+        "n": 1153,
+        "predicted": 0.450607,
+        "observed": 0.272333
+      },
+      {
+        "lower": 0.5,
+        "n": 1138,
+        "predicted": 0.55024,
+        "observed": 0.405975
+      },
+      {
+        "lower": 0.6,
+        "n": 1235,
+        "predicted": 0.651856,
+        "observed": 0.548178
+      },
+      {
+        "lower": 0.7,
+        "n": 1461,
+        "predicted": 0.752658,
+        "observed": 0.755647
+      },
+      {
+        "lower": 0.8,
+        "n": 2208,
+        "predicted": 0.854933,
+        "observed": 0.936594
+      },
+      {
+        "lower": 0.9,
+        "n": 5514,
+        "predicted": 0.958132,
+        "observed": 0.99601
+      }
+    ]
+  }
+}
