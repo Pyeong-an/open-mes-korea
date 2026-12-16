@@ -19,6 +19,7 @@ class Studio:
         self.gateway = gateway
         self.lock = threading.Lock()
         self.journal = journal
+        self.care = None
         self.restore()
 
     def restore(self):
@@ -66,6 +67,8 @@ class Studio:
         if action == "validate":
             return dict(config=validate(command.get("config")))
         with self.lock:
+            if action == "ops" and command.get("kind") == "inspection":
+                raise ValueError("정비 화면에서 권고를 먼저 승인하세요.")
             if self.rev != command.get("rev"):
                 raise ValueError("다른 탭에서 실험이 갱신되었습니다. 새로고침해 주세요.")
             if action == "trace" and self.plant:
@@ -81,8 +84,12 @@ class Studio:
             if self.journal:
                 # Fail before changing state for non-finite numbers and invalid Unicode.
                 encode(command).encode("utf-8")
+            if action == "edit" and self.plant and self.care and self.care.engaged:
+                command = dict(command, _end_tick=self.plant.tick)
             self.apply(command)
-            if self.journal:
+            if self.care and self.care.engaged:
+                self.care.follow(self, command)
+            elif self.journal:
                 try:
                     self.journal.save_studio(self, command)
                 except sqlite3.Error:

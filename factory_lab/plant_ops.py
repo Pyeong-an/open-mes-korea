@@ -552,13 +552,14 @@ class Operations:
 
     def command(self, plant, command):
         kind = command.get("kind")
-        if kind == "repair":
+        if kind in ("repair", "inspection"):
             i = integer(command.get("index"), 0, len(plant.stations) - 1, "설비 번호")
             lane = integer(command.get("lane", 1), 1, self.sizes[i], "정지할 설비 번호")
             i = self.slots[i, lane]
             if i in self.blocked:
                 raise ValueError("이미 정비 중입니다.")
-            self.service(plant, i, integer(command.get("duration"), 1, 86400, "수리 시간"))
+            self.service(plant, i, integer(command.get("duration"), 1, 86400, "수리 시간"),
+                         preventive=kind == "inspection")
         elif kind == "resolve":
             choice = command.get("decision")
             if not self.hold or choice not in ("scrap", "rework"):

@@ -1,0 +1,252 @@
+"""Interactive, blinded simulator and matched policy replay. No hardware controls."""
+
+import random
+import threading
+from uuid import uuid4
+
+from advisory import PENDING, change, decide, propose
+from health import Health, VERSION
+from trial import DUE, END, IDS, OrderLine, PREVENT, REPAIR, TARGET
+
+
+def compare(seed, mode, policy):
+    """Counterfactual only. Assumes immediate operator consent in each policy."""
+    if policy not in ("reactive", "periodic", "predictive"):
+        raise ValueError("unknown policy")
+    line = OrderLine(seed, mode)
+    monitors = {s: Health(s) for s in IDS} if policy == "predictive" else {}
+    next_pm = [24] * 3
+    while not line.done:
+        for s, status in line.step():
+            if status == "recovered" and monitors:
+                monitors[s] = Health(s)
+        if line.done:
+            break
+        for i, sid in enumerate(IDS):
+            state = line.states[sid]
+            if state in ("queued", "repair"):
+                continue
+            request = state == "failed"
+            if not request and monitors:
+                request = monitors[sid].observe(*line.measurements[sid])["recommend"]
+            if policy == "periodic":
+                request |= line.cycles[i] >= next_pm[i]
+            if request:
+                line.request(sid)
+                next_pm[i] = line.cycles[i] + 24
+    return dict(line.summary(), timeline=line.timeline)
+
+
+def stopped(state):
+    if state == "failed":
+        return dict(status="failed", risk="unknown", reason="기능 정지 신호 수신",
+                    advice="정지 후 점검을 요청하세요. 사전 경보에서 제외됩니다.")
+    return dict(status="hold", risk="unknown", reason="정비 구간 · 판단 보류",
+                advice="재가동 후 측정값을 다시 모읍니다.")
+
+
+class Experiment:
+    def __init__(self, seed, mode, run_id):
+        self.line = OrderLine(seed, mode)
+        self.run_id = run_id
+        self.monitors = {s: Health(s) for s in IDS}
+        self.trace = {s: [] for s in IDS}
+        self.latest = {}
+        self.events = []
+        self.active = {}
+        self.first = []
+        self.report = None
+
+    def record(self, event):
+        sid = event["equipment_id"]
+        self.events.append(event)
+        if event["status"] in ("rejected", "closed"):
+            self.active.pop(sid)
+        else:
+            self.active[sid] = event
+
+    def close(self, sid, reason, **outcome):
+        self.record(change(self.active[sid], self.line.tick, "closed", reason=reason, outcome=outcome))
+
+    def _read(self, sid, failed):
+        line = self.line
+        tick, row, units = line.measurements[sid]
+        state = line.states[sid]
+        if state in ("queued", "repair", "failed"):
+            result = stopped(state)
+        else:
+            result = self.monitors[sid].observe(tick, row, units)
+        prev = self.latest.get(sid, {})
+        self.latest[sid] = result
+        self.trace[sid].append(result.get("score"))
+        if result.get("anomaly") and not prev.get("anomaly"):
+            self.first.append((line.tick, sid, "anomaly"))
+        if result.get("spike_tick"):
+            self.first.append((result["spike_tick"], sid, "spike"))
+        if result.get("quality") not in (None, "warmup", "ok", prev.get("quality")):
+            self.first.append((line.tick, sid, result["quality"]))
+        candidate = result.get("recommend") and not prev.get("recommend")
+        ev = self.active.get(sid)
+        if ev:
+            if ev["status"] == "recovered" and (candidate or failed):
+                self.close(sid, "재가동 후 이상 재발", verified=False)
+            elif failed and ev["status"] in PENDING:
+                self.close(sid, "정비 전 기능 정지", failed=True)
+            elif ev["status"] == "deferred" and line.tick >= ev["revisit"]:
+                self.record(change(ev, line.tick, "open"))
+            elif ev["status"] == "recovered" and result["status"] == "normal":
+                self.close(sid, "재가동 후 정상 신호 확인", verified=True, good=line.cycles[-1])
+        if sid not in self.active and (candidate or failed):
+            evidence = dict(result, values=row, sample_tick=tick, units=units,
+                            source="stop" if failed else "forecast", next_start=line.starts(),
+                            duration=REPAIR if failed else PREVENT)
+            self.record(propose(self.run_id, sid, 1, line.tick, VERSION, evidence))
+            self.first.append((line.tick, sid, evidence["source"]))
+
+    def advance(self, seconds, pause=True):
+        if type(seconds) is not int or not 1 <= seconds <= END:
+            raise ValueError("진행 시간을 확인하세요.")
+        line = self.line
+        start = len(self.events)
+        for _ in range(seconds):
+            changes = line.step()
+            for sid, status in changes:
+                if status == "failed":
+                    continue
+                ev = self.active[sid]
+                self.record(change(ev, line.tick, status))
+                if status == "recovered":
+                    self.monitors[sid] = Health(sid)
+            for sid in IDS:
+                self._read(sid, (sid, "failed") in changes)
+            if line.done:
+                for s in list(self.active):
+                    self.close(s, "주문 관측 종료 · 이후 상태 미확인", censored=True, **line.summary())
+                break
+            if pause and any(e["status"] == "open" for e in self.events[start:]):
+                break
+
+    def decide(self, command):
+        sid = command.get("equipment_id")
+        if sid not in IDS or type(command.get("lane", 1)) is not int or command.get("lane", 1) != 1:
+            raise ValueError("설비를 선택하세요.")
+        events = decide(self.active.get(sid), self.line.tick, command)
+        if events[-1]["status"] == "queued":
+            self.line.request(sid)
+        for event in events:
+            self.record(event)
+
+    def reveal(self):
+        if not self.line.done:
+            raise ValueError("주문을 먼저 마쳐 주세요.")
+        if self.report is None:
+            line = self.line
+            others = {p: compare(line.seed, line.mode, p) for p in ("reactive", "periodic", "predictive")}
+            self.report = dict(seed=line.seed, policies=dict(operator=dict(line.summary(), timeline=line.timeline),
+                                                             **others))
+        return self.report
+
+    def snapshot(self):
+        line = self.line
+        stations = []
+        for i, sid in enumerate(IDS):
+            packet = line.measurements.get(sid)
+            stations.append(dict(id=sid, cycles=line.cycles[i], values=packet[1] if packet else None,
+                                 units=packet[2] if packet else None,
+                                 state=line.states.get(sid, "ready"), trace=self.trace[sid][-90:],
+                                 result=self.latest.get(sid)))
+        return dict(run_id=self.run_id, tick=line.tick, mode=line.mode, done=line.done,
+                    first=self.first.copy(), stations=stations, buffers=line.buffers.copy(),
+                    queue=[j.copy() for j in line.queue], next_start=line.starts(),
+                    summary=line.summary(), active=list(self.active.values()), model=VERSION,
+                    target=TARGET, due=DUE, end=END, report=self.report)
+
+
+class Desk:
+    """One experiment per server. Persist bounded replay instructions, not full RNG state."""
+
+    def __init__(self, store, seed=42):
+        self.store, self.seed = store, seed
+        self.lock = threading.Lock()
+        self.restore()
+
+    def restore(self):
+        self.version, self.state = self.store.load()
+        self.exp = None
+        if self.state:
+            saved = self.state
+            if saved["model"] != VERSION:
+                raise ValueError("저장된 실험은 다른 모델 버전에서 실행되었습니다.")
+            exp = Experiment(saved["seed"], saved["mode"], saved["run_id"])
+            for at, command in saved["decisions"]:
+                if at > exp.line.tick:
+                    exp.advance(at - exp.line.tick, pause=False)
+                exp.decide(command)
+            if saved["tick"] > exp.line.tick:
+                exp.advance(saved["tick"] - exp.line.tick, pause=False)
+            if exp.events != _canonical(self.store.history(exp.run_id, 1000)):
+                raise ValueError("저장된 정비 이력을 재현할 수 없습니다.")
+            self.exp = exp
+
+    def _snapshot(self):
+        return dict(version=self.version, experiment=self.exp.snapshot() if self.exp else None,
+                    history=self.store.history(limit=40), delivery=self.store.status())
+
+    def load(self):
+        with self.lock:
+            return self._snapshot()
+
+    def control(self, command):
+        with self.lock:
+            if type(command.get("version")) is not int or command["version"] != self.version:
+                raise ValueError("다른 탭에서 진행했습니다. 새로고침해 주세요.")
+            action = command.get("action")
+            if action == "reveal" and self.exp:
+                self.exp.reveal()
+                return self._snapshot()
+            old_count = len(self.exp.events) if self.exp else 0
+            old_events = []
+            try:
+                if action == "start":
+                    mode = command.get("mode")
+                    seed = random.SystemRandom().randrange(5_000_000, 1 << 31) if mode == "blind" else self.seed
+                    exp = Experiment(seed, mode, uuid4().hex)
+                    if self.exp and not self.exp.line.done:
+                        if command.get("replace") is not True:
+                            raise ValueError("기존 주문을 중단할지 확인하세요.")
+                        for sid in list(self.exp.active):
+                            self.exp.close(sid, "사용자 중단", censored=True)
+                        old_events = self.exp.events[old_count:]
+                    old_count = 0
+                    self.exp = exp
+                    self.state = dict(seed=seed, mode=mode, run_id=exp.run_id, model=VERSION, decisions=[])
+                    exp.advance(1)
+                elif not self.exp or self.exp.line.done:
+                    raise ValueError("새 실험을 시작하세요.")
+                elif action == "advance":
+                    self.exp.advance(command.get("seconds"))
+                else:
+                    keys = ("equipment_id", "action", "event_id", "revision", "lane")
+                    if action == "defer":
+                        keys += ("delay",)
+                    elif action == "reject":
+                        keys += ("reason",)
+                    decision = {k: command[k] for k in keys if k in command}
+                    self.exp.decide(decision)
+                    self.state["decisions"].append((self.exp.line.tick, decision))
+                self.state["tick"] = self.exp.line.tick
+                self.version = self.store.save(self.version, self.state, old_events + self.exp.events[old_count:])
+            except Exception:
+                self.restore()
+                raise
+            return self._snapshot()
+
+
+def _canonical(events):
+    # Reconstruct tuple-valued physical channels after JSON roundtrip.
+    for event in events:
+        evidence = event["evidence"]
+        for key in ("values", "units"):
+            if evidence.get(key) is not None:
+                evidence[key] = tuple(evidence[key])
+    return events

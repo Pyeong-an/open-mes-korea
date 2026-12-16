@@ -64,30 +64,34 @@ class Journal:
             self.db.close()
 
     def save_studio(self, studio, command):
-        action = command["action"]
         with self.lock, self.db as db:
-            if action in ("edit", "start"):
-                db.execute("DELETE FROM commands")
-            if action == "edit":
-                db.execute("DELETE FROM meta WHERE name='studio'")
-                return
-            if action == "start":
-                data = dict(config=studio.plant.config)
-            elif action == "publish":
-                data = dict(receipt=studio.receipt)
-            else:
-                keys = ("seconds", "index", "qty", "kind", "duration", "decision", "delay", "lane")
-                data = {k: command[k] for k in keys if k in command}
-            if action == "advance":
-                last = db.execute("SELECT seq,action,data FROM commands ORDER BY seq DESC LIMIT 1").fetchone()
-                if last and last[1] == "advance":
-                    previous = json.loads(last[2])["seconds"]
-                    if previous + data["seconds"] <= 3600:
-                        db.execute("DELETE FROM commands WHERE seq=?", (last[0],))
-                        data["seconds"] += previous
-            db.execute("INSERT INTO commands(action,data) VALUES (?,?)", (action,encode(data)))
-            db.execute("INSERT OR REPLACE INTO meta VALUES ('studio',?)",
-                       (encode([studio.run_id, fingerprint(studio.plant)]),))
+            self.write_studio(db, studio, command)
+
+    @staticmethod
+    def write_studio(db, studio, command):
+        action = command["action"]
+        if action in ("edit", "start"):
+            db.execute("DELETE FROM commands")
+        if action == "edit":
+            db.execute("DELETE FROM meta WHERE name='studio'")
+            return
+        if action == "start":
+            data = dict(config=studio.plant.config)
+        elif action == "publish":
+            data = dict(receipt=studio.receipt)
+        else:
+            keys = ("seconds", "index", "qty", "kind", "duration", "decision", "delay", "lane")
+            data = {k: command[k] for k in keys if k in command}
+        if action == "advance":
+            last = db.execute("SELECT seq,action,data FROM commands ORDER BY seq DESC LIMIT 1").fetchone()
+            if last and last[1] == "advance":
+                previous = json.loads(last[2])["seconds"]
+                if previous + data["seconds"] <= 3600:
+                    db.execute("DELETE FROM commands WHERE seq=?", (last[0],))
+                    data["seconds"] += previous
+        db.execute("INSERT INTO commands(action,data) VALUES (?,?)", (action,encode(data)))
+        db.execute("INSERT OR REPLACE INTO meta VALUES ('studio',?)",
+                   (encode([studio.run_id, fingerprint(studio.plant)]),))
 
     def read_studio(self, apply=None):
         with self.lock:

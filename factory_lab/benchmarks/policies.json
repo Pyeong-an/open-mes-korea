@@ -1,0 +1,85 @@
+{
+  "orders": 300,
+  "horizon": 275,
+  "means": {
+    "reactive": {
+      "failures": 0.62,
+      "corrective_s": 28.9,
+      "planned_s": 0,
+      "queue_s": 4.72,
+      "service_s": 23.56,
+      "approved": 0.62,
+      "healthy_service": 0,
+      "starved_s": 33.93,
+      "blocked_s": 25.79,
+      "stock_s": 5,
+      "good": 49.9367,
+      "delay_s": 21.48,
+      "incomplete": 0.03,
+      "observed_s": 230.02,
+      "unshipped": 9,
+      "on_time": 114
+    },
+    "periodic": {
+      "failures": 0.2467,
+      "corrective_s": 14.8533,
+      "planned_s": 92.2367,
+      "queue_s": 51.0767,
+      "service_s": 55.7667,
+      "approved": 5.8867,
+      "healthy_service": 4.4967,
+      "starved_s": 31.4733,
+      "blocked_s": 14.0733,
+      "stock_s": 5,
+      "good": 49.48,
+      "delay_s": 31.1167,
+      "incomplete": 0.1767,
+      "observed_s": 246.1167,
+      "unshipped": 53,
+      "on_time": 0
+    },
+    "predictive": {
+      "failures": 0.1333,
+      "corrective_s": 8.95,
+      "planned_s": 7.5633,
+      "queue_s": 6.4467,
+      "service_s": 9.9333,
+      "approved": 0.62,
+      "healthy_service": 0,
+      "starved_s": 19.2133,
+      "blocked_s": 11.9467,
+      "stock_s": 5,
+      "good": 49.9367,
+      "delay_s": 8.3167,
+      "incomplete": 0.03,
+      "observed_s": 215.5933,
+      "unshipped": 9,
+      "on_time": 212
+    }
+  },
+  "paired": {
+    "reactive": {
+      "faster": 146,
+      "tied": 154,
+      "slower": 0,
+      "mean_delta_s": -14.4267
+    },
+    "periodic": {
+      "faster": 289,
+      "tied": 11,
+      "slower": 0,
+      "mean_delta_s": -30.5233
+    }
+  },
+  "with_precursor": 146,
+  "restored_before_stop": 100,
+  "restored_at_stop": 3,
+  "restored_later": 43,
+  "scenarios": {
+    "slow": 51,
+    "fast": 46,
+    "normal": 114,
+    "intermittent": 49,
+    "sudden": 40
+  }
+}

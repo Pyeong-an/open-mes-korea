@@ -19,7 +19,7 @@ def scenario(seed, mode):
         return {"PRESS-02": "fast", "FEED-01": "slow"}
     if mode == "repeat":
         return {"PRESS-02": "fast"}
-    if mode == "quality":
+    if mode in ("quality", "drift"):
         return {}
     if mode == "blind":
         rng = random.Random(f"assignment/{seed}")
@@ -30,6 +30,11 @@ def scenario(seed, mode):
 def packet(tick, values, mode):
     """Independent collection issues in the diagnostic exercise."""
     units = UNITS
+    if mode == "drift" and 48 <= tick < 84:
+        # Correlated calibration drift can imitate real damage.
+        t, v, n, p = values
+        bias = (tick - 47) / 34
+        values = round(t + 2 * bias**2, 2), round(v + bias, 3), round(n + 3 * bias, 2), p
     if mode == "quality":
         if tick in (21, 22):
             values = None
