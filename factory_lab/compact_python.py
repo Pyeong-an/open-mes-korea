@@ -15,6 +15,7 @@ import zlib
 # Only these bundled modules were checked for consumers of their docstrings.
 # Keep documentation in other sources and whenever a module inspects docs.
 _RUNTIME = frozenset(
+    "advisory.py wear.py trial.py health.py health_model.py maintenance.py maintenance_store.py studio_care.py "
     "camera.py engine.py journal.py orders.py planner.py plant.py plant_ops.py "
     "replay.py server.py studio.py telemetry.py vision.py".split()
 )

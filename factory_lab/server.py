@@ -37,12 +37,14 @@ FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/c
          "/order.js": ("order.js", "text/javascript"), "/order.css": ("order.css", "text/css"),
          "/scene.js": ("scene.js", "text/javascript"), "/app.js": ("app.js", "text/javascript")}
 SAMPLES = (*METRICS, "score")
-for tool in ("planner", "replay", "ops"):
+FILES["/maintenance"] = ("maintenance.html", "text/html")
+for tool in ("planner", "replay", "ops", "maintenance"):
     for ext, content_type in (("js","text/javascript"), ("css","text/css")):
         asset_name = f"{tool}.{ext}"
         FILES["/" + asset_name] = (asset_name, content_type)
 
 LIMITS = {"/api/studio": 65536, "/api/control": 512, "/api/plan": 65536, "/api/replay": 1048576}
+LIMITS.update({"/api/maintenance": 2048, "/api/studio-care": 2048})
 STATES = {"normal": "정상 범위 복귀", "warning": "이상 징후 감지", "critical": "위험 기준 도달"}
 STATUS_NAMES = tuple(STATES)
 STATUS_CODE = {name: i for i, name in enumerate(STATUS_NAMES)}
@@ -507,6 +509,12 @@ class Handler(BaseHTTPRequestHandler):
             stamp = None if ARCHIVE else (STATIC / filename).stat().st_mtime_ns
             data, etag = asset(filename, compressed, stamp)
             self.reply(data, mime, compressed=compressed, etag=etag)
+        elif path == "/api/maintenance":
+            self.maintenance(self.server.desk.load())
+        elif path == "/api/studio-care":
+            self.reply(self.server.cycle_care())
+        elif path == "/api/evidence":
+            self.reply(resource("industrial/evidence.json"))
         elif path == "/api/studio":
             self.reply(self.studio().load())
         elif path == "/api/industrial":
@@ -552,6 +560,12 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    def maintenance(self, result):
+        run = result["experiment"]
+        if run and run["report"]:
+            run["report"] = dict(run["report"], batch=json.loads(resource("benchmarks/policies.json")))
+        self.reply(result)
+
     def do_POST(self):
         if not self.local():
             return
@@ -565,6 +579,10 @@ class Handler(BaseHTTPRequestHandler):
             command = json.loads(self.rfile.read(n))
             if not isinstance(command, dict):
                 raise ValueError()
+            if self.path == "/api/maintenance":
+                return self.maintenance(self.server.desk.control(command))
+            if self.path == "/api/studio-care":
+                return self.reply(self.server.cycle_care(command))
             if self.path == "/api/plan":
                 from planner import execute
                 return self.reply(execute(command))
@@ -607,6 +625,7 @@ class FactoryServer(ThreadingHTTPServer):
         self.client = client
         self.seed = seed
         self._lab = None
+        self._desk = self._store = None
         self.journal = self.sender = None
         self.stop = threading.Event()
         self.start_lock = threading.Lock()
@@ -616,11 +635,40 @@ class FactoryServer(ThreadingHTTPServer):
                 path = state_path if state_path != "auto" else default_storage(self.server_port, client)
                 self.journal = Journal(path, client.port if client else None)
             self.studio = Studio(OrderGateway(client) if client else None, self.journal)
+            if self.journal and self.journal.db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='maintenance_state'"
+            ).fetchone():
+                self._open_store()
             if client and self.journal and self.journal.next_frame():
                 self.sender = ReliableSender(client, self.journal)
         except Exception:
             self.server_close()
             raise
+
+    def _open_store(self):
+        if self._store is None:
+            from maintenance_store import MaintenanceStore
+            from studio_care import StudioCare
+            self._store = MaintenanceStore(self.journal, self.client)
+            self.studio.care = StudioCare(self._store)
+
+    @property
+    def desk(self):
+        with self.start_lock:
+            if self._desk is None:
+                from maintenance import Desk
+                with self.studio.lock:
+                    self._open_store()
+                self._desk = Desk(self._store, self.seed)
+            return self._desk
+
+    def cycle_care(self, command=None):
+        if not self._store:
+            with self.start_lock, self.studio.lock:
+                self._open_store()
+        with self.studio.lock:
+            care = self.studio.care
+            return care.snapshot(self.studio) if command is None else care.control(self.studio, command)
 
     @property
     def lab(self):
@@ -646,6 +694,9 @@ class FactoryServer(ThreadingHTTPServer):
             if self.sender:
                 self.sender.close()
                 self.sender = None
+            if self._store:
+                self._store.close()
+                self._store = self._desk = None
             if self.journal:
                 self.journal.close()
                 self.journal = None

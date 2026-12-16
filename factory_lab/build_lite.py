@@ -21,6 +21,10 @@ SOURCES = (
     "static/studio.css", "static/floor.js", "static/performance.js", "static/study.js",
     "industrial/results.json", "industrial/metro.json", "industrial/washers.json",
     "industrial/multilight.json",
+    "advisory.py", "wear.py", "trial.py", "health.py", "health_model.py",
+    "maintenance.py", "maintenance_store.py", "studio_care.py", "industrial/evidence.json",
+    "static/maintenance.html", "static/maintenance.css", "static/maintenance.js",
+    "benchmarks/policies.json",
 )
 ENTRY = b"from server import main\nmain()\n"
 

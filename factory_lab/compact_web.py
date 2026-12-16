@@ -67,8 +67,8 @@ def compact(name, data, *, esbuild=None):
     if kind == "css" and b"\\\n" not in data:
         # Adjacent rules need no separator after the closing brace.
         return re.sub(rb"(?<=})\n[ \t]*(?=[.#@a-zA-Z])", b"", data)
-    if name in {"static/index.html", "static/studio.html"}:
-        # Only the two static shells with external scripts. Keep a newline
+    if name in {"static/index.html", "static/studio.html", "static/maintenance.html"}:
+        # Only static shells with external scripts. Keep a newline
         # between tags, including inline elements with a visible space.
         markup = re.sub(rb'<script defer src="/[\w.-]+"></script>', b"", data)
         if re.search(rb"<(?:pre|textarea|style|xmp|script|listing|plaintext)\b", markup, re.I):

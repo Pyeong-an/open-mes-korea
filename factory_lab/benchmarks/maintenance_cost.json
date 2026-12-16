@@ -1,0 +1,132 @@
+{
+  "python": "3.12.10",
+  "sqlite": "3.49.1",
+  "system": "Windows",
+  "machine": "AMD64",
+  "model": "health-lab-1",
+  "seed": 42,
+  "runs": 32,
+  "orders": 120,
+  "observation": {
+    "n": 3968,
+    "median_ns": 11100.0,
+    "p95_ns": 34700,
+    "per_run": 124,
+    "sha256": "ec2643e0cf4a7970b441444204fb6d8bf2597c1180bd77ff592495d1d5a8512b",
+    "warmup": 8,
+    "high": 15
+  },
+  "paired": {
+    "modes": [
+      "guide",
+      "pair",
+      "repeat",
+      "quality",
+      "drift"
+    ],
+    "ticks": 1189,
+    "observations": 3372,
+    "sensors_sha256": "0272808a67fcb923354d48407efee07f44cbb48649d450e1c28a61846e3765a3",
+    "outcomes_sha256": "c854f68c5e2eee4ef080eb4a6dd2f535f6cdffe4c1e7deccf94dde3264c69563",
+    "off": {
+      "n": 32,
+      "median_ns": 17833800.0,
+      "p95_ns": 20074700,
+      "cpu_total_ns": 578125000,
+      "peak_bytes": 31296
+    },
+    "on": {
+      "n": 32,
+      "median_ns": 58345800.0,
+      "p95_ns": 81006300,
+      "cpu_total_ns": 1859375000,
+      "peak_bytes": 52296
+    }
+  },
+  "controller": {
+    "order": {
+      "n": 32,
+      "median_ns": 15739400.0,
+      "p95_ns": 17637200
+    },
+    "restore": {
+      "n": 32,
+      "median_ns": 10318650.0,
+      "p95_ns": 12592500
+    },
+    "reveal": {
+      "n": 32,
+      "median_ns": 16830750.0,
+      "p95_ns": 20599500
+    },
+    "policy_sha256": "0a851a07bffc5bb5765b432423e588ef825f6b39d6b840a5a5d65e88591cecef",
+    "ticks": 211,
+    "summary": {
+      "failures": 0,
+      "corrective_s": 0,
+      "planned_s": 10,
+      "queue_s": 0,
+      "service_s": 10,
+      "approved": 1,
+      "healthy_service": 0,
+      "starved_s": 15,
+      "blocked_s": 5,
+      "stock_s": 5,
+      "good": 50,
+      "shipped_s": 211,
+      "delay_s": 0,
+      "incomplete": 0
+    }
+  },
+  "growth": {
+    "checkpoints": [
+      {
+        "orders": 0,
+        "revisions": 0,
+        "live_bytes": 9392,
+        "peak_bytes": 11162,
+        "db_bytes": 65536,
+        "wal_bytes": 111272,
+        "event_bytes": 0
+      },
+      {
+        "orders": 1,
+        "revisions": 7,
+        "live_bytes": 76098,
+        "peak_bytes": 126145,
+        "db_bytes": 73728,
+        "wal_bytes": 230752,
+        "event_bytes": 4590
+      },
+      {
+        "orders": 10,
+        "revisions": 70,
+        "live_bytes": 83434,
+        "peak_bytes": 273758,
+        "db_bytes": 131072,
+        "wal_bytes": 1058872,
+        "event_bytes": 45900
+      },
+      {
+        "orders": 60,
+        "revisions": 420,
+        "live_bytes": 87426,
+        "peak_bytes": 305126,
+        "db_bytes": 483328,
+        "wal_bytes": 1079472,
+        "event_bytes": 275400
+      },
+      {
+        "orders": 120,
+        "revisions": 840,
+        "live_bytes": 84746,
+        "peak_bytes": 310142,
+        "db_bytes": 888832,
+        "wal_bytes": 1095952,
+        "event_bytes": 550800
+      }
+    ],
+    "closed_db_bytes": 888832,
+    "page_bytes": 4096
+  }
+}

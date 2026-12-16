@@ -107,3 +107,8 @@ progress::-moz-progress-bar{background:var(--teal)}
   .orderLabel #orderSub{font-size:10px}
   #reset{width:30px}
 }
+@media(max-width:530px){
+  header>.wrap{height:auto;min-height:62px;flex-wrap:wrap;padding:8px 0}
+  header>.wrap .branding{flex-basis:100%;justify-content:flex-start;flex-direction:row;align-items:center;gap:10px}
+  header .menu{margin-left:auto}
+}

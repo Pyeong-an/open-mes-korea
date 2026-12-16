@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AI 예지보전 · Factory Lab</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/maintenance.css">
+  <script defer src="/maintenance.js"></script>
+</head>
+<body>
+<header><div class="wrap flex">
+  <a class="brand" href="/">
+    <svg width="31" height="34" viewBox="0 0 36 36" aria-hidden="true"><path fill="#0b3346" d="M2 9.5 18 1l16 8.5v17L18 35 2 26.5z"/><path fill="#3bdac0" d="m8 12 10-5.2L28 12l-10 5.3z"/><path fill="white" d="M8 15.2 16.4 20v8.2L8 23.8z"/><path fill="#04ae9c" d="M19.6 20 28 15.2v4l-8.4 4.7z"/></svg>
+    Factory Lab
+  </a>
+  <nav><a href="/studio">공장 설계</a><a href="/">비전 검사 라인</a><a href="/maintenance" aria-current="page">예지보전</a></nav>
+  <small id="connection"></small>
+</div></header>
+<main class="wrap">
+  <div class="flex heading"><h1>AI 예지보전</h1><span class="pill">가상 실험</span></div>
+  <div class="tabs flex">
+    <a href="#live">실시간 실험</a><a href="#cycle">설계 호기</a>
+    <a href="#history">정비 이력</a><a href="#evidence">공개 데이터</a>
+  </div>
+  <p role="alert" id="alert" hidden></p>
+  <section id="live">
+    <div class="controls flex">
+      <select aria-label="실험 선택" id="mode">
+        <option value="guide">첫 실험 · 압입기</option>
+        <option value="blind">블라인드 · 무작위 주문</option>
+        <option value="pair">기사 1명 · 동시 요청</option>
+        <option value="repeat">정비 후 재발</option>
+        <option value="quality">센서 수집 장애</option>
+        <option value="drift">센서 편향 · 오판 사례</option>
+      </select>
+      <button id="start">새 주문</button>
+      <div class="flex right">
+        <select id="speed" aria-label="재생 속도"><option value="1">1×</option><option selected value="4">4×</option><option value="16">16×</option></select>
+        <button id="play">▶ 재생</button><button class="primary" id="skip">다음 권고까지 →</button>
+      </div>
+    </div>
+    <div id="floor"></div>
+    <div id="decisions" aria-live="polite"></div>
+    <div id="results"></div>
+    <p class="foot">모의 시간 기준입니다. 정비를 승인한 설비만 가상으로 멈춥니다. 위험 등급은 합성 자료에서 학습했으며 실제 잔여 수명과 고장 확률은 제공하지 않습니다.</p>
+  </section>
+  <section id="cycle" hidden></section>
+  <section id="history" hidden></section>
+  <section id="evidence" hidden></section>
+</main>
+</body>
+</html>

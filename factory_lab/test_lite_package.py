@@ -44,6 +44,9 @@ class LitePackageTests(unittest.TestCase):
             "plant.py", "server.py", "studio.py", "telemetry.py", "vision.py", "journal.py", "plant_ops.py",
             "planner.py", "replay.py", "camera.py", "industrial/metro.json", "industrial/washers.json",
             "industrial/multilight.json",
+            "advisory.py", "wear.py", "trial.py", "health.py", "health_model.py",
+            "maintenance.py", "maintenance_store.py", "studio_care.py", "industrial/evidence.json",
+            "benchmarks/policies.json",
         }
         expected.update(f"static/{name}" for name, mime in FILES.values())
         with zipfile.ZipFile(self.source) as archive:
@@ -99,6 +102,16 @@ import json, sys
 sys.path.insert(0, sys.argv[1])
 from server import ARCHIVE, FILES, Lab, resource
 assert ARCHIVE
+from maintenance_store import MaintenanceStore
+from maintenance import Desk
+store = MaintenanceStore()
+desk = Desk(store)
+desk.control(dict(action="start", version=0, mode="guide"))
+trial = desk.control(dict(action="advance", version=1, seconds=275))["experiment"]
+assert trial["active"][0]["evidence"]["source"] == "forecast"
+assert json.loads(resource("benchmarks/policies.json"))["orders"] == 300
+assert len(json.loads(resource("industrial/evidence.json"))["studies"]) >= 3
+store.close()
 for name, mime in FILES.values():
     assert resource('static/' + name)
 assert json.loads(resource('industrial/results.json'))['models']
