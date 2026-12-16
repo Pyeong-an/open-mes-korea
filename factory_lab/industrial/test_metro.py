@@ -73,6 +73,17 @@ class MetroTests(unittest.TestCase):
         self.assertIsNone(events[1]["first_alarm"])
         self.assertIsNone(events[1]["delay_minutes"])
 
+    def test_timely_onsets_include_both_edges_but_exclude_ongoing_reports(self):
+        clocks = [T + i * STEP for i in range(16)]
+        alarms = [clocks[i] for i in (0, 1, 11, 12, 13, 14, 15)]
+        report = metro.before_reports(clocks, alarms, [(clocks[13], clocks[14])])
+        event = report["events"][0]
+        self.assertEqual(event["timely"], [clocks[i].isoformat() for i in (1, 11)])
+        self.assertEqual(event["too_late"], [clocks[i].isoformat() for i in (12, 13)])
+        self.assertEqual(report["other_alarms"], [clocks[i].isoformat() for i in (0, 15)])
+        self.assertEqual(report["timely_reports"], 1)
+        self.assertEqual(event["observed"], 11)
+
     def test_published_counts_and_declared_reports(self):
         saved = json.loads(Path(__file__).with_name("metro.json").read_text(encoding="utf-8"))
         self.assertEqual(saved["csv_sha256"], metro.CSV_SHA256)
@@ -83,6 +94,11 @@ class MetroTests(unittest.TestCase):
         self.assertEqual([e["delay_minutes"] for e in saved["events"]], [None, 30, 10, 110])
         self.assertEqual(saved["summary"]["false_alarms"], 15)
         self.assertEqual(saved["pressure_only"]["summary"]["detected"], 2)
+        for score in (saved, saved["pressure_only"]):
+            before = score["before_reports"]
+            self.assertEqual([e["observed"] for e in before["events"]], [10, 11, 11, 11])
+            self.assertEqual(before["timely_reports"], 0)
+            self.assertEqual(len(before["other_alarms"]), score["summary"]["false_alarms"])
 
 
 if __name__ == "__main__":

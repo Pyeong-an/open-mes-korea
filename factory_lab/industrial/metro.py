@@ -180,6 +180,26 @@ def compare(ends, alarms, reports):
                 false_alarms_per_100h=round(100 * outside / hours, 4) if hours else None), events
 
 
+def before_reports(ends, alarms, reports):
+    """Partition the original outside alarms without changing detection counts."""
+    horizon, minimum = timedelta(hours=1), timedelta(minutes=10)
+    outside = {a for a in alarms if not any(start < a <= end for start, end in reports)}
+    available = set(ends)
+    events = []
+    for start, _ in reports:
+        # Both edges count. A window ending at the report is zero lead.
+        targets = [start - horizon + STEP * i for i in range((horizon - minimum) // STEP + 1)]
+        early = sorted(outside.intersection(targets))
+        late = sorted(a for a in outside if start - minimum < a <= start)
+        outside.difference_update(early + late)
+        events.append(dict(start=start.isoformat(), observed=len(available.intersection(targets)),
+                           possible=len(targets), timely=[a.isoformat() for a in early],
+                           too_late=[a.isoformat() for a in late]))
+    return dict(lead_minutes=[10, 60], events=events,
+                timely_reports=sum(bool(e["timely"]) for e in events),
+                other_alarms=[a.isoformat() for a in sorted(outside)])
+
+
 def evaluate(records):
     data, stats = windows(records)
     # Window timestamps mark the right edge. The input interval excludes that edge.
@@ -201,7 +221,8 @@ def evaluate(records):
     ends = [end for end, _, _ in splits["test"]]
     alerts = run("test")
     summary, events = compare(ends, alerts, REPORTS)
-    baseline, baseline_events = compare(ends, run("test", True), REPORTS)
+    pressure_alerts = run("test", True)
+    baseline, baseline_events = compare(ends, pressure_alerts, REPORTS)
     validation, _ = compare([row[0] for row in splits["validation"]], run("validation"), ())
     shifts = []
     for hours in (-1, 1):
@@ -213,7 +234,10 @@ def evaluate(records):
                 windows={name: len(rows) for name, rows in splits.items()},
                 model={key: round(value, 10) for key, value in model.items()},
                 validation=validation, summary=dict(rows=stats["rows"], **summary), events=events,
-                pressure_only=dict(summary=baseline, events=baseline_events), sensitivity=shifts)
+                before_reports=before_reports(ends, alerts, REPORTS),
+                pressure_only=dict(summary=baseline, events=baseline_events,
+                                   before_reports=before_reports(ends, pressure_alerts, REPORTS)),
+                sensitivity=shifts)
 
 
 def main():
