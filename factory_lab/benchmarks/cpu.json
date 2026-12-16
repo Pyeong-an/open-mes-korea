@@ -1,0 +1,78 @@
+{
+  "baseline": "e4ddc41993746f41f81d82a257371277a7209b73",
+  "platform": "Windows",
+  "runs": 7,
+  "python": "3.12.10",
+  "results": {
+    "washer_10000": {
+      "ms": 25.9113,
+      "cpu_total_ms": 187.5,
+      "sha256": "6c4cc6d7bc016d19b75ffc5b8f54a67a032b8740dc49564a18ebf1d1e40a3af1",
+      "before_ms": 140.3007,
+      "before_cpu_total_ms": 1000
+    },
+    "press_150s_1000": {
+      "ms": 2.6987,
+      "cpu_total_ms": 15.62,
+      "sha256": "408ed9473bc51538f72dd8b53b9b3ddbc80d7d0d3913f0aab67e39206b08f176",
+      "before_ms": 18.9339,
+      "before_cpu_total_ms": 140.62
+    },
+    "shared_vehicle_800": {
+      "ms": 22.8197,
+      "cpu_total_ms": 171.88,
+      "sha256": "0020bcefb3885f0eb3836c842c85d48ebd4a1d4e59737441877a51da240d27e2",
+      "before_ms": 32.9975,
+      "before_cpu_total_ms": 218.75
+    },
+    "parallel_1200": {
+      "ms": 4.9605,
+      "cpu_total_ms": 31.25,
+      "sha256": "8be2c31aa6b65d451edf2a5046cf48927145541cf7698a066c3b17fb8ca590bc",
+      "before_ms": 54.6364,
+      "before_cpu_total_ms": 359.38
+    },
+    "camera_100": {
+      "ms": 198.2744,
+      "cpu_total_ms": 1328.12,
+      "sha256": "b02afec19dd525f98204ff2c3653cc7a5f7352465a40e7f3bdceb06482f60c05",
+      "before_ms": 741.7387,
+      "before_cpu_total_ms": 4718.75
+    },
+    "stockout_year": {
+      "ms": 0.0649,
+      "cpu_total_ms": 0,
+      "sha256": "8bbf99afa43893ffcad41c322145301d05afc6cf3a56d27734c929b6fa2706a9",
+      "before_ms": 0.9097,
+      "before_cpu_total_ms": 0
+    },
+    "schedule_6": {
+      "ms": 29.16,
+      "cpu_total_ms": 203.12,
+      "sha256": "5c9ec0f6f0b18567721ff78236dbf5c4781bb2ef35b58d4737ec6d72a439d351",
+      "before_ms": 75.8228,
+      "before_cpu_total_ms": 453.12
+    },
+    "layouts_1000": {
+      "ms": 70.2093,
+      "cpu_total_ms": 468.75,
+      "sha256": "6ccff88caf4bd7657c5d0828781a8681b030b30b53423cbcfcbec48aabd7f649",
+      "before_ms": 651.1643,
+      "before_cpu_total_ms": 4328.12
+    },
+    "sensors_1200": {
+      "ms": 100.9235,
+      "cpu_total_ms": 625,
+      "sha256": "9fe215ca97a2e7c9428771d606ad87814408a44e7a974303a3294dc226b1c132",
+      "before_ms": 243.0607,
+      "before_cpu_total_ms": 1640.62
+    },
+    "inspection_103": {
+      "ms": 468.249,
+      "cpu_total_ms": 3093.75,
+      "sha256": "c5ce91df287a67c2646896d4f23cc8041b7cbf2c9922531ad132f73f8d5ecd53",
+      "before_ms": 837.9666,
+      "before_cpu_total_ms": 5640.62
+    }
+  }
+}

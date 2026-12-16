@@ -166,6 +166,16 @@ class Operations:
                                 if own is not other and conflicts(own, other))
                           for own in plant.links]
 
+    def uninterrupted(self):
+        """Only plain FIFO work may bypass the shared event calendar.
+
+        Even a past repair can change the lane rotation of work in flight.
+        """
+        return (self.cfg["transport"] == "dedicated" and self.cfg["quality"] == "scrap"
+                and not (self.rest or self.capacity or self.interval or self.camera
+                         or self.cfg["pm_every"] or self.failures or self.queue
+                         or self.stops or self.receipts))
+
     def reserve(self, i):
         if self.shared:
             return self.vehicle is None or self.vehicle == i
@@ -332,8 +342,8 @@ class Operations:
     def wait(self, plant, seconds, idle=True):
         """Skip calendar shifts on a stationary line, up to the next event.
 
-        No equipment or transport moves in this state. A repair does advance
-        on paid and unpaid shifts alike, and a pickup may occur on a break.
+        No equipment or transport moves in this state. A repair uses working
+        time even during unpaid stockouts. A pickup may occur on a break.
         """
         tick = plant.tick
         if self.receipts:

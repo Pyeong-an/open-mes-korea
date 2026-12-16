@@ -9,7 +9,9 @@ window.createFactoryScene = function createFactoryScene(host, select) {
   canvas.setAttribute("role", "img");
   layer.append(canvas);
   host.append(layer);
-  const g = canvas.getContext("2d", { alpha: false });
+  const display = canvas.getContext("2d", { alpha: false });
+  const backdrop = window.labPower.backdrop(display);
+  let g = display;
   const { cos, sin, PI, min, max, abs, hypot } = Math;
   const clamp = (x, lo, hi) => min(hi, max(lo, x));
   const paint = "#e9eff1", light = "#fafbf8", metal = "#b2c4cf", zinc = "#7894a7";
@@ -72,6 +74,8 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     face([project(l,t,f),project(r,t,f),project(r,t,b),project(l,t,b)], shade(color,1.13));
     if (edge) line(project(l,t,f),project(r,t,f),"#ffffff9c",.022);
   }
+  // The gradient is in rod-local coordinates, independent of arm pose.
+  const finishes = new Map(), shadows = new Map();
   // An orthographic cylinder projects to a rectangle with two elliptical ends.
   function rod(a, b, r, color) {
     const [x,y] = project(...a), [u,v] = project(...b);
@@ -80,8 +84,13 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     const cap = r * abs(dz) / hypot(dz, length);
     g.save();
     g.translate(x,y); g.rotate(Math.atan2(v-y,u-x));
-    const steel = g.createLinearGradient(0,-r,0,r);
-    for (const [p,k] of [[0,.59],[.29,1.13],[.5,1.04],[.95,.72],[1,.66]]) steel.addColorStop(p,shade(color,k));
+    const key = color + "/" + r;
+    let steel = finishes.get(key);
+    if (!steel) {
+      steel = g.createLinearGradient(0,-r,0,r);
+      for (const [p,k] of [[0,.59],[.29,1.13],[.5,1.04],[.95,.72],[1,.66]]) steel.addColorStop(p,shade(color,k));
+      finishes.set(key,steel);
+    }
     g.fillStyle = steel;
     g.beginPath();
     g.ellipse(0,0,cap,r,0,PI/2,3*PI/2);
@@ -98,8 +107,12 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     g.save();
     g.translate(...project(x,y,z));
     g.transform(cy,sy*sp,-sy,cy*sp,0,0); g.scale(w,d);
-    const fade = g.createRadialGradient(0,0,.2,0,0,1);
-    fade.addColorStop(0,"rgba(16,42,59,"+alpha+")"); fade.addColorStop(1,"rgba(16,42,59,0)");
+    let fade = shadows.get(alpha);
+    if (!fade) {
+      fade = g.createRadialGradient(0,0,.2,0,0,1);
+      fade.addColorStop(0,"rgba(16,42,59,"+alpha+")"); fade.addColorStop(1,"rgba(16,42,59,0)");
+      shadows.set(alpha,fade);
+    }
     g.fillStyle = fade; g.fillRect(-1,-1,2,2); g.restore();
   }
   function ground() {
@@ -169,7 +182,7 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     box(x-.2,1.19,z+.1,.17,.045,.02,metal);
     rod([x+.2,1.22,z+.08],[x+.2,1.22,z+.16],.045,"#cf5445");
   }
-  function belt() {
+  function beltBase() {
     for (const x of [-7.16,-2.55,2.55,7.16]) {
       for (const z of [-.24,.78]) {
         post(x,0,z,.123,.1,navy); box(x,.1,z,.128,.71,.125,metal,true);
@@ -178,6 +191,8 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     }
     box(0,.72,.27,15.18,.21,1.28,navy);
     box(0,.93,.27,15.12,.07,1.15,"#385165");
+  }
+  function belt() {
     for (let i=0; i<56; i++) {
       const x=-7.53+(i+(phase[0]*8)%1)*.27;
       line(project(x,1,-.27),project(x,1,.81),"#526b7b",.03);
@@ -359,8 +374,14 @@ window.createFactoryScene = function createFactoryScene(host, select) {
       }
     }
   }
-  function drawLine() {
-    const [s1,s2,s3]=state.stations;
+  function drawBase(surface) {
+    g=surface;
+    g.setTransform(dpr,0,0,dpr,0,0);
+    const bg=g.createLinearGradient(0,0,0,height);
+    bg.addColorStop(0,"#f3f7fa"); bg.addColorStop(1,"#e3ebf1");
+    g.fillStyle=bg; g.fillRect(0,0,width,height);
+    g.translate(ox,oy); g.scale(scale,scale);
+    ground();
     cabinet(-5.84,-1.18,2.73,.95,1.3);
     for (let i=0;i<3;i++) post(-4.82,.95,-1.53+i*.37,.138,.24,metal);
     box(0,.85,-.88,2.66,1.9,.46,navy);
@@ -375,6 +396,11 @@ window.createFactoryScene = function createFactoryScene(host, select) {
       box(1.91,.09,-.68,.173,2.49,.18,metal,true);
       box(1.91,2.43,-.68,.27,.24,.23,navy);
     }
+    beltBase();
+    g=display;
+  }
+  function drawLine() {
+    const [s1,s2,s3]=state.stations;
     belt();
     workpieces();
     robot(s1,phase[0]);
@@ -401,12 +427,12 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     const pad = mini ? 40 : 47;
     scale=min((width-16)/floorWidth,(height-pad-12)/(top+bottom))*zoom;
     ox=width/2+panX; oy=(height+pad-8+(top-bottom)*scale)/2+panY;
+    const key=drag?null:[dpr,width,height,ox,oy,scale,yaw,pitch,!!state.order,
+      ...state.stations.map(s=>(s.id===selected?"*":"")+s.status)].join(",");
+    backdrop.paint(key,drawBase);
     g.setTransform(dpr,0,0,dpr,0,0);
-    const bg=g.createLinearGradient(0,0,0,height);
-    bg.addColorStop(0,"#f3f7fa"); bg.addColorStop(1,"#e3ebf1");
-    g.fillStyle=bg; g.fillRect(0,0,width,height);
     g.translate(ox,oy); g.scale(scale,scale);
-    ground(); drawLine();
+    drawLine();
     g.setTransform(dpr,0,0,dpr,0,0);
     centers.forEach((x,i) => {
       const s=state.stations[i], active=s.id===selected;
@@ -454,7 +480,11 @@ window.createFactoryScene = function createFactoryScene(host, select) {
       raf=requestAnimationFrame(frame);
     } else lastTime=0;
   }
-  function invalidate() { dirty=true; if (!raf) raf=requestAnimationFrame(frame); }
+  function invalidate() {
+    if (!visible || document.hidden) backdrop.clear();
+    dirty=true;
+    if (!raf) raf=requestAnimationFrame(frame);
+  }
   function resize() {
     width=layer.clientWidth; height=layer.clientHeight;
     dpr=window.labPower.dpr;
@@ -522,6 +552,7 @@ window.createFactoryScene = function createFactoryScene(host, select) {
       state=next; selected=focus; invalidate();
     },
     destroy(){
+      backdrop.clear();
       unsubscribe();
       cancelAnimationFrame(raf);resizeWatch.disconnect();viewWatch.disconnect();
       document.removeEventListener("visibilitychange",invalidate);

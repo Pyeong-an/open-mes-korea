@@ -83,6 +83,31 @@ class FifoTests(unittest.TestCase):
             b.receive(0, 4)
         self.assertEqual(a.shipped, 21)
 
+    def test_parallel_partial_work_and_handoff_to_repair_calendar(self):
+        cfg = dict(presets()[0], defect_pct=48, target=120, seed=35)
+        cfg["ops"] = dict(parallel={"s1": 2, "s2": 3, "s3": 4, "s4": 2})
+        for material in cfg["materials"]:
+            material["stock"] = 1000
+        for station in cfg["stations"]:
+            station.update(cycle=26 if station["kind"] == "pack" else 11, buffer=1)
+        for repair in (False, True):
+            slow, fast = Plant(cfg), Plant(cfg)
+            for seconds in (41, 64, 257, 120, 1, 726, 3600, 10000):
+                if seconds == 120 and repair:
+                    for plant in (slow, fast):
+                        plant.operate(dict(kind="repair", index=2, lane=2, duration=71))
+                fast.advance(seconds)
+                for _ in range(seconds):
+                    if slow.status != "running":
+                        break
+                    slow.step()
+                self.assert_equivalent(slow, fast)
+                self.assertEqual(slow.lot_report(), fast.lot_report())
+                self.assertEqual(slow.ops.accepted, fast.ops.accepted)
+                for i, cell in slow.cells.items():
+                    self.assertEqual(vars(cell), vars(fast.cells[i]))
+            self.assertEqual(fast.status, "completed")
+
 
 if __name__ == "__main__":
     unittest.main()

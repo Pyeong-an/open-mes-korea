@@ -290,6 +290,63 @@ class _Parallel:
                     if plant.tick else 0)
 
 
+class _FifoCell:
+    """Availability of identical, uninterrupted lanes with an ordered exit.
+
+    Without downtime or rework all lanes run for the same duration. Their
+    releases are in assignment order, so the next lane is always the oldest
+    one, even if several become available at the same instant.
+    """
+    def __init__(self, cell):
+        self.cell = cell
+        count = len(cell.lanes)
+        self.lane_free = deque([0] * count, maxlen=count)
+        self.running, cell.order = cell.order, deque()
+
+    def process(self, plant, at, slots, cycle, end):
+        cell = self.cell
+        i = cell.i
+        if self.running:
+            lane = self.running.popleft()
+            start = -lane.value
+        else:
+            start = max(at, self.lane_free[0])
+            slots.append(start)
+            if start > end:
+                plant.queue[i] += 1
+                return None
+            lane = cell.lanes[cell.next_lane]
+            cell.next_lane = (cell.next_lane + 1) % len(cell.lanes)
+            cell.assigned += 1
+            lane.serial = (cell.assigned if i <= plant.gate else plant.ops.accepted[cell.assigned - 1])
+        self.lane = lane
+        finish = start + cycle
+        duration = min(finish, end) - max(0, start)
+        lane.busy += duration
+        plant.busy[i] += duration
+        lane.value += duration
+        # An inspection is counted only when this piece reaches the front.
+        # A completed, previously approved piece must not draw a second time.
+        if i == plant.gate and not lane.approved:
+            finish = max(finish, self.lane_free[-1])
+        if finish > end:
+            self.release(end + 1, end)
+            return None
+        if finish:
+            lane.cycles += 1
+            plant.cycles[i] += 1
+        return finish
+
+    def release(self, departure, end):
+        self.lane_free.append(departure)
+        if departure > end:
+            self.cell.order.append(self.lane)
+        else:
+            self.lane.serial = None
+            self.lane.value = 0
+            self.lane.approved = False
+
+
 class Plant:
     """One product route, with optional parallel machines at any stage."""
 
@@ -443,6 +500,8 @@ class Plant:
         of its input slots. This avoids scanning the whole line per event.
         """
         n, gate = len(self.work), self.gate
+        ops = self.ops
+        banks = [_FifoCell(self.cells[i]) if i in self.cells else None for i in range(n)]
         travel = [link.duration for link in self.links]
         returns = [2 * link.duration - link.position if link.direction == 1 else link.position
                    for link in self.links]
@@ -455,7 +514,9 @@ class Plant:
         pending = deque()
         for i in range(n, -1, -1):
             if i < n:
-                if self.work[i] is not None:
+                if banks[i]:
+                    pending.extend((i, 0) for _ in banks[i].running)
+                elif self.work[i] is not None:
                     pending.append((i, -self.work[i]))
                 if self.queue[i]:
                     pending.extend([(i, 0)] * self.queue[i])
@@ -469,6 +530,7 @@ class Plant:
         rejects = deque()
         last = 0
         draw, threshold = self.seeded.random, self.config["defect_pct"]
+        trips = 0
         while True:
             if pending:
                 i, at = pending.popleft()
@@ -486,6 +548,7 @@ class Plant:
                 if at >= end:  # raw feed occurs before the next tick
                     break
                 self.started += 1
+                trips += 1
                 if self.started == 1:
                     feeds.append((at, 2, "첫 자재 투입", "system"))
                 elif self.started > self.target:
@@ -496,42 +559,62 @@ class Plant:
                 elapsed[0] += 2 * travel[0]
 
             while i < n and at <= end:
-                start = at
-                if at >= 0:
-                    if free[i] > start:
-                        start = free[i]
-                    slots[i].append(start)
-                if start > end:
-                    self.queue[i] += 1
-                    break
+                bank = banks[i]
                 cycle = cycles[i]
-                finish = start + cycle
-                if finish > end:
-                    self.busy[i] += end - max(0, start)
-                    self.work[i] = end - start
-                    free[i] = end + 1
-                    break
-                if finish:  # zero means already inspected and waiting for transport
-                    self.busy[i] += cycle if start >= 0 else finish
-                    self.cycles[i] += 1
-                    if i == gate:
-                        self.inspected += 1
-                        if draw() * 100 < threshold:
-                            self.rejected += 1
-                            rejects.append(finish)
+                if bank:
+                    finish = bank.process(self, at, slots[i], cycle, end)
+                    if finish is None:
+                        break
+                else:
+                    start = at
+                    if at >= 0:
+                        if free[i] > start:
+                            start = free[i]
+                        slots[i].append(start)
+                    if start > end:
+                        self.queue[i] += 1
+                        break
+                    finish = start + cycle
+                    if finish > end:
+                        self.busy[i] += end - max(0, start)
+                        self.work[i] = end - start
+                        free[i] = end + 1
+                        break
+                    if finish:
+                        self.busy[i] += cycle if start >= 0 else finish
+                        self.cycles[i] += 1
+                if i == gate and finish:
+                    self.inspected += 1
+                    if draw() * 100 < threshold:
+                        self.rejected += 1
+                        rejects.append(finish)
+                        if ops:
+                            ops.failed += 1
+                            ops.scrapped.append(self.inspected)
+                            defects.append((finish, 0, f"#{self.inspected} 폐기 · 대체 생산", "critical"))
+                        else:
                             defects.append((finish, 0, f"검사 #{self.inspected} · 불량 분리", "critical"))
-                            free[i] = finish
-                            last = max(last, finish)
-                            break
+                        if bank:
+                            bank.release(finish, end)
+                        free[i] = finish
+                        last = max(last, finish)
+                        break
+                    if self.cells:
+                        ops.accepted.append(self.inspected)
+                    if bank:
+                        bank.lane.approved = True
                 dest = i + 1
                 depart = returns[dest] if returns[dest] > finish else finish
                 if dest < n and slots[dest][0] > depart:
                     depart = slots[dest][0]
                 free[i] = depart
+                if bank:
+                    bank.release(depart, end)
                 if depart > end:
                     self.work[i] = cycles[i]
                     break
                 i = dest
+                trips += 1
                 at = depart + travel[i]
                 returns[i] = at + travel[i]
                 elapsed[i] += 2 * travel[i]
@@ -552,8 +635,14 @@ class Plant:
                 link.direction, link.position = 1, 2 * travel[i] - remaining
             else:
                 link.direction, link.position = (-1 if remaining else 0), remaining
+        if ops:
+            ops.trips += trips
+            ops.on_time += end
+            ops.paid_time += end
+            for i, cell in self.cells.items():
+                self.work[i] = cell.order[0].value if cell.order else None
         origin = self.tick
-        for at, _, message, kind in sorted([*defects, *first_good, *feeds]):
+        for at, _, message, kind in sorted([*defects, *first_good, *feeds], key=lambda event: event[:2]):
             self.tick = origin + at
             self._log(message, kind)
         self.tick = origin + end
@@ -565,14 +654,14 @@ class Plant:
     def advance(self, seconds):
         """Run until the time budget, stockout, or shipment.
 
-        Between machine completions and shuttle arrivals/returns no transfer
-        or inspection decision can change. Jump only that far, updating all
-        active counters by exactly the number of elapsed seconds.
+        On an uninterrupted FIFO line, calculate the timeline once per kit.
+        Otherwise advance all active counters to the next relevant event.
         """
         if type(seconds) is not int or seconds < 0:
             raise ValueError("진행 시간은 0 이상인 정수여야 합니다.")
         ops = self.ops
-        if not ops and seconds >= 64 and self.status == "running":
+        if (seconds >= 64 and self.status == "running" and
+                (not ops or ops.uninterrupted())):
             self._advance_fifo(seconds)
             return
         cells = self.cells

@@ -12,7 +12,9 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", "공장 배치도. 설비를 선택하고 편집할 때 끌거나 방향키로 옮기세요.");
   host.append(el); el.append(canvas);
-  const ctx = canvas.getContext("2d", {alpha:false});
+  const display = canvas.getContext("2d", {alpha:false});
+  const backdrop = window.labPower.backdrop(display);
+  let ctx = display;
   const mobileMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const light="#f6fbfc", steel="#acbfce", gray="#7891a4", navy="#29445a",
         ink="#1c3348", teal="#12b6a4", sand="#dfa56a", gold="#ffb332";
@@ -545,13 +547,12 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
       buttons.push({node,dot,caption,track});
     }
   }
-  function draw(now){
+  function drawFloor(surface,layout,moving,cartons){
+    ctx=surface;
     ctx.setTransform(dpr,0,0,dpr,0,0);
     const bg=ctx.createLinearGradient(0,0,0,height);
     bg.addColorStop(0,"#f4f8fa");bg.addColorStop(1,"#dfe9f1");
     ctx.fillStyle=bg;ctx.fillRect(0,0,width,height);
-    const moving=drag?.changed&&drag.index>=0, layout=moving?stations.slice():stations;
-    if(moving)layout[drag.index]={...layout[drag.index],...drag.cell};
     ctx.save();ctx.translate(...screen(0,0));ctx.scale(scale,scale);
     ground();
     const routePts=[raw,...layout,shipping];
@@ -561,14 +562,34 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
         tile(x,y,.95,.95,invalid(drag.index,x,y)?"#db514c20":"#ffffff43");
       tile(drag.cell.x,drag.cell.y,.97,.97,drag.valid?"#06b69e55":"#ec482266");
     }
+    for(const [i,s] of layout.entries()){
+      const k=density(i);
+      const highlighted=s.id===selected||hover===i||(moving&&drag.index===i);
+      if(highlighted)frameMark(s.x,s.y,k,moving&&drag.index===i&&!drag.valid?"#ef543b":"#008e7d");
+      shadow(s.x+.095,s.y+.08,1.31*k,1.08*k,.36);
+    }
+    warehouse();shippingBay(cartons);
+    ctx.restore();
+    ctx=display;
+  }
+  function draw(now){
+    const moving=drag?.changed&&drag.index>=0, layout=moving?stations.slice():stations;
+    if(moving)layout[drag.index]={...layout[drag.index],...drag.cell};
+    const cartons=editable?10:min(12,state?.finished??0);
+    // Only depth-sorted machines and shuttles move between simulation updates.
+    // A rounded-up fractional DPR leaves a partially painted edge pixel.
+    // Preserve the live canvas's compositing there rather than copying a fresh pixel.
+    const partialEdge=canvas.width>width*dpr||canvas.height>height*dpr;
+    const key=editable||drag||partialEdge?null:[dpr,width,height,originX,originY,scale,selected,hover,
+      cartons,...layout.map(s=>s.id+":"+s.x+":"+s.y)].join(",");
+    backdrop.paint(key,surface=>drawFloor(surface,layout,moving,cartons));
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.save();ctx.translate(...screen(0,0));ctx.scale(scale,scale);
     const objects=[];
     const ratio=motion?clamp((now-motion.start)/motion.duration,0,1):1;
     for(const [i,s] of layout.entries()){
       const info=state?.stations?.[i]||{}, k=density(i);
       const c=editable?teal:signals[info.state]||gray;
-      const highlighted=s.id===selected||hover===i||(moving&&drag.index===i);
-      if(highlighted)frameMark(s.x,s.y,k,moving&&drag.index===i&&!drag.valid?"#ef543b":"#008e7d");
-      shadow(s.x+.095,s.y+.08,1.31*k,1.08*k,.36);
       const prev=motion?.prev.stations?.[i];
       const count=laneCount(s);
       if(count>1){
@@ -591,8 +612,6 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
       const docked=layout.some(s=>hypot(x-s.x,y-s.y)<.76);
       objects.push({z:docked?-20:depth({x,y})+.23,draw:()=>local(x,y,()=>vehicle(v))});
     }
-    // Draw the docks behind products on the route.
-    warehouse();shippingBay(editable?10:(state?.finished??0));
     objects.sort((a,b)=>a.z-b.z).forEach(obj=>obj.draw());
     ctx.restore();
     badge("입고",-1.07,5.55);badge("출하",10.12,5.33);
@@ -615,6 +634,7 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
   function visibility(){
     if(visible&&!document.hidden)invalidate(false);
     else{
+      backdrop.clear();
       cancelAnimationFrame(raf);raf=0;motion=null;
     }
   }
@@ -734,6 +754,7 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
       invalidate(layout);
     },
     destroy(){
+      backdrop.clear();
       cancelAnimationFrame(raf);sizeObserver.disconnect();viewObserver.disconnect();
       document.removeEventListener("visibilitychange",visibility);
       if(typeof unsubscribe==="function")unsubscribe();
