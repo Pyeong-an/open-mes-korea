@@ -16,12 +16,15 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from engine import Factory, METRICS, STATIONS
-from orders import Order, OrderGateway
+from orders import Order, OrderGateway, ReceiptError
+from studio import Studio
 from telemetry import MesClient, Sender
 from vision import inspect_piece
 
 STATIC = Path(__file__).with_name("static")
 FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
+         "/studio": ("studio.html", "text/html"), "/studio.js": ("studio.js", "text/javascript"),
+         "/studio.css": ("studio.css", "text/css"), "/floor.js": ("floor.js", "text/javascript"),
          "/order.js": ("order.js", "text/javascript"), "/order.css": ("order.css", "text/css"),
          "/scene.js": ("scene.js", "text/javascript"), "/app.js": ("app.js", "text/javascript")}
 SAMPLES = (*METRICS, "score")
@@ -35,6 +38,7 @@ class Lab:
         self.sender = sender
         self.seed = seed
         self.gateway = gateway
+        self.studio = Studio(gateway)
         self.lock = threading.Lock()
         self.reset()
 
@@ -202,10 +206,10 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def reply(self, content, mime="application/json", filename="factory-lab.csv"):
+    def reply(self, content, mime="application/json", filename="factory-lab.csv", status=200):
         if mime == "application/json":
             content = json.dumps(content, ensure_ascii=False, allow_nan=False).encode()
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", mime if mime.startswith("image/") else mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -226,6 +230,11 @@ class Handler(BaseHTTPRequestHandler):
         if path in FILES:
             filename, mime = FILES[path]
             self.reply((STATIC / filename).read_bytes(), mime)
+        elif path == "/api/studio":
+            self.reply(self.server.lab.studio.load())
+        elif path == "/api/industrial":
+            data = STATIC.parent / "industrial" / "results.json"
+            self.reply(json.loads(data.read_text(encoding="utf-8")) if data.is_file() else {})
         elif path in ("/api/state", "/data.csv"):
             lab = self.server.lab
             with lab.lock:
@@ -256,20 +265,27 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local():
             return
-        if self.path != "/api/control" or self.headers.get_content_type() != "application/json":
+        if self.path not in ("/api/control", "/api/studio") or self.headers.get_content_type() != "application/json":
             return self.send_error(400)
+        studio = self.path == "/api/studio"
         try:
             n = int(self.headers.get("Content-Length", "0"))
-            if not 0 < n <= 512:
+            if not 0 < n <= (32768 if studio else 512):
                 raise ValueError()
             command = json.loads(self.rfile.read(n))
             if not isinstance(command, dict):
                 raise ValueError()
             lab = self.server.lab
+            if studio:
+                return self.reply(lab.studio.control(command))
             with lab.lock:
                 lab.control(command)
                 result = lab.snapshot()
-        except ValueError:
+        except ReceiptError as error:
+            return self.reply({"error": str(error)}, status=502)
+        except (ValueError, RecursionError) as error:
+            if studio:
+                return self.reply({"error": str(error) or "요청 형식을 확인하세요."}, status=400)
             return self.send_error(400)
         self.reply(result)
 

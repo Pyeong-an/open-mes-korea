@@ -1,4 +1,6 @@
 [hidden]{display:none!important}
+.studioLink{color:#007e73;font-size:13px;white-space:nowrap;margin-left:8px;font-weight:650}
+@media(max-width:540px){.studioLink{margin-left:0;font-size:11px}.branding strong{font-size:16px}.menu{gap:6px}}
 button:disabled{cursor:default}
 #orderBar{display:flex;align-items:center;gap:24px;padding:16px 22px;margin-bottom:18px}
 .orderLabel{display:flex;align-items:center;gap:14px}

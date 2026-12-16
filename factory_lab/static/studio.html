@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>공장 설계 · Factory Lab</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/studio.css">
+  <script defer src="/floor.js"></script>
+  <script defer src="/studio.js"></script>
+</head>
+<body>
+<header><div class="wrap row">
+  <div class="row branding">
+    <svg width="33" height="33" viewBox="0 0 36 36" aria-hidden="true">
+      <path fill="#0b3346" d="M2 9.5 18 1l16 8.5v17L18 35 2 26.5z"/>
+      <path fill="#3bdac0" d="m8 12 10-5.2L28 12l-10 5.3z"/>
+      <path fill="white" d="M8 15.2 16.4 20v8.2L8 23.8z"/>
+      <path fill="#04ae9c" d="M19.6 20 28 15.2v4l-8.4 4.7z"/>
+    </svg>
+    <strong>Factory Lab</strong>
+    <nav><a href="/studio" aria-current="page">공장 설계</a><a href="/">비전 검사 라인</a></nav>
+  </div>
+  <div class="row menu"><button id="study">AI 검증 결과</button><button id="files" class="btn">설계 파일 <span>⌄</span></button></div>
+</div></header>
+
+<main class="wrap">
+  <div class="row titlebar">
+    <div class="row title"><h1>공장 설계</h1><select id="preset" aria-label="제품 예제 선택"></select></div>
+    <div class="row controls">
+      <span class="timer"><b id="clock">00:00:00</b></span>
+      <select id="speed" aria-label="시뮬레이션 배속">
+        <option value="1">1×</option><option value="4">4×</option><option selected value="16">16×</option><option value="64">64×</option>
+      </select>
+      <button class="btn" id="edit" hidden>설계로</button>
+      <button class="btn" id="skip" hidden>빠른 진행</button>
+      <button class="btn green" id="play" disabled>생산 시작</button>
+    </div>
+  </div>
+  <div id="notice" class="row" role="status" hidden><span id="note"></span><button id="dismiss" aria-label="닫기">×</button></div>
+  <div class="card metrics" aria-live="off">
+    <div><span>양품 / 목표</span><strong id="good"></strong></div>
+    <div><span>공정 재고</span><strong id="wip"></strong></div>
+    <div><span>불량</span><strong id="ng"></strong></div>
+    <div><span>출하</span><strong id="shipped"></strong></div>
+    <div><span>양품당 원가</span><strong id="unit"></strong></div>
+    <div><span>누적 손익</span><strong id="profit"></strong></div>
+  </div>
+  <div class="workspace">
+    <section class="card board">
+      <div class="row strip">
+        <div class="row"><span id="status" class="badge">설계 중</span><b id="productName"></b></div>
+        <div class="row boardActions"><button id="undo" disabled>되돌리기</button><button id="straight" title="공정 순서대로 입고장과 출하장 사이에 배치합니다. 최대 10대까지 가능합니다.">직선 배치</button><button id="add" class="btn">＋ 설비 추가</button></div>
+      </div>
+      <div id="floor" aria-label="설비 배치도"></div>
+      <div class="row feet">
+        <span id="hint"></span>
+        <div class="row">
+          <button id="out" aria-label="축소">−</button><button id="in" aria-label="확대">＋</button>
+          <button id="fit">기본 시점</button>
+        </div>
+      </div>
+      <div class="row routeHead"><h2>공정 순서</h2><span id="distance"></span></div>
+      <div id="route"></div>
+    </section>
+    <section class="card side">
+      <div class="tabs" role="group" aria-label="편집 및 설비 현황">
+        <button data-tab="equipment">설비</button><button data-tab="product">제품·원가</button><button data-tab="stock">자재·출하</button>
+      </div>
+      <div id="panel"></div>
+    </section>
+    <section class="card finance pane">
+      <div class="row"><h2>원가와 수익</h2><span id="rate"></span></div>
+      <div class="row totals"><div>출하 매출<strong id="sales"></strong></div><div>총비용<strong id="total"></strong></div><div>소비 전력량<strong id="energy"></strong></div></div>
+      <div id="stack"></div>
+      <div id="costs"></div>
+      <p>자재는 투입 시점, 매출은 출하 시점에 반영합니다. 운반 전력과 고정비는 제외합니다.</p>
+    </section>
+    <section class="card pane journal">
+      <div class="row"><h2>작업 기록</h2><button id="export" disabled>실험 결과 저장 ↓</button></div>
+      <ol id="events"></ol>
+    </section>
+  </div>
+  <section class="card pane history">
+    <div class="row"><h2>완료한 실험 비교</h2><span>이 브라우저의 최근 8건</span></div>
+    <div id="compare"></div>
+  </section>
+  <p class="footnote">공정과 비용은 가정값을 사용한 모의 실험입니다. 불량은 설정한 확률로 발생합니다. 실제 산업 이미지 평가는 상단의 AI 검증 결과에서 확인하세요.</p>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle">
+  <div class="row"><h2 id="modalTitle"></h2><button id="close" aria-label="닫기">×</button></div>
+  <div id="content"></div>
+</dialog>
+<input type="file" accept=".json,application/json" id="import" hidden>
+</body></html>

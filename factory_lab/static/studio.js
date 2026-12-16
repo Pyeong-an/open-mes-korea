@@ -1,0 +1,460 @@
+"use strict";
+const $=id=>document.getElementById(id);
+const num=v=>Number(v).toLocaleString("ko-KR",{maximumFractionDigits:2});
+const won=v=>num(v)+"원";
+const clock=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,"0")).join(":");
+const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clone=value=>JSON.parse(JSON.stringify(value));
+const kinds={feed:"소재 공급",cut:"절단",press:"프레스",assemble:"조립",inspect:"검사",pack:"포장"};
+const states={idle:"유휴",starved:"투입 대기",busy:"작업 중",blocked:"이송 대기",done:"완료"};
+const profiles={feed:[3,1.8],cut:[6,5.2],press:[5,8.4],assemble:[8,3.8],inspect:[3,.8],pack:[4,2.6]};
+const statusLabels={running:"생산 중",completed:"출하 완료",waiting:"입고 대기"};
+let cfg,session,plant,presets,selected,tab="equipment",historyRows=[],undo=[];
+let playing=false,busy=false,elapsed=0,lastTime=0;
+const floor=window.createPlantFloor($("floor"),{select:selectStation,move:moveStation});
+
+function note(message,alert=false) {
+  $("notice").hidden=!message;
+  $("notice").classList.toggle("alert",alert);
+  $("note").textContent=message||"";
+}
+$("dismiss").onclick=()=>note("");
+function modal(title,html) {
+  $("modalTitle").textContent=title;
+  $("content").innerHTML=html;
+  if(!$("modal").open) $("modal").showModal();
+}
+$("close").onclick=()=>$("modal").close();
+function storage(key,value) {
+  try {
+    if(value!==undefined) localStorage.setItem("lab.studio."+key,JSON.stringify(value));
+    else return JSON.parse(localStorage.getItem("lab.studio."+key));
+  } catch {note("브라우저에 저장할 수 없습니다. 설계 파일을 내려받으세요.",true);}
+}
+function download(name,data) {
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+  a.download=name+".json";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+async function request(command) {
+  const response=await fetch("/api/studio",command?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)}:{});
+  const data=await response.json();
+  if(!response.ok) throw new Error(data.error||"실험을 갱신하지 못했습니다.");
+  return data;
+}
+async function valid(config){return (await request({action:"validate",config})).config;}
+function install(config,id) {
+  cfg=clone(config);
+  selected=id&&cfg.stations.some(s=>s.id===id)?id:cfg.stations[0].id;
+  tab="equipment";
+  storage("draft",cfg);
+  render(true);
+}
+function remember() {
+  undo.push({cfg:clone(cfg),selected});
+  if(undo.length>40)undo.shift();
+}
+function modify(action,full=true) {
+  if(plant||busy)return;
+  remember();
+  action();
+  storage("draft",cfg);
+  render(full);
+}
+function selectStation(id) {
+  if(!cfg.stations.some(s=>s.id===id))return;
+  selected=id;tab="equipment";
+  render(true);
+}
+function moveStation(id,x,y) {
+  if(plant)return;
+  if(cfg.stations.some(s=>s.x===x&&s.y===y&&s.id!==id)){
+    note("빈 칸으로 옮겨 주세요.",true);render(false);return;
+  }
+  const station=cfg.stations.find(s=>s.id===id);
+  if(!station)return;
+  modify(()=>{Object.assign(station,{x,y});selected=id;tab="equipment";});
+}
+$("undo").onclick=()=>{
+  const before=undo.pop();
+  if(before)install(before.cfg,before.selected);
+};
+$("straight").onclick=()=>modify(()=>{
+  cfg.stations.forEach((s,i)=>{
+    s.x=Math.round((i+1)*11/(cfg.stations.length+1))-1;
+    s.y=3;
+  });
+});
+$("add").onclick=()=>{
+  const options=Object.entries(kinds).map(([key,label])=>`<button class="btn" data-add="${key}">${label}<span>· ${profiles[key][0]}초</span></button>`);
+  modal("설비 추가","<p>선택한 공정 다음에 추가합니다. 위치는 배치도에서 옮길 수 있습니다.</p>"+options.join(""));
+  document.querySelectorAll("[data-add]").forEach(button=>button.onclick=()=>{
+    $("modal").close();
+    const kind=button.dataset.add, [cycle,kw]=profiles[kind];
+    const index=cfg.stations.findIndex(s=>s.id===selected);
+    const slots=Array.from({length:60},(_,i)=>({x:i%10,y:Math.floor(i/10)}))
+      .filter(p=>!cfg.stations.some(s=>s.x===p.x&&s.y===p.y));
+    const near=p=>Math.hypot(p.x-cfg.stations[index].x,p.y-cfg.stations[index].y);
+    const {x,y}=slots.sort((a,b)=>near(a)-near(b))[0];
+    modify(()=>{
+      selected="s"+crypto.randomUUID().slice(0,8);
+      cfg.stations.splice(index+1,0,{id:selected,kind,name:kinds[kind],cycle,kw,x,y,buffer:3});
+      tab="equipment";
+    });
+  });
+};
+$("out").onclick=()=>floor.zoomBy(1/1.18);
+$("in").onclick=()=>floor.zoomBy(1.18);
+$("fit").onclick=()=>floor.resetView();
+$("preset").onchange=e=>{
+  if(e.target.value==="custom")return;
+  const config=presets[Number(e.target.value)];
+  remember();install(config);floor.resetView();
+};
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render(true);});
+
+function field(label,key,value,wide=false,text=false) {
+  return `<label class="${wide?"wide":""}">${label}
+    <input data-key="${key}" value="${escapeHtml(value)}" ${plant?"disabled":""}
+    ${text?'type="text" maxlength="30"':'type="number" min="0" step="'+(key==="kw"?"0.1":"1")+'"'}></label>`;
+}
+function equipmentPanel() {
+  const i=cfg.stations.findIndex(s=>s.id===selected),s=cfg.stations[i];
+  const options=Object.entries(kinds).map(([k,n])=>`<option value="${k}" ${k===s.kind?"selected":""}>${n}</option>`).join("");
+  return `<div class="row top"><div><div class="eyebrow">STATION ${String(i+1).padStart(2,"0")}</div>
+    <h2>${escapeHtml(s.name)}</h2></div><span class="tag">${i+1} / ${cfg.stations.length}</span></div>
+    <div class="fieldGrid">
+    ${field("설비 이름","name",s.name,true,true)}
+    <label class="wide">유형<select data-key="kind">${options}</select></label>
+    ${field("작업 시간 (초)","cycle",s.cycle)}${field("대기 공간 (개)","buffer",s.buffer)}
+    ${field("가로 위치 (0~9)","x",s.x)}${field("세로 위치 (0~5)","y",s.y)}
+    ${field("가동 전력 (kW)","kw",s.kw,true)}</div>
+    <div class="commands">
+      <button id="earlier" class="btn" ${i===0?"disabled":""}>← 앞으로</button>
+      <button id="later" class="btn" ${i===cfg.stations.length-1?"disabled":""}>뒤로 →</button>
+      <button id="remove" class="remove" ${cfg.stations.length===1?"disabled":""}>설비 삭제</button>
+    </div><p class="explain">이송차는 격자 한 칸을 1초에 이동합니다. 공정 순서를 유지한 채 설비를 옮겨 운반 시간을 비교해 보세요.</p>`;
+}
+function productPanel() {
+  return `<div class="fieldGrid">${field("제품명","name",cfg.name,true,true)}
+    ${field("목표 양품 (개)","target",cfg.target)}${field("판매 단가 (원)","price",cfg.price)}
+    ${field("불량 확률 (%)","defect_pct",cfg.defect_pct)}${field("난수 시드","seed",cfg.seed)}
+    ${field("인건비 (원/시간)","labor_per_hour",cfg.labor_per_hour)}${field("전력 단가 (원/kWh)","power_per_kwh",cfg.power_per_kwh)}
+    ${field("불량 한 개당 처리비 (원)","scrap_cost",cfg.scrap_cost,true)}
+    </div><p class="explain">첫 검사 공정에서 불량을 판정합니다. 검사 설비가 없으면 마지막 공정에서 판정합니다. 시드를 유지하면 같은 불량 순서로 비교할 수 있습니다.</p>`;
+}
+function stockPanel() {
+  return cfg.materials.map((m,i)=>`<div class="stockItem" data-material="${i}">
+      <div class="row">자재 ${i+1}<button class="remove" data-del="${i}" ${cfg.materials.length===1?"disabled":""}>삭제</button></div>
+      <div class="fieldGrid">${field("자재 이름","name",m.name,true,true)}</div>
+      <div class="fieldGrid subfields">${field("개당 소요","per_unit",m.per_unit)}
+        ${field("초기 재고","stock",m.stock)}${field("단가 (원)","cost",m.cost)}</div>
+    </div>`).join("")+
+    `<button class="btn" id="newMaterial" ${cfg.materials.length>=8?"disabled":""}>＋ 자재 추가</button>
+    <p class="explain">제품을 하나 투입할 때 모든 자재가 소요됩니다. 재고가 부족하면 생산 중에도 입고할 수 있습니다.</p>`;
+}
+function liveStock() {
+  return plant.materials.map((m,i)=>`<div class="stockItem">
+    <div class="row"><b>${escapeHtml(m.name)}</b><strong id="balance${i}"></strong></div>
+    <p id="usage${i}"></p><p id="need${i}" class="lack"></p>
+    <div class="row"><input aria-label="자재 ${i+1} 입고량" id="qty${i}" type="number" min="1" value="${Math.max(m.per_unit,m.needed)}">
+    <button class="btn" data-receive="${i}">입고</button></div></div>`).join("")+
+    `<div class="stockItem"><div class="row"><b>출하 가능</b><strong id="available"></strong></div>
+    <div class="row"><input type="number" min="1" value="1" id="dispatch" aria-label="부분 출하량"><button class="btn" id="ship">출하</button></div></div>
+    <p class="explain">목표 수량에 도달하면 남은 완제품을 자동 출하합니다.</p>`;
+}
+function setupPanel() {
+  const panel=$("panel");
+  panel.innerHTML=tab==="product"?productPanel():tab==="stock"?(plant?liveStock():stockPanel()):plant?"":equipmentPanel();
+  panel.querySelectorAll("[data-key]").forEach(input=>input.onchange=()=>{
+    const material=input.closest("[data-material]");
+    const source=material?cfg.materials[Number(material.dataset.material)]:
+      tab==="product"?cfg:cfg.stations.find(s=>s.id===selected);
+    const key=input.dataset.key;
+    const next=input.type==="number"?input.valueAsNumber:input.value.trim();
+    if(next===""||(input.type==="number"&&!Number.isFinite(next))){
+      input.value=source[key];return;
+    }
+    if(key==="x"||key==="y"){
+      const limit=key==="x"?9:5;
+      if(!Number.isInteger(next)||next<0||next>limit){note("배치 범위 안의 정수 좌표를 입력하세요.",true);input.value=source[key];return;}
+      const pos={...source,[key]:next};
+      moveStation(pos.id,pos.x,pos.y);
+      input.value=source[key];
+      return;
+    }
+    modify(()=>{source[key]=next;},false);
+    if(tab==="equipment")panel.querySelector("h2").textContent=source.name;
+  });
+  if(!plant&&tab==="equipment") {
+    const i=cfg.stations.findIndex(s=>s.id===selected);
+    const reorder=d=>modify(()=>{const [s]=cfg.stations.splice(i,1);cfg.stations.splice(i+d,0,s);});
+    $("earlier").onclick=()=>reorder(-1);
+    $("later").onclick=()=>reorder(1);
+    $("remove").onclick=()=>modify(()=>{cfg.stations.splice(i,1);selected=cfg.stations[Math.max(0,i-1)].id;});
+  }
+  if(tab!=="stock")return;
+  if(!plant) {
+    panel.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>modify(()=>cfg.materials.splice(Number(b.dataset.del),1)));
+    $("newMaterial").onclick=()=>{
+      modify(()=>cfg.materials.push({name:"자재 "+(cfg.materials.length+1),per_unit:1,stock:cfg.target,cost:100}));
+      panel.scrollTop=panel.scrollHeight;
+    };
+  } else {
+    panel.querySelectorAll("[data-receive]").forEach(b=>b.onclick=()=>{
+      const i=Number(b.dataset.receive);
+      act("receive",{index:i,qty:$("qty"+i).valueAsNumber});
+    });
+    $("ship").onclick=()=>act("ship",{qty:$("dispatch").valueAsNumber||0});
+  }
+}
+
+function livePanel() {
+  if(tab==="equipment"){
+    const s=plant.stations.find(s=>s.id===selected);
+    $("panel").innerHTML=`<div class="row top"><h2>${escapeHtml(s.name)}</h2><span class="tag">${states[s.state]}</span></div>
+      <div class="tile"><div class="row">작업 완료 <b>${num(s.cycles)}개</b></div>
+        <div class="row">공정 대기 <b>${s.queue} / ${s.buffer}</b></div>
+        <div class="row">작업 주기 <b>${s.cycle}초</b></div></div>
+      <p class="explain">설비별 가동률 · 경과 시간 대비 작업 시간</p>`+
+      plant.stations.map(item=>`<div class="lineStatus">
+        <div class="row"><strong>${escapeHtml(item.name)}</strong><span>${item.utilization}%</span></div>
+        <div class="bar"><i style="width:${item.utilization}%"></i></div></div>`).join("");
+  }
+  if(tab==="stock"){
+    plant.materials.forEach((m,i)=>{
+      $("balance"+i).textContent=num(m.stock)+"개";
+      $("usage"+i).textContent=`입고 ${num(m.received)}개 · 사용 ${num(m.used)}개 · 개당 ${m.per_unit}개 소요`;
+      $("need"+i).textContent=m.needed?`목표까지 최소 ${num(m.needed)}개 부족`:"";
+    });
+    $("available").textContent=num(plant.finished)+"개";
+    $("ship").disabled=!plant.finished;
+    document.querySelectorAll("[data-receive]").forEach(b=>b.disabled=plant.status==="completed");
+  }
+}
+function compare() {
+  $("compare").innerHTML=historyRows.length?
+    `<table><thead><tr><th>제품</th><th>설비</th><th>양품</th><th>불량</th><th>운반 거리</th><th>소요 시간</th><th>총비용</th><th>손익</th><th>설계</th></tr></thead><tbody>`+
+    historyRows.map((row,i)=>`<tr><td>${escapeHtml(row.cfg.name)}</td><td>${row.cfg.stations.length}대</td>
+      <td>${num(row.good)}</td><td>${num(row.rejected)}</td><td>${num(row.distance)}칸</td><td>${clock(row.tick)}</td>
+      <td>${won(row.total)}</td><td class="${row.profit<0?"negative":""}">${won(row.profit)}</td>
+      <td><button data-load="${i}" ${plant&&plant.status!=="completed"?"disabled":""}>불러오기</button></td></tr>`).join("")+
+    "</tbody></table>":"<p>첫 실험을 마치면 여기에서 설비 배치에 따른 운반 거리, 시간, 손익을 비교할 수 있습니다.</p>";
+  $("compare").querySelectorAll("[data-load]").forEach(b=>b.onclick=async()=>{
+    try {
+      const config=await valid(historyRows[Number(b.dataset.load)].cfg);
+      if(plant && !await act("edit"))return;
+      remember();install(config);window.scrollTo(0,0);
+    } catch(e){note(e.message,true);}
+  });
+}
+function saveRow() {
+  if(historyRows.some(row=>row.id===session.run_id))return;
+  const {good,rejected,distance,tick,economics:{total,profit}}=plant;
+  historyRows.unshift({id:session.run_id,cfg:clone(cfg),good,rejected,distance,tick,total,profit});
+  historyRows.length=Math.min(8,historyRows.length);
+  storage("history",historyRows);
+}
+function paintStats() {
+  const p=plant||{},e=p.economics||{};
+  $("clock").textContent=clock(p.tick||0);
+  $("good").innerHTML=num(p.good||0)+"<small>/ "+num(cfg.target)+"개</small>";
+  $("wip").textContent=num(p.wip||0)+"개";
+  $("ng").textContent=num(p.rejected||0)+"개";
+  $("ng").classList.toggle("bad",!!p.rejected);
+  $("shipped").textContent=num(p.shipped||0)+"개";
+  $("unit").textContent=p.good?won(e.unit_cost):"—";
+  $("profit").textContent=won(e.profit||0);
+  $("profit").className=e.profit<0?"neg":"pos";
+  $("sales").textContent=won(e.sales||0);
+  $("total").textContent=won(e.total||0);
+  $("energy").textContent=(e.kwh||0).toFixed(3)+" kWh";
+  $("rate").textContent=e.sales?"이익률 "+num(e.margin_pct)+"%":"첫 출하 후 이익률 표시";
+  const costs=[["자재비",e.material,"#128c80"],["인건비",e.labor,"#597ccd"],["전력비",e.energy,"#eca148"],["불량 처리비",e.scrap,"#d46752"]];
+  $("stack").innerHTML=costs.filter(([,n])=>n).map(([,n,color])=>`<div style="background:${color};width:${n/e.total*100}%"></div>`).join("");
+  $("costs").innerHTML=costs.map(([label,n,color])=>`<span><i style="background:${color}"></i>${label}<b>${won(n||0)}</b></span>`).join("");
+  const events=p.events||[{message:"설비를 끌어서 이동하거나 공정 순서를 바꿔보세요.",tick:0},
+    {message:"제품·원가에서 목표 수량과 불량 확률을 조정할 수 있습니다.",tick:0}];
+  $("events").innerHTML=events.map(event=>`<li class="${event.kind||"system"}">${escapeHtml(event.message)}<time>${clock(event.tick)}</time></li>`).join("");
+}
+function render(full=false) {
+  const editable=!plant,done=plant?.status==="completed",waiting=plant?.status==="waiting";
+  $("preset").disabled=!editable;
+  const match=presets.findIndex(p=>p.product===cfg.product&&p.name===cfg.name);
+  $("preset").value=match<0?"custom":String(match);
+  $("productName").textContent=cfg.name;
+  $("status").textContent=editable?"설계 중":plant.status==="running"&&!playing?"일시정지":statusLabels[plant.status];
+  $("status").className="badge"+(waiting?" wait":editable?"":" run");
+  $("undo").disabled=!editable||!undo.length;
+  $("straight").disabled=!editable||cfg.stations.length>10;
+  $("add").disabled=!editable||cfg.stations.length>=12;
+  $("hint").textContent=editable?"설비 드래그로 이동 · 빈 곳을 끌어서 화면 이동":
+    `검사 ${plant.inspected}개 · 투입 ${plant.started}개 · 완제품 재고 ${plant.finished}개`;
+  $("play").textContent=editable?"생산 시작":waiting?"입고하기":done?"결과 보기":playing?"일시정지":"계속 생산";
+  $("play").dataset.action=editable?"start":waiting?"stock":done?"receipt":playing?"pause":"play";
+  $("play").disabled=false;
+  $("edit").hidden=editable;
+  $("skip").hidden=editable||waiting||done;
+  $("speed").disabled=waiting||done;
+  $("export").disabled=!plant;
+  $("files").disabled=!!plant;
+  document.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tab===tab));
+  if(full||editable) {
+    $("route").innerHTML=cfg.stations.map((s,i)=>`<button data-id="${escapeHtml(s.id)}" aria-pressed="${s.id===selected}"><b>${i+1}</b>${escapeHtml(s.name)}</button>`).join("<span>→</span>");
+    $("route").querySelectorAll("button").forEach(b=>b.onclick=()=>selectStation(b.dataset.id));
+  }
+  const path=[{x:-1,y:3},...cfg.stations,{x:10,y:3}];
+  const length=path.slice(1).reduce((d,s,i)=>d+Math.hypot(s.x-path[i].x,s.y-path[i].y),0);
+  $("distance").textContent=plant?"누적 운반 "+num(plant.distance)+"칸":"편도 "+num(length)+"칸";
+  floor.update(cfg,plant?{...plant,paused:!playing,speed:Number($("speed").value)}:null,selected,editable);
+  if(full){setupPanel();compare();}
+  if(plant)livePanel();
+  paintStats();
+}
+function toggle(on){
+  playing=on;
+  elapsed=0;lastTime=performance.now();
+}
+async function act(action,fields={}) {
+  if(busy) return false;
+  busy=true;
+  try {
+    const before=plant?.status;
+    session=await request({action,...fields,rev:session.rev});
+    plant=session.plant;
+    if(action==="start"){
+      cfg=session.config;storage("draft",cfg);
+      tab="equipment";toggle(true);
+    }
+    if(action==="receive"&&before==="waiting"&&plant.status==="running")toggle(true);
+    if(action!=="advance")note("");
+    if(!plant||plant.status!=="running") toggle(false);
+    const transitioned=before!==plant?.status;
+    if(plant?.status==="waiting"&&transitioned){
+      tab="stock";note("자재가 부족해 생산이 멈췄습니다. 자재·출하에서 필요한 양을 입고하세요.",true);
+    }
+    if(plant?.status==="completed"&&transitioned)saveRow();
+    render(transitioned||action!=="advance");
+    if(plant?.status==="completed"&&(transitioned||action==="publish"))results();
+    return true;
+  } catch(e){toggle(false);note(e.message,true);render(false);return false;}
+  finally {busy=false;}
+}
+setInterval(()=>{
+  const now=performance.now();
+  if(!playing||document.hidden||!plant||plant.status!=="running"){lastTime=now;return;}
+  elapsed+=Math.min(500,now-lastTime)*Number($("speed").value)/1000;
+  lastTime=now;
+  if(!busy&&elapsed>=1){
+    const seconds=Math.min(3600,Math.floor(elapsed));
+    elapsed-=seconds;
+    act("advance",{seconds});
+  }
+},105);
+$("play").onclick=()=>{
+  if(!plant)return act("start",{config:cfg});
+  if(plant.status==="completed")return results();
+  if(plant.status==="waiting"){
+    tab="stock";render(true);$("panel").scrollIntoView({block:"center"});return;
+  }
+  toggle(!playing);render();
+};
+$("skip").onclick=()=>act("advance",{seconds:3600});
+$("edit").onclick=()=>{
+  toggle(false);render();
+  if(plant.status==="completed")return act("edit");
+  modal("설계로 돌아갈까요?","<p>진행 중인 수량과 입출고 기록은 사라집니다. 설비 배치와 시작 조건은 그대로 남습니다.</p><button class='btn green' id='cancelRun'>실험 종료</button>");
+  $("cancelRun").onclick=()=>{$("modal").close();act("edit");};
+};
+function exportResult(){
+  download("factory-result-"+session.run_id.slice(0,8),{run_id:session.run_id,config:cfg,plant,receipt:session.receipt});
+}
+$("export").onclick=exportResult;
+function results() {
+  const e=plant.economics,r=session.receipt;
+  const signature=c=>JSON.stringify({...c,stations:c.stations.map(({x,y,...s})=>s)});
+  const previous=historyRows.find(row=>row.id!==session.run_id&&row.cfg.stations.length===cfg.stations.length&&signature(cfg)===signature(row.cfg));
+  const delta=n=>(n>0?"+":"")+num(n);
+  const comparison=previous?`<p>같은 생산 조건의 직전 실험 대비<br>시간 <b>${delta(plant.tick-previous.tick)}초</b> · 운반 <b>${delta(plant.distance-previous.distance)}칸</b> · 손익 <b>${delta(e.profit-previous.profit)}원</b></p>`:"";
+  const rows=[["총투입 / 불량",plant.started+"개 / "+plant.rejected+"개"],["양품 출하",plant.shipped+"개"],
+    ["시간 / 이송 거리",clock(plant.tick)+" / "+num(plant.distance)+"칸"],["매출 / 비용",won(e.sales)+" / "+won(e.total)]];
+  modal("출하 완료 · "+cfg.name,rows.map(([k,v])=>`<div class="row">${k}<b>${v}</b></div>`).join("")+
+    `<div class="summary">실험 손익 <b>${won(e.profit)}</b></div>`+comparison+
+    (r?`<p>MES 저장 확인 · 양품 ${r.good}개, 불량 ${r.rejected}개</p><code>${r.work_order_no}</code>`:
+    session.mes?"<p>원하면 이 실험의 품목과 최종 실적을 로컬 MES에 한 번만 기록할 수 있습니다.</p><button class='btn green' id='publish'>MES에 실적 저장</button>":
+    "<p>독립 실행 모드입니다. 이 결과는 로컬 실험으로만 남습니다.</p>")+
+    "<button class='btn' id='download'>실험 결과 저장</button><button class='btn' id='back'>배치 바꿔 다시 실험</button>");
+  if($("publish"))$("publish").onclick=async()=>{
+    $("publish").disabled=true;
+    if(!await act("publish"))$("modal").close();
+  };
+  $("download").onclick=exportResult;
+  $("back").onclick=()=>{$("modal").close();act("edit");};
+}
+
+$("files").onclick=()=>{
+  modal("설계 파일","<p>최근 편집 내용은 현재 브라우저에 자동 저장됩니다. 다른 기기에서 이어서 작업하려면 설계 파일을 저장하세요.</p>"+
+    "<button class='btn green' id='saveFile'>설계 JSON 저장</button><button class='btn' id='loadFile'>설계 또는 결과 파일 열기</button>"+
+    "<button class='btn' id='restore'>선택한 제품의 기본 설계 복원</button>");
+  $("saveFile").onclick=async()=>{
+    try{download("factory-"+cfg.product,await valid(cfg));$("modal").close();}
+    catch(e){$("modal").close();note(e.message,true);}
+  };
+  $("loadFile").onclick=()=>$("import").click();
+  $("restore").onclick=()=>{
+    $("modal").close();remember();install(presets.find(p=>p.product===cfg.product)||presets[0]);
+  };
+};
+$("import").onchange=async e=>{
+  const file=e.target.files[0]; if(!file)return;
+  e.target.value="";$("modal").close();
+  try{
+    if(file.size>200000)throw new Error("200 KB 이하의 설계 파일을 선택하세요.");
+    const data=JSON.parse(await file.text());
+    const config=await valid(data?.config||data);
+    remember();install(config);note("설계를 불러왔습니다.");
+  }catch(err){note(err.message,true);}
+};
+
+$("study").onclick=async()=>{
+  try{
+    const data=await (await fetch("/api/industrial")).json();
+    if(!data.models)throw new Error("산업 이미지 평가 결과가 없습니다.");
+    function table(set){
+      const cells=[["기존 와셔용",set.models.washer],["정류자용",set.models.surface]];
+      return "<table><thead><tr><th>모델</th><th>검출</th><th>누락</th><th>오탐</th><th>재현율</th></tr></thead><tbody>"+
+        cells.map(([name,m])=>`<tr><td>${name}</td><td>${m.tp}</td><td>${m.fn}</td><td>${m.fp}</td><td>${num(m.recall*100)}%</td></tr>`).join("")+"</tbody></table>";
+    }
+    modal("산업 사진으로 본 AI 검사 성능",
+      `<p>실제 정류자 ${data.items}개를 여러 방향에서 촬영한 사진 ${data.images}장 중 ${data.positive}장에 결함이 보입니다. 같은 부품의 사진이 학습과 평가에 섞이지 않도록 부품별로 5회 교차 검증했습니다.</p>`+
+      table(data)+
+      "<p><b>모델 설계 중 살펴본 부품 10개를 제외한 집계</b><br>나머지 319장의 교차 검증 예측 중 결함이 보이는 사진은 42장입니다.</p>"+
+      table(data.unseen_at_design)+
+      "<p>판정 단위는 사진 한 장입니다. 이 평가는 가상 와셔나 실제 와셔 생산라인의 성능을 입증하지 않습니다. 공장 설계에서는 별도로 지정한 불량 확률을 사용합니다.</p>"+
+      '<p><a href="https://www.vicos.si/resources/kolektorsdd/" target="_blank" rel="noreferrer">ViCoS · KolektorSDD</a>　CC BY-NC-SA 4.0</p>');
+  }catch(e){note(e.message,true);}
+};
+
+async function init() {
+  try{
+    session=await request();
+    presets=session.presets;
+    $("preset").innerHTML=presets.map((p,i)=>`<option value="${i}">${escapeHtml(p.name)}</option>`).join("")+
+      '<option disabled value="custom">사용자 설계</option>';
+    const rows=storage("history");
+    if(Array.isArray(rows))historyRows=rows.filter(r=>r&&typeof r.cfg?.name==="string"&&Array.isArray(r.cfg.stations)&&Number.isFinite(r.tick)).slice(0,8);
+    plant=session.plant;
+    let config=session.config;
+    if(!config) {
+      try{config=await valid(storage("draft")||presets[0]);}
+      catch{config=presets[0];note("저장된 설계가 유효하지 않아 첫 예제를 열었습니다.",true);}
+    }
+    if(plant?.status==="waiting")tab="stock";
+    cfg=config;selected=cfg.stations[0].id;
+    if(plant?.status==="completed")saveRow();
+    render(true);
+  }catch(e){note(e.message,true);}
+}
+init();
