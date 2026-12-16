@@ -1,0 +1,1507 @@
+{
+  "synthetic": true,
+  "model": "health-lab-1",
+  "target": 50,
+  "due_s": 215,
+  "end_s": 275,
+  "preventive_s": 10,
+  "repair_s": 38,
+  "response_delays_s": [
+    0,
+    10,
+    20,
+    30
+  ],
+  "resampling": {
+    "seed": 74321,
+    "draws": 2000
+  },
+  "selection": {
+    "first_seed": 7100000,
+    "orders": 120,
+    "ranked": [
+      {
+        "interval": 28,
+        "stations": [
+          "FEED-01",
+          "PACK-03"
+        ],
+        "on_time": 55,
+        "unshipped": 10,
+        "delay_s": 2808,
+        "service_s": 4642
+      },
+      {
+        "interval": 28,
+        "stations": [
+          "PRESS-02"
+        ],
+        "on_time": 53,
+        "unshipped": 6,
+        "delay_s": 2703,
+        "service_s": 3676
+      },
+      {
+        "interval": 28,
+        "stations": [
+          "PACK-03"
+        ],
+        "on_time": 52,
+        "unshipped": 9,
+        "delay_s": 2750,
+        "service_s": 3694
+      },
+      {
+        "interval": 32,
+        "stations": [
+          "PRESS-02"
+        ],
+        "on_time": 48,
+        "unshipped": 5,
+        "delay_s": 2841,
+        "service_s": 3779
+      },
+      {
+        "interval": 28,
+        "stations": [
+          "FEED-01"
+        ],
+        "on_time": 47,
+        "unshipped": 5,
+        "delay_s": 2655,
+        "service_s": 3770
+      },
+      {
+        "interval": 32,
+        "stations": [
+          "PACK-03"
+        ],
+        "on_time": 47,
+        "unshipped": 7,
+        "delay_s": 2897,
+        "service_s": 3717
+      },
+      {
+        "interval": 28,
+        "stations": [
+          "FEED-01",
+          "PRESS-02"
+        ],
+        "on_time": 47,
+        "unshipped": 8,
+        "delay_s": 2743,
+        "service_s": 4616
+      },
+      {
+        "interval": 32,
+        "stations": [
+          "FEED-01",
+          "PACK-03"
+        ],
+        "on_time": 46,
+        "unshipped": 8,
+        "delay_s": 3086,
+        "service_s": 4666
+      },
+      {
+        "interval": 48,
+        "stations": [
+          "FEED-01"
+        ],
+        "on_time": 44,
+        "unshipped": 4,
+        "delay_s": 2659,
+        "service_s": 3370
+      },
+      {
+        "interval": 48,
+        "stations": [
+          "PRESS-02"
+        ],
+        "on_time": 44,
+        "unshipped": 4,
+        "delay_s": 2659,
+        "service_s": 3472
+      },
+      {
+        "interval": 48,
+        "stations": [
+          "FEED-01",
+          "PRESS-02"
+        ],
+        "on_time": 44,
+        "unshipped": 4,
+        "delay_s": 2659,
+        "service_s": 3860
+      },
+      {
+        "interval": 36,
+        "stations": [
+          "FEED-01"
+        ],
+        "on_time": 44,
+        "unshipped": 4,
+        "delay_s": 2678,
+        "service_s": 3794
+      },
+      {
+        "interval": 40,
+        "stations": [
+          "FEED-01"
+        ],
+        "on_time": 44,
+        "unshipped": 4,
+        "delay_s": 2679,
+        "service_s": 3788
+      },
+      {
+        "interval": 44,
+        "stations": [
+          "FEED-01"
+        ],
+        "on_time": 44,
+        "unshipped": 4,
+        "delay_s": 2679,
+        "service_s": 3788
+      },
+      {
+        "interval": 32,
+        "stations": [
+          "FEED-01"
+        ],
+        "on_time": 44,
+        "unshipped": 4,
+        "delay_s": 2708,
+        "service_s": 3833
+      },
+      {
+        "interval": 24,
+        "stations": [
+          "FEED-01"
+        ],
+        "on_time": 44,
+        "unshipped": 5,
+        "delay_s": 2675,
+        "service_s": 3980
+      },
+      {
+        "interval": 40,
+        "stations": [
+          "PRESS-02"
+        ],
+        "on_time": 44,
+        "unshipped": 5,
+        "delay_s": 2950,
+        "service_s": 3878
+      },
+      {
+        "interval": 44,
+        "stations": [
+          "PRESS-02"
+        ],
+        "on_time": 44,
+        "unshipped": 5,
+        "delay_s": 2950,
+        "service_s": 3878
+      },
+      {
+        "interval": 36,
+        "stations": [
+          "PRESS-02"
+        ],
+        "on_time": 44,
+        "unshipped": 5,
+        "delay_s": 2966,
+        "service_s": 3892
+      },
+      {
+        "interval": 36,
+        "stations": [
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 6,
+        "delay_s": 3114,
+        "service_s": 3838
+      },
+      {
+        "interval": 48,
+        "stations": [
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 6,
+        "delay_s": 3118,
+        "service_s": 3819
+      },
+      {
+        "interval": 40,
+        "stations": [
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 6,
+        "delay_s": 3118,
+        "service_s": 3838
+      },
+      {
+        "interval": 44,
+        "stations": [
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 6,
+        "delay_s": 3118,
+        "service_s": 3838
+      },
+      {
+        "interval": 48,
+        "stations": [
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 6,
+        "delay_s": 3118,
+        "service_s": 4633
+      },
+      {
+        "interval": 32,
+        "stations": [
+          "FEED-01",
+          "PRESS-02"
+        ],
+        "on_time": 44,
+        "unshipped": 7,
+        "delay_s": 2999,
+        "service_s": 4725
+      },
+      {
+        "interval": 40,
+        "stations": [
+          "FEED-01",
+          "PRESS-02"
+        ],
+        "on_time": 44,
+        "unshipped": 7,
+        "delay_s": 3088,
+        "service_s": 4778
+      },
+      {
+        "interval": 44,
+        "stations": [
+          "FEED-01",
+          "PRESS-02"
+        ],
+        "on_time": 44,
+        "unshipped": 7,
+        "delay_s": 3088,
+        "service_s": 4778
+      },
+      {
+        "interval": 36,
+        "stations": [
+          "FEED-01",
+          "PRESS-02"
+        ],
+        "on_time": 44,
+        "unshipped": 7,
+        "delay_s": 3088,
+        "service_s": 4801
+      },
+      {
+        "interval": 36,
+        "stations": [
+          "FEED-01",
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 7,
+        "delay_s": 3280,
+        "service_s": 4750
+      },
+      {
+        "interval": 48,
+        "stations": [
+          "FEED-01",
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 7,
+        "delay_s": 3283,
+        "service_s": 4614
+      },
+      {
+        "interval": 40,
+        "stations": [
+          "FEED-01",
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 7,
+        "delay_s": 3283,
+        "service_s": 4738
+      },
+      {
+        "interval": 44,
+        "stations": [
+          "FEED-01",
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 7,
+        "delay_s": 3283,
+        "service_s": 4738
+      },
+      {
+        "interval": 48,
+        "stations": [
+          "FEED-01",
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 7,
+        "delay_s": 3283,
+        "service_s": 5026
+      },
+      {
+        "interval": 44,
+        "stations": [
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 8,
+        "delay_s": 3294,
+        "service_s": 4823
+      },
+      {
+        "interval": 40,
+        "stations": [
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 8,
+        "delay_s": 3294,
+        "service_s": 4829
+      },
+      {
+        "interval": 36,
+        "stations": [
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 8,
+        "delay_s": 3297,
+        "service_s": 4849
+      },
+      {
+        "interval": 32,
+        "stations": [
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 9,
+        "delay_s": 2979,
+        "service_s": 4608
+      },
+      {
+        "interval": 28,
+        "stations": [
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 44,
+        "unshipped": 11,
+        "delay_s": 2708,
+        "service_s": 4483
+      },
+      {
+        "interval": 24,
+        "stations": [
+          "PRESS-02"
+        ],
+        "on_time": 40,
+        "unshipped": 6,
+        "delay_s": 2673,
+        "service_s": 4060
+      },
+      {
+        "interval": 24,
+        "stations": [
+          "FEED-01",
+          "PRESS-02"
+        ],
+        "on_time": 31,
+        "unshipped": 8,
+        "delay_s": 2638,
+        "service_s": 4972
+      },
+      {
+        "interval": 32,
+        "stations": [
+          "FEED-01",
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 11,
+        "delay_s": 3485,
+        "service_s": 5529
+      },
+      {
+        "interval": 24,
+        "stations": [
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 11,
+        "delay_s": 3560,
+        "service_s": 4563
+      },
+      {
+        "interval": 36,
+        "stations": [
+          "FEED-01",
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 11,
+        "delay_s": 3785,
+        "service_s": 5750
+      },
+      {
+        "interval": 44,
+        "stations": [
+          "FEED-01",
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 11,
+        "delay_s": 3797,
+        "service_s": 5723
+      },
+      {
+        "interval": 40,
+        "stations": [
+          "FEED-01",
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 11,
+        "delay_s": 3797,
+        "service_s": 5728
+      },
+      {
+        "interval": 20,
+        "stations": [
+          "FEED-01"
+        ],
+        "on_time": 0,
+        "unshipped": 12,
+        "delay_s": 3834,
+        "service_s": 4372
+      },
+      {
+        "interval": 28,
+        "stations": [
+          "FEED-01",
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 13,
+        "delay_s": 3075,
+        "service_s": 5421
+      },
+      {
+        "interval": 24,
+        "stations": [
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 20,
+        "delay_s": 3723,
+        "service_s": 6032
+      },
+      {
+        "interval": 20,
+        "stations": [
+          "FEED-01",
+          "PRESS-02"
+        ],
+        "on_time": 0,
+        "unshipped": 20,
+        "delay_s": 4905,
+        "service_s": 6114
+      },
+      {
+        "interval": 20,
+        "stations": [
+          "PRESS-02"
+        ],
+        "on_time": 0,
+        "unshipped": 21,
+        "delay_s": 4448,
+        "service_s": 4630
+      },
+      {
+        "interval": 24,
+        "stations": [
+          "FEED-01",
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 22,
+        "delay_s": 3914,
+        "service_s": 6851
+      },
+      {
+        "interval": 20,
+        "stations": [
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 22,
+        "delay_s": 4544,
+        "service_s": 4478
+      },
+      {
+        "interval": 20,
+        "stations": [
+          "FEED-01",
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 24,
+        "delay_s": 6002,
+        "service_s": 7698
+      },
+      {
+        "interval": 24,
+        "stations": [
+          "FEED-01",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 25,
+        "delay_s": 3624,
+        "service_s": 6142
+      },
+      {
+        "interval": 20,
+        "stations": [
+          "FEED-01",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 28,
+        "delay_s": 4455,
+        "service_s": 5962
+      },
+      {
+        "interval": 16,
+        "stations": [
+          "FEED-01"
+        ],
+        "on_time": 0,
+        "unshipped": 30,
+        "delay_s": 4792,
+        "service_s": 4453
+      },
+      {
+        "interval": 16,
+        "stations": [
+          "FEED-01",
+          "PRESS-02"
+        ],
+        "on_time": 0,
+        "unshipped": 32,
+        "delay_s": 5825,
+        "service_s": 6497
+      },
+      {
+        "interval": 16,
+        "stations": [
+          "PRESS-02"
+        ],
+        "on_time": 0,
+        "unshipped": 33,
+        "delay_s": 4872,
+        "service_s": 5033
+      },
+      {
+        "interval": 16,
+        "stations": [
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 33,
+        "delay_s": 5337,
+        "service_s": 5414
+      },
+      {
+        "interval": 20,
+        "stations": [
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 34,
+        "delay_s": 5243,
+        "service_s": 6215
+      },
+      {
+        "interval": 16,
+        "stations": [
+          "FEED-01",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 43,
+        "delay_s": 6014,
+        "service_s": 7516
+      },
+      {
+        "interval": 16,
+        "stations": [
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 61,
+        "delay_s": 6620,
+        "service_s": 7558
+      },
+      {
+        "interval": 16,
+        "stations": [
+          "FEED-01",
+          "PRESS-02",
+          "PACK-03"
+        ],
+        "on_time": 0,
+        "unshipped": 90,
+        "delay_s": 6963,
+        "service_s": 8602
+      }
+    ]
+  },
+  "blind": {
+    "orders": 300,
+    "first_seed": 7200000,
+    "summary": {
+      "reactive": {
+        "on_time": 96,
+        "unshipped": 5,
+        "failures": 204,
+        "healthy_service": 0,
+        "mean_delay_s": 23.83,
+        "mean_service_s": 25.84,
+        "mean_queue_s": 5.6067
+      },
+      "original_periodic": {
+        "on_time": 0,
+        "unshipped": 68,
+        "failures": 90,
+        "healthy_service": 1339,
+        "mean_delay_s": 33.8967,
+        "mean_service_s": 57.41,
+        "mean_queue_s": 54.1033
+      },
+      "selected_periodic": {
+        "on_time": 133,
+        "unshipped": 35,
+        "failures": 161,
+        "healthy_service": 519,
+        "mean_delay_s": 24.6,
+        "mean_service_s": 39.0333,
+        "mean_queue_s": 12.36
+      },
+      "level_0": {
+        "on_time": 197,
+        "unshipped": 4,
+        "failures": 53,
+        "healthy_service": 0,
+        "mean_delay_s": 10.2533,
+        "mean_service_s": 11.7467,
+        "mean_queue_s": 7.4467,
+        "failed_before_approval": 0,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "logistic_0": {
+        "on_time": 193,
+        "unshipped": 4,
+        "failures": 53,
+        "healthy_service": 0,
+        "mean_delay_s": 10.3333,
+        "mean_service_s": 11.7467,
+        "mean_queue_s": 7.6067,
+        "failed_before_approval": 0,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "level_10": {
+        "on_time": 196,
+        "unshipped": 5,
+        "failures": 81,
+        "healthy_service": 0,
+        "mean_delay_s": 11.9267,
+        "mean_service_s": 14.36,
+        "mean_queue_s": 5.94,
+        "failed_before_approval": 28,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "logistic_10": {
+        "on_time": 205,
+        "unshipped": 4,
+        "failures": 65,
+        "healthy_service": 0,
+        "mean_delay_s": 10.5167,
+        "mean_service_s": 12.8667,
+        "mean_queue_s": 6.0333,
+        "failed_before_approval": 12,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "without_recheck_10": {
+        "on_time": 205,
+        "unshipped": 4,
+        "failures": 65,
+        "healthy_service": 0,
+        "mean_delay_s": 10.5167,
+        "mean_service_s": 12.8667,
+        "mean_queue_s": 6.0333,
+        "failed_before_approval": 12,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "level_20": {
+        "on_time": 96,
+        "unshipped": 5,
+        "failures": 169,
+        "healthy_service": 0,
+        "mean_delay_s": 20.3767,
+        "mean_service_s": 22.5733,
+        "mean_queue_s": 5.6067,
+        "failed_before_approval": 116,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "logistic_20": {
+        "on_time": 107,
+        "unshipped": 5,
+        "failures": 170,
+        "healthy_service": 0,
+        "mean_delay_s": 20.49,
+        "mean_service_s": 22.6667,
+        "mean_queue_s": 5.63,
+        "failed_before_approval": 117,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "without_recheck_20": {
+        "on_time": 107,
+        "unshipped": 5,
+        "failures": 170,
+        "healthy_service": 0,
+        "mean_delay_s": 20.49,
+        "mean_service_s": 22.6667,
+        "mean_queue_s": 5.63,
+        "failed_before_approval": 117,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "level_30": {
+        "on_time": 96,
+        "unshipped": 5,
+        "failures": 204,
+        "healthy_service": 0,
+        "mean_delay_s": 23.83,
+        "mean_service_s": 25.84,
+        "mean_queue_s": 5.6067,
+        "failed_before_approval": 151,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "logistic_30": {
+        "on_time": 96,
+        "unshipped": 5,
+        "failures": 204,
+        "healthy_service": 0,
+        "mean_delay_s": 23.83,
+        "mean_service_s": 25.84,
+        "mean_queue_s": 5.6067,
+        "failed_before_approval": 151,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "without_recheck_30": {
+        "on_time": 96,
+        "unshipped": 5,
+        "failures": 204,
+        "healthy_service": 0,
+        "mean_delay_s": 23.83,
+        "mean_service_s": 25.84,
+        "mean_queue_s": 5.6067,
+        "failed_before_approval": 151,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      }
+    },
+    "paired": {
+      "logistic_0": {
+        "reactive": {
+          "wins": 97,
+          "losses": 0,
+          "ties": 203,
+          "delta_on_time_pp": 32.3333,
+          "on_time_pp_95": [
+            27.0,
+            38.0
+          ],
+          "delta_delay_s": -13.4967,
+          "delay_s_95": [
+            -15.19,
+            -11.9733
+          ]
+        },
+        "selected_periodic": {
+          "wins": 62,
+          "losses": 2,
+          "ties": 236,
+          "delta_on_time_pp": 20.0,
+          "on_time_pp_95": [
+            15.3333,
+            24.6667
+          ],
+          "delta_delay_s": -14.2667,
+          "delay_s_95": [
+            -16.07,
+            -12.4933
+          ]
+        },
+        "level_0": {
+          "wins": 1,
+          "losses": 5,
+          "ties": 294,
+          "delta_on_time_pp": -1.3333,
+          "on_time_pp_95": [
+            -3.0,
+            0.0
+          ],
+          "delta_delay_s": 0.08,
+          "delay_s_95": [
+            -0.04,
+            0.1967
+          ]
+        }
+      },
+      "logistic_10": {
+        "reactive": {
+          "wins": 109,
+          "losses": 0,
+          "ties": 191,
+          "delta_on_time_pp": 36.3333,
+          "on_time_pp_95": [
+            31.3333,
+            42.0
+          ],
+          "delta_delay_s": -13.3133,
+          "delay_s_95": [
+            -14.96,
+            -11.7
+          ]
+        },
+        "selected_periodic": {
+          "wins": 73,
+          "losses": 1,
+          "ties": 226,
+          "delta_on_time_pp": 24.0,
+          "on_time_pp_95": [
+            19.3333,
+            28.6667
+          ],
+          "delta_delay_s": -14.0833,
+          "delay_s_95": [
+            -15.8833,
+            -12.24
+          ]
+        },
+        "level_10": {
+          "wins": 12,
+          "losses": 3,
+          "ties": 285,
+          "delta_on_time_pp": 3.0,
+          "on_time_pp_95": [
+            0.6667,
+            5.6667
+          ],
+          "delta_delay_s": -1.41,
+          "delay_s_95": [
+            -2.18,
+            -0.68
+          ]
+        },
+        "logistic_0": {
+          "wins": 18,
+          "losses": 6,
+          "ties": 276,
+          "delta_on_time_pp": 4.0,
+          "on_time_pp_95": [
+            1.0,
+            7.3333
+          ],
+          "delta_delay_s": 0.1833,
+          "delay_s_95": [
+            -0.4333,
+            0.9067
+          ]
+        },
+        "without_recheck_10": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 300,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        }
+      },
+      "logistic_20": {
+        "reactive": {
+          "wins": 11,
+          "losses": 0,
+          "ties": 289,
+          "delta_on_time_pp": 3.6667,
+          "on_time_pp_95": [
+            1.6667,
+            6.0
+          ],
+          "delta_delay_s": -3.34,
+          "delay_s_95": [
+            -4.52,
+            -2.3433
+          ]
+        },
+        "selected_periodic": {
+          "wins": 7,
+          "losses": 33,
+          "ties": 260,
+          "delta_on_time_pp": -8.6667,
+          "on_time_pp_95": [
+            -13.0,
+            -4.6667
+          ],
+          "delta_delay_s": -4.11,
+          "delay_s_95": [
+            -5.7633,
+            -2.44
+          ]
+        },
+        "level_20": {
+          "wins": 11,
+          "losses": 0,
+          "ties": 289,
+          "delta_on_time_pp": 3.6667,
+          "on_time_pp_95": [
+            1.6667,
+            6.0
+          ],
+          "delta_delay_s": 0.1133,
+          "delay_s_95": [
+            -1.0533,
+            1.2767
+          ]
+        },
+        "logistic_0": {
+          "wins": 3,
+          "losses": 89,
+          "ties": 208,
+          "delta_on_time_pp": -28.6667,
+          "on_time_pp_95": [
+            -34.3333,
+            -23.3333
+          ],
+          "delta_delay_s": 10.1567,
+          "delay_s_95": [
+            8.6267,
+            11.72
+          ]
+        },
+        "without_recheck_20": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 300,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        }
+      },
+      "logistic_30": {
+        "reactive": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 300,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        },
+        "selected_periodic": {
+          "wins": 0,
+          "losses": 37,
+          "ties": 263,
+          "delta_on_time_pp": -12.3333,
+          "on_time_pp_95": [
+            -16.3333,
+            -8.6667
+          ],
+          "delta_delay_s": -0.77,
+          "delay_s_95": [
+            -2.28,
+            0.8267
+          ]
+        },
+        "level_30": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 300,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        },
+        "logistic_0": {
+          "wins": 0,
+          "losses": 97,
+          "ties": 203,
+          "delta_on_time_pp": -32.3333,
+          "on_time_pp_95": [
+            -38.0,
+            -27.0
+          ],
+          "delta_delay_s": 13.4967,
+          "delay_s_95": [
+            11.9567,
+            15.1867
+          ]
+        },
+        "without_recheck_30": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 300,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        }
+      }
+    },
+    "assignment": {
+      "normal": 96,
+      "sudden": 53,
+      "slow": 58,
+      "intermittent": 42,
+      "fast": 51
+    }
+  },
+  "drift": {
+    "orders": 60,
+    "first_seed": 7300000,
+    "summary": {
+      "reactive": {
+        "on_time": 60,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 0,
+        "mean_delay_s": 0.0,
+        "mean_service_s": 0.0,
+        "mean_queue_s": 0.0
+      },
+      "original_periodic": {
+        "on_time": 0,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 300,
+        "mean_delay_s": 20.6,
+        "mean_service_s": 48.0,
+        "mean_queue_s": 52.8
+      },
+      "selected_periodic": {
+        "on_time": 60,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 120,
+        "mean_delay_s": 0.0,
+        "mean_service_s": 20.0,
+        "mean_queue_s": 3.4333
+      },
+      "level_0": {
+        "on_time": 9,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 60,
+        "mean_delay_s": 10.4333,
+        "mean_service_s": 10.0,
+        "mean_queue_s": 18.2833,
+        "failed_before_approval": 0,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "logistic_0": {
+        "on_time": 5,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 60,
+        "mean_delay_s": 11.1167,
+        "mean_service_s": 10.0,
+        "mean_queue_s": 19.0333,
+        "failed_before_approval": 0,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "level_10": {
+        "on_time": 60,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 1,
+        "mean_delay_s": 0.0,
+        "mean_service_s": 0.1667,
+        "mean_queue_s": 0.0,
+        "failed_before_approval": 0,
+        "withdrawn": 59,
+        "pending_at_end": 0
+      },
+      "logistic_10": {
+        "on_time": 60,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 0,
+        "mean_delay_s": 0.0,
+        "mean_service_s": 0.0,
+        "mean_queue_s": 0.0,
+        "failed_before_approval": 0,
+        "withdrawn": 60,
+        "pending_at_end": 0
+      },
+      "without_recheck_10": {
+        "on_time": 33,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 60,
+        "mean_delay_s": 3.8,
+        "mean_service_s": 10.0,
+        "mean_queue_s": 9.4,
+        "failed_before_approval": 0,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "level_20": {
+        "on_time": 60,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 0,
+        "mean_delay_s": 0.0,
+        "mean_service_s": 0.0,
+        "mean_queue_s": 0.0,
+        "failed_before_approval": 0,
+        "withdrawn": 60,
+        "pending_at_end": 0
+      },
+      "logistic_20": {
+        "on_time": 60,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 0,
+        "mean_delay_s": 0.0,
+        "mean_service_s": 0.0,
+        "mean_queue_s": 0.0,
+        "failed_before_approval": 0,
+        "withdrawn": 60,
+        "pending_at_end": 0
+      },
+      "without_recheck_20": {
+        "on_time": 50,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 60,
+        "mean_delay_s": 0.6667,
+        "mean_service_s": 10.0,
+        "mean_queue_s": 2.9333,
+        "failed_before_approval": 0,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      },
+      "level_30": {
+        "on_time": 60,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 0,
+        "mean_delay_s": 0.0,
+        "mean_service_s": 0.0,
+        "mean_queue_s": 0.0,
+        "failed_before_approval": 0,
+        "withdrawn": 60,
+        "pending_at_end": 0
+      },
+      "logistic_30": {
+        "on_time": 60,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 0,
+        "mean_delay_s": 0.0,
+        "mean_service_s": 0.0,
+        "mean_queue_s": 0.0,
+        "failed_before_approval": 0,
+        "withdrawn": 60,
+        "pending_at_end": 0
+      },
+      "without_recheck_30": {
+        "on_time": 60,
+        "unshipped": 0,
+        "failures": 0,
+        "healthy_service": 60,
+        "mean_delay_s": 0.0,
+        "mean_service_s": 10.0,
+        "mean_queue_s": 0.35,
+        "failed_before_approval": 0,
+        "withdrawn": 0,
+        "pending_at_end": 0
+      }
+    },
+    "paired": {
+      "logistic_0": {
+        "reactive": {
+          "wins": 0,
+          "losses": 55,
+          "ties": 5,
+          "delta_on_time_pp": -91.6667,
+          "on_time_pp_95": [
+            -98.3333,
+            -83.3333
+          ],
+          "delta_delay_s": 11.1167,
+          "delay_s_95": [
+            9.1,
+            13.0667
+          ]
+        },
+        "selected_periodic": {
+          "wins": 0,
+          "losses": 55,
+          "ties": 5,
+          "delta_on_time_pp": -91.6667,
+          "on_time_pp_95": [
+            -98.3333,
+            -83.3333
+          ],
+          "delta_delay_s": 11.1167,
+          "delay_s_95": [
+            9.1,
+            13.0667
+          ]
+        },
+        "level_0": {
+          "wins": 0,
+          "losses": 4,
+          "ties": 56,
+          "delta_on_time_pp": -6.6667,
+          "on_time_pp_95": [
+            -13.3333,
+            -1.6667
+          ],
+          "delta_delay_s": 0.6833,
+          "delay_s_95": [
+            0.3167,
+            1.0333
+          ]
+        }
+      },
+      "logistic_10": {
+        "reactive": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 60,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        },
+        "selected_periodic": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 60,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        },
+        "level_10": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 60,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        },
+        "logistic_0": {
+          "wins": 55,
+          "losses": 0,
+          "ties": 5,
+          "delta_on_time_pp": 91.6667,
+          "on_time_pp_95": [
+            83.3333,
+            98.3333
+          ],
+          "delta_delay_s": -11.1167,
+          "delay_s_95": [
+            -13.0833,
+            -9.1167
+          ]
+        },
+        "without_recheck_10": {
+          "wins": 27,
+          "losses": 0,
+          "ties": 33,
+          "delta_on_time_pp": 45.0,
+          "on_time_pp_95": [
+            31.6667,
+            56.6667
+          ],
+          "delta_delay_s": -3.8,
+          "delay_s_95": [
+            -5.1833,
+            -2.5
+          ]
+        }
+      },
+      "logistic_20": {
+        "reactive": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 60,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        },
+        "selected_periodic": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 60,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        },
+        "level_20": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 60,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        },
+        "logistic_0": {
+          "wins": 55,
+          "losses": 0,
+          "ties": 5,
+          "delta_on_time_pp": 91.6667,
+          "on_time_pp_95": [
+            83.3333,
+            98.3333
+          ],
+          "delta_delay_s": -11.1167,
+          "delay_s_95": [
+            -13.0833,
+            -9.1167
+          ]
+        },
+        "without_recheck_20": {
+          "wins": 10,
+          "losses": 0,
+          "ties": 50,
+          "delta_on_time_pp": 16.6667,
+          "on_time_pp_95": [
+            8.3333,
+            26.6667
+          ],
+          "delta_delay_s": -0.6667,
+          "delay_s_95": [
+            -1.1,
+            -0.2833
+          ]
+        }
+      },
+      "logistic_30": {
+        "reactive": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 60,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        },
+        "selected_periodic": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 60,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        },
+        "level_30": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 60,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        },
+        "logistic_0": {
+          "wins": 55,
+          "losses": 0,
+          "ties": 5,
+          "delta_on_time_pp": 91.6667,
+          "on_time_pp_95": [
+            83.3333,
+            98.3333
+          ],
+          "delta_delay_s": -11.1167,
+          "delay_s_95": [
+            -13.0833,
+            -9.1167
+          ]
+        },
+        "without_recheck_30": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 60,
+          "delta_on_time_pp": 0.0,
+          "on_time_pp_95": null,
+          "delta_delay_s": 0.0,
+          "delay_s_95": null
+        }
+      }
+    }
+  }
+}

@@ -104,6 +104,74 @@ class MaintenanceTests(unittest.TestCase):
         self.assertTrue(self.store.history()[-1]["outcome"]["verified"])
         self.assertEqual(self.desk.exp.line.stats["approved"], 1)
 
+    def test_deferred_drift_rechecks_signal_before_service(self):
+        x = self.start("drift")
+        original = x["active"][0]["evidence"]
+        self.act("ack")
+        self.act("defer", delay=10)
+        later, = self.run_to_pause()["active"]
+        self.assertFalse(later["review"]["can_approve"])
+        self.assertEqual(later["review"]["risk"], "watch")
+        self.assertEqual(later["evidence"], original)
+        self.act("ack")
+        self.desk = Desk(self.store)
+        with self.assertRaisesRegex(ValueError, "고위험"):
+            self.act("approve", recheck=False)
+        self.assertFalse(self.desk.exp.line.queue)
+        self.act("reject", reason="현재 신호 확인")
+        self.desk.restore()
+        last = self.store.history()[-1]
+        self.assertEqual(last["assessment"]["tick"], x["tick"] + 10)
+        self.assertEqual(last["evidence"]["sample_tick"], x["tick"])
+        self.assertEqual(self.run_to_pause()["summary"]["approved"], 0)
+
+    def test_previous_approval_survives_replay_of_legacy_decisions(self):
+        self.start("drift")
+        self.act("ack")
+        self.act("defer", delay=10)
+        self.run_to_pause()
+        old = self.desk.exp
+        size = len(old.events)
+        for action in ("ack", "approve"):
+            cmd = decision(old.active["PRESS-02"], action)
+            old.decide(cmd, legacy=True)
+            self.desk.state["decisions"].append((old.line.tick, cmd))
+        self.store.save(self.desk.version, self.desk.state, old.events[size:])
+        restored = Desk(self.store)
+        self.assertEqual(restored.exp.line.stats["approved"], 1)
+        self.assertEqual(restored.exp.events, old.events)
+
+    def test_unavailable_signal_cannot_be_approved_or_mistaken_for_recovery(self):
+        self.start()
+        self.act("ack")
+        exp = self.desk.exp
+        sid = "PRESS-02"
+        tick = exp.line.tick
+        cmd = decision(exp.active[sid], "approve")
+        with patch.dict(exp.line.measurements, {sid: (tick - 1, None, ())}):
+            self.assertEqual(exp.review(sid)["risk"], "unknown")
+            with self.assertRaises(ValueError):
+                exp.decide(cmd)
+        with patch.dict(exp.latest, {sid: dict(status="hold", quality="missing", reason="수집 오류")}):
+            self.assertEqual(exp.review(sid)["risk"], "unknown")
+            with self.assertRaises(ValueError):
+                exp.decide(cmd)
+        self.assertEqual(exp.active[sid]["status"], "acknowledged")
+        self.assertEqual(len(exp.line.queue), 0)
+
+    def test_high_risk_remains_actionable_with_two_evidence_points(self):
+        x = self.start()
+        self.act("ack")
+        self.act("defer", delay=10)
+        self.run_to_pause()
+        self.act("ack")
+        self.act("approve")
+        self.desk.restore()
+        event = self.store.history()[-1]
+        self.assertTrue(event["assessment"]["can_approve"])
+        self.assertEqual(event["assessment"]["tick"], x["tick"] + 10)
+        self.assertEqual(event["evidence"]["sample_tick"], x["tick"])
+
     def test_replacement_marks_censored_without_new_service(self):
         self.start()
         self.act("ack")
@@ -143,6 +211,14 @@ class MaintenanceTests(unittest.TestCase):
             r = compare(42, mode, "reactive")
             self.assertEqual(p["shipped_s"] < r["shipped_s"], faster)
             self.assertEqual(p["healthy_service"], int(not faster))
+
+    def test_live_simple_rule_matches_separate_policy_study(self):
+        from policy_audit import forecast
+        for mode in ("blind", "guide", "repeat", "pair", "drift", "quality"):
+            live = compare(42, mode, "level")
+            live.pop("timeline")
+            independent = forecast(42, mode, "level", 0)
+            self.assertEqual(live, {key: independent[key] for key in live})
 
 
 class StudioCareTests(unittest.TestCase):

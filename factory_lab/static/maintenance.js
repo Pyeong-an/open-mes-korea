@@ -8,7 +8,7 @@
     forecast:"사전 권고", open:"확인 요청", acknowledged:"확인함", approved:"승인", deferred:"보류", rejected:"기각",
     repairing:"정비 시작", recovered:"재가동", closed:"종료", onset:"열화 시작", missing:"누락", stuck:"고정값", unit:"단위 불일치",
     range:"범위 이상", reversed:"시간 역전", duplicate:"중복", gap:"공백", spike:"일시적 튐", slow:"느린 마모", fast:"빠른 열화",
-    intermittent:"간헐 이상", sudden:"급정지", operator:"내 결정", reactive:"고장 후 수리", periodic:"24개 주기", predictive:"권고 즉시 승인"
+    intermittent:"간헐 이상", sudden:"급정지", operator:"내 결정", reactive:"고장 후 수리", periodic:"24개 주기", level:"단순 센서 기준", predictive:"AI 권고 즉시 승인"
   };
   const name = v => esc(labels[v] || v);
   const station = {"FEED-01":"공급", "PRESS-02":"압입", "PACK-03":"포장"};
@@ -42,24 +42,32 @@
       ${plot(s.trace,r.status)}<div class="readings">${cells}</div>
       ${r.quality && r.quality!=="ok"?`<small>${esc(r.reason)}</small>`:""}</article>`;
   }
+  function assessment(check){
+    if(!check) return "";
+    const label=check.can_approve?"고위험 지속":check.risk==="unknown"?"판단 보류":"고위험 기준 미충족";
+    return `<p class="recheck"><b>${check.tick}초 재확인 · ${label}</b>　${esc(check.reason)}</p>`;
+  }
   function request(e, isCycle=false) {
     const r=e.evidence;
+    const check=e.review, stale=check && !check.can_approve;
+    const prior=r.source==="forecast" && (!check || check.tick!==r.sample_tick);
     const button = (a,n,primary="")=>`<button class="${primary}" data-action="${a}">${n}</button>`;
     let controls="";
     if(e.status==="open") controls=button("ack","권고 확인","primary");
-    if(e.status==="acknowledged") controls=button("approve","가상 정비 승인","primary")+button("defer","10초 보류")+
+    if(e.status==="acknowledged") controls=(stale?'<button disabled>승인 불가</button>':button("approve","가상 정비 승인","primary"))+button("defer","10초 보류")+
       '<input aria-label="기각 사유" placeholder="기각 사유 입력" maxlength="160">'+button("reject","기각");
     const schedule=e.status==="deferred"?`${e.revisit}초에 재검토`:e.start?`${e.start}초 시작 · ${e.finish}초 완료 예정`:
-      !isCycle&&controls?`지금 승인하면 ${data.experiment.next_start}초부터 작업 가능`:"";
+      stale?"현재 권고를 보류하거나 기각할 수 있습니다.":!isCycle&&controls?`지금 승인하면 ${data.experiment.next_start}초부터 작업 가능`:"";
     return `<article class="action" data-event="${esc(e.event_id)}">
-      <strong>${esc(e.equipment_id)} · ${e.lane}호기　${r.source==="forecast"?"30초 내 정지 위험 높음":r.source==="stop"?"기능 정지 확인":"수동 점검 요청"}</strong>　${badge(e.status)}
+      <strong>${esc(e.equipment_id)} · ${e.lane}호기　${prior?r.sample_tick+"초 당시 권고":r.source==="forecast"?"30초 내 정지 위험 높음":r.source==="stop"?"기능 정지 확인":"수동 점검 요청"}</strong>　${badge(e.status)}
       <p>${esc(r.reason)}${r.duration_s?" · "+r.duration_s+"초 지속":""}　${esc(r.advice)}</p>
+      ${prior?assessment(check):""}
       <p>${esc(schedule)}　정비 ${r.duration}초 · ${esc(e.model)}</p>
       ${controls?`<div class="flex">${controls}</div>`:""}</article>`;
   }
   function results(x){
     if(!x.done) return "";
-    if(!x.report) return '<div class="panel"><h2>관측 종료</h2><p>내 결정과 세 정책을 같은 조건으로 다시 계산합니다.</p><div class="flex"><button class="primary" data-action="reveal">정답 공개 및 정책 비교</button></div></div>';
+    if(!x.report) return '<div class="panel"><h2>관측 종료</h2><p>내 결정과 네 정책을 같은 조건으로 다시 계산합니다.</p><div class="flex"><button class="primary" data-action="reveal">정답 공개 및 정책 비교</button></div></div>';
     const p=x.report.policies, failures=p.reactive.timeline.filter(r=>r[2]==="failed");
     const rows=Object.entries(p).map(([k,r])=>`<tr><td>${name(k)}</td><td>${r.good}</td><td><i style="width:${Math.round((r.shipped_s||x.end)/3)}px"></i> ${r.shipped_s??"미출하"}</td>
       <td>${r.delay_s}${r.incomplete?"+":""}</td><td>${r.failures}</td><td>${r.corrective_s}</td><td>${r.planned_s}</td><td>${r.queue_s}</td><td>${r.healthy_service}</td></tr>`).join("");
@@ -75,7 +83,7 @@
     }).join(" · ");
     return `<section class="panel"><h2>같은 주문, 다른 정비 결정</h2><p>고장 후 수리 기준　${truth||"기능 정지 없음"} · 시드 ${x.report.seed}</p>
       <p>${lead}</p><div class="scroll"><table><thead><tr><th>정책</th><th>양품</th><th>출하(초)</th><th>지연</th><th>고장</th><th>고장 정지</th><th>계획 정지</th><th>기사 대기</th><th>정상 설비 정비</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <p>정지와 대기는 설비별 초를 합산합니다. 기사 대기는 정지에 포함됩니다. +는 관측 종료까지의 최소 지연입니다. 마지막 세 행은 즉시 동의한 가상 비교입니다.</p>
+      <p>정지와 대기는 설비별 초를 합산합니다. 기사 대기는 정지에 포함됩니다. +는 관측 종료까지의 최소 지연입니다. 내 결정 외 네 정책은 즉시 승인을 가정합니다. 단순 센서 기준은 부하 대비 진동과 소음의 최근 평균에 고정 기준을 적용합니다.</p>
       <details><summary>무작위 주문 ${batch.orders}건에서는 어땠나요?</summary><p>고장 후 수리는 ${batch.means.reactive.on_time}건, 주기 정비는 ${batch.means.periodic.on_time}건, 권고 즉시 승인은 ${batch.means.predictive.on_time}건이 납기를 지켰습니다. 전조가 있던 ${batch.with_precursor}건 중 ${batch.restored_before_stop}건은 비교 주문의 정지 전에 복구됐고 ${batch.restored_at_stop}건은 같은 시각, ${batch.restored_later}건은 그보다 늦었습니다. 이 실험은 대기 중 설비를 즉시 멈춥니다. 센서 편향은 별도 실험에만 포함됩니다.</p></details></section>`;
   }
   function render(){
@@ -121,6 +129,7 @@
       data.history.slice().reverse().map(e=>`<div class="log"><time>${e.tick}초</time><b>${esc(e.equipment_id)} · ${e.lane}호기</b>${badge(e.status)}
         <details><summary>${esc(e.reason || e.evidence.reason)}</summary>
         <p>${esc(e.evidence.reason)} · ${esc(e.evidence.advice)}　${esc(e.model)}</p>
+        ${assessment(e.assessment)}
         <small>실행 ${esc(e.run_id)} · 사건 ${esc(e.event_id)} · 변경 ${e.revision}${e.status==="deferred"?" · 재검토 "+e.revisit+"초":""}</small></details></div>`).join("")+"</div>";
   }
 

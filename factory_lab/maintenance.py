@@ -5,16 +5,17 @@ import threading
 from uuid import uuid4
 
 from advisory import PENDING, change, decide, propose
-from health import Health, VERSION
+from health import Health, VERSION, _features
+from health_model import BASELINE_LIMITS
 from trial import DUE, END, IDS, OrderLine, PREVENT, REPAIR, TARGET
 
 
 def compare(seed, mode, policy):
     """Counterfactual only. Assumes immediate operator consent in each policy."""
-    if policy not in ("reactive", "periodic", "predictive"):
+    if policy not in ("reactive", "periodic", "level", "predictive"):
         raise ValueError("unknown policy")
     line = OrderLine(seed, mode)
-    monitors = {s: Health(s) for s in IDS} if policy == "predictive" else {}
+    monitors = {s: Health(s) for s in IDS} if policy in ("level", "predictive") else {}
     next_pm = [24] * 3
     while not line.done:
         for s, status in line.step():
@@ -28,7 +29,14 @@ def compare(seed, mode, policy):
                 continue
             request = state == "failed"
             if not request and monitors:
-                request = monitors[sid].observe(*line.measurements[sid])["recommend"]
+                monitor = monitors[sid]
+                reading = monitor.observe(*line.measurements[sid])
+                if policy == "level":
+                    # Immediate intervention resets the monitor on every rising edge.
+                    request = (reading["quality"] == "ok" and
+                               _features(monitor.points)[0] >= BASELINE_LIMITS["level"])
+                else:
+                    request = reading["recommend"]
             if policy == "periodic":
                 request |= line.cycles[i] >= next_pm[i]
             if request:
@@ -126,12 +134,32 @@ class Experiment:
             if pause and any(e["status"] == "open" for e in self.events[start:]):
                 break
 
-    def decide(self, command):
+    def review(self, sid):
+        """Keep the opening evidence intact and test current advice independently."""
+        event = self.active.get(sid)
+        if not event or event["status"] not in PENDING or event["evidence"]["source"] != "forecast":
+            return None
+        tick, row, units = self.line.measurements[sid]
+        current = self.latest[sid]
+        available = current.get("quality") == "ok" and tick == self.line.tick
+        return dict(tick=self.line.tick, sample_tick=tick, values=row, units=units,
+                    can_approve=bool(available and current.get("recommend")),
+                    risk=current["risk"] if available else "unknown",
+                    reason=current["reason"] if tick == self.line.tick else "측정 시각 불일치",
+                    quality=current.get("quality"), score=current.get("score"))
+
+    def decide(self, command, *, legacy=False):
         sid = command.get("equipment_id")
         if sid not in IDS or type(command.get("lane", 1)) is not int or command.get("lane", 1) != 1:
             raise ValueError("설비를 선택하세요.")
         events = decide(self.active.get(sid), self.line.tick, command)
+        check = None if legacy else self.review(sid)
+        if check and check["tick"] != events[0]["evidence"]["sample_tick"]:
+            for e in events:
+                e["assessment"] = check
         if events[-1]["status"] == "queued":
+            if check and not check["can_approve"]:
+                raise ValueError("현재 유효한 고위험 신호가 없습니다. 최신 측정을 확인하고 보류하거나 기각하세요.")
             self.line.request(sid)
         for event in events:
             self.record(event)
@@ -141,7 +169,8 @@ class Experiment:
             raise ValueError("주문을 먼저 마쳐 주세요.")
         if self.report is None:
             line = self.line
-            others = {p: compare(line.seed, line.mode, p) for p in ("reactive", "periodic", "predictive")}
+            others = {p: compare(line.seed, line.mode, p)
+                      for p in ("reactive", "periodic", "level", "predictive")}
             self.report = dict(seed=line.seed, policies=dict(operator=dict(line.summary(), timeline=line.timeline),
                                                              **others))
         return self.report
@@ -158,7 +187,8 @@ class Experiment:
         return dict(run_id=self.run_id, tick=line.tick, mode=line.mode, done=line.done,
                     first=self.first.copy(), stations=stations, buffers=line.buffers.copy(),
                     queue=[j.copy() for j in line.queue], next_start=line.starts(),
-                    summary=line.summary(), active=list(self.active.values()), model=VERSION,
+                    summary=line.summary(), active=[dict(ev, review=self.review(sid))
+                                                    for sid, ev in self.active.items()], model=VERSION,
                     target=TARGET, due=DUE, end=END, report=self.report)
 
 
@@ -181,7 +211,9 @@ class Desk:
             for at, command in saved["decisions"]:
                 if at > exp.line.tick:
                     exp.advance(at - exp.line.tick, pause=False)
-                exp.decide(command)
+                # Pre-upgrade decisions are immutable even if today's review
+                # would stop an approval. Only saved instructions can opt out.
+                exp.decide(command, legacy=not command.get("recheck"))
             if saved["tick"] > exp.line.tick:
                 exp.advance(saved["tick"] - exp.line.tick, pause=False)
             if exp.events != _canonical(self.store.history(exp.run_id, 1000)):
@@ -232,6 +264,7 @@ class Desk:
                     elif action == "reject":
                         keys += ("reason",)
                     decision = {k: command[k] for k in keys if k in command}
+                    decision["recheck"] = True
                     self.exp.decide(decision)
                     self.state["decisions"].append((self.exp.line.tick, decision))
                 self.state["tick"] = self.exp.line.tick
@@ -245,8 +278,8 @@ class Desk:
 def _canonical(events):
     # Reconstruct tuple-valued physical channels after JSON roundtrip.
     for event in events:
-        evidence = event["evidence"]
-        for key in ("values", "units"):
-            if evidence.get(key) is not None:
-                evidence[key] = tuple(evidence[key])
+        for evidence in (event["evidence"], event.get("assessment", {})):
+            for key in ("values", "units"):
+                if evidence.get(key) is not None:
+                    evidence[key] = tuple(evidence[key])
     return events
