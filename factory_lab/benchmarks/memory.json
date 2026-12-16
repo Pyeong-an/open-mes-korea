@@ -1,0 +1,634 @@
+{
+  "baseline": "042446d3af22223acfa75e57be1ca1a97c47080c",
+  "current": "f1691b888aca33e2b11e72e76461d3fd5aad88a2",
+  "method": "CPU and allocation checks: two rounds, each with 11 untraced time samples per version. First run baseline then current. Fields prefixed reverse_ store the second round in the opposite order. Windows working sets are from separate fresh zipapp processes, five runs per build, alternating first build.",
+  "cpu": {
+    "runs": 11,
+    "python": "3.12.10",
+    "results": {
+      "washer_10000": {
+        "ms": 22.1833,
+        "cpu_total_ms": 234.38,
+        "sha256": "6c4cc6d7bc016d19b75ffc5b8f54a67a032b8740dc49564a18ebf1d1e40a3af1",
+        "before_ms": 21.8762,
+        "before_cpu_total_ms": 250,
+        "reverse_ms": 22.2834,
+        "reverse_before_ms": 27.0274,
+        "reverse_cpu_total_ms": 250,
+        "reverse_before_cpu_total_ms": 250
+      },
+      "press_150s_1000": {
+        "ms": 2.0765,
+        "cpu_total_ms": 15.62,
+        "sha256": "408ed9473bc51538f72dd8b53b9b3ddbc80d7d0d3913f0aab67e39206b08f176",
+        "before_ms": 2.1581,
+        "before_cpu_total_ms": 31.25,
+        "reverse_ms": 2.1888,
+        "reverse_before_ms": 2.3852,
+        "reverse_cpu_total_ms": 15.62,
+        "reverse_before_cpu_total_ms": 0
+      },
+      "shared_vehicle_800": {
+        "ms": 18.0093,
+        "cpu_total_ms": 203.12,
+        "sha256": "0020bcefb3885f0eb3836c842c85d48ebd4a1d4e59737441877a51da240d27e2",
+        "before_ms": 19.1137,
+        "before_cpu_total_ms": 203.12,
+        "reverse_ms": 18.1958,
+        "reverse_before_ms": 20.8832,
+        "reverse_cpu_total_ms": 203.12,
+        "reverse_before_cpu_total_ms": 234.38
+      },
+      "parallel_1200": {
+        "ms": 4.2987,
+        "cpu_total_ms": 46.88,
+        "sha256": "8be2c31aa6b65d451edf2a5046cf48927145541cf7698a066c3b17fb8ca590bc",
+        "before_ms": 4.318,
+        "before_cpu_total_ms": 46.88,
+        "reverse_ms": 4.1928,
+        "reverse_before_ms": 4.6527,
+        "reverse_cpu_total_ms": 31.25,
+        "reverse_before_cpu_total_ms": 46.88
+      },
+      "camera_100": {
+        "ms": 163.5619,
+        "cpu_total_ms": 1625,
+        "sha256": "b02afec19dd525f98204ff2c3653cc7a5f7352465a40e7f3bdceb06482f60c05",
+        "before_ms": 162.0112,
+        "before_cpu_total_ms": 1703.12,
+        "reverse_ms": 144.9149,
+        "reverse_before_ms": 173.4993,
+        "reverse_cpu_total_ms": 1468.75,
+        "reverse_before_cpu_total_ms": 1734.38
+      },
+      "stockout_year": {
+        "ms": 0.0824,
+        "cpu_total_ms": 0,
+        "sha256": "8bbf99afa43893ffcad41c322145301d05afc6cf3a56d27734c929b6fa2706a9",
+        "before_ms": 0.0758,
+        "before_cpu_total_ms": 0,
+        "reverse_ms": 0.062,
+        "reverse_before_ms": 0.1168,
+        "reverse_cpu_total_ms": 0,
+        "reverse_before_cpu_total_ms": 0
+      },
+      "schedule_6": {
+        "ms": 24.8116,
+        "cpu_total_ms": 281.25,
+        "sha256": "5c9ec0f6f0b18567721ff78236dbf5c4781bb2ef35b58d4737ec6d72a439d351",
+        "before_ms": 28.711,
+        "before_cpu_total_ms": 281.25,
+        "reverse_ms": 24.2683,
+        "reverse_before_ms": 25.8919,
+        "reverse_cpu_total_ms": 218.75,
+        "reverse_before_cpu_total_ms": 250
+      },
+      "layouts_1000": {
+        "ms": 51.5549,
+        "cpu_total_ms": 515.62,
+        "sha256": "6ccff88caf4bd7657c5d0828781a8681b030b30b53423cbcfcbec48aabd7f649",
+        "before_ms": 53.4858,
+        "before_cpu_total_ms": 546.88,
+        "reverse_ms": 49.586,
+        "reverse_before_ms": 61.1074,
+        "reverse_cpu_total_ms": 562.5,
+        "reverse_before_cpu_total_ms": 625
+      },
+      "sensors_1200": {
+        "ms": 67.9578,
+        "cpu_total_ms": 734.38,
+        "sha256": "9fe215ca97a2e7c9428771d606ad87814408a44e7a974303a3294dc226b1c132",
+        "before_ms": 78.5278,
+        "before_cpu_total_ms": 828.12,
+        "reverse_ms": 69.3113,
+        "reverse_before_ms": 75.2665,
+        "reverse_cpu_total_ms": 671.88,
+        "reverse_before_cpu_total_ms": 796.88
+      },
+      "inspection_103": {
+        "ms": 404,
+        "cpu_total_ms": 4312.5,
+        "sha256": "c5ce91df287a67c2646896d4f23cc8041b7cbf2c9922531ad132f73f8d5ecd53",
+        "before_ms": 424.193,
+        "before_cpu_total_ms": 4453.12,
+        "reverse_ms": 413.3144,
+        "reverse_before_ms": 422.2806,
+        "reverse_cpu_total_ms": 4140.62,
+        "reverse_before_cpu_total_ms": 4343.75
+      }
+    }
+  },
+  "memory": {
+    "python": "3.12.10",
+    "runs": 11,
+    "results": {
+      "server_import": {
+        "live": 4428582,
+        "peak": 6886262,
+        "before_live": 5591073,
+        "before_peak": 7344410,
+        "reverse_live": 4428619,
+        "reverse_peak": 6886204,
+        "reverse_before_live": 5590900,
+        "reverse_before_peak": 7344328
+      },
+      "sensor_profiles": {
+        "live": 270522,
+        "peak": 343238,
+        "ms": 19.4087,
+        "sha256": "f09e7a41b565e44d032fd1b135854283d33644f989f3f38c00c65bef5c0a7d17",
+        "before_live": 388818,
+        "before_peak": 601422,
+        "before_ms": 20.5518,
+        "reverse_ms": 20.2168,
+        "reverse_before_ms": 20.9963,
+        "reverse_peak": 343238,
+        "reverse_before_peak": 601422,
+        "reverse_live": 270522,
+        "reverse_before_live": 388818
+      },
+      "line_600": {
+        "live": 122198,
+        "peak": 136970,
+        "ms": 38.5126,
+        "sha256": "bcb387ccae821ddbf1c6220c43e67244dd19b76e3b72c71bb5cd2b61f7ff390e",
+        "before_live": 179817,
+        "before_peak": 324527,
+        "before_ms": 40.9933,
+        "reverse_ms": 39.7887,
+        "reverse_before_ms": 46.8232,
+        "reverse_peak": 136970,
+        "reverse_before_peak": 324527,
+        "reverse_live": 122198,
+        "reverse_before_live": 179817
+      },
+      "sensor_csv": {
+        "live": 175052,
+        "peak": 341237,
+        "ms": 3.8124,
+        "sha256": "bcb387ccae821ddbf1c6220c43e67244dd19b76e3b72c71bb5cd2b61f7ff390e",
+        "before_live": 174934,
+        "before_peak": 919709,
+        "before_ms": 4.692,
+        "reverse_ms": 3.7602,
+        "reverse_before_ms": 4.2356,
+        "reverse_peak": 341237,
+        "reverse_before_peak": 919709,
+        "reverse_live": 175052,
+        "reverse_before_live": 174934
+      },
+      "parallel_10000": {
+        "live": 55912,
+        "peak": 86502,
+        "ms": 43.9759,
+        "sha256": "c5776005589d1cc0d16ba4613e607c1bf976a00d0c1483985d3aa7d2ca421aea",
+        "before_live": 612244,
+        "before_peak": 654144,
+        "before_ms": 46.6965,
+        "reverse_ms": 44.0997,
+        "reverse_before_ms": 47.333,
+        "reverse_peak": 86502,
+        "reverse_before_peak": 654144,
+        "reverse_live": 55912,
+        "reverse_before_live": 612244
+      },
+      "restore_3000": {
+        "live": 39629,
+        "peak": 96028,
+        "ms": 14.4962,
+        "sha256": "5f9f25f14462ad6ca7a499fcb4849896f135d230fd2907210e902b8223aba105",
+        "before_live": 46253,
+        "before_peak": 960700,
+        "before_ms": 16.131,
+        "reverse_ms": 13.4421,
+        "reverse_before_ms": 17.5485,
+        "reverse_peak": 96028,
+        "reverse_before_peak": 960700,
+        "reverse_live": 39629,
+        "reverse_before_live": 46253
+      },
+      "restore_receipts_3000": {
+        "live": 73009,
+        "peak": 124630,
+        "ms": 9.9784,
+        "sha256": "a7c79f66767d76291452a66729188fc98113e08957720c79564ba6fa9dafdd9b",
+        "before_live": 229857,
+        "before_peak": 1264770,
+        "before_ms": 11.872,
+        "reverse_ms": 10.0925,
+        "reverse_before_ms": 12.5392,
+        "reverse_peak": 124630,
+        "reverse_before_peak": 1264770,
+        "reverse_live": 73009,
+        "reverse_before_live": 229857
+      },
+      "parse_6000": {
+        "live": 2886639,
+        "peak": 3490962,
+        "ms": 30.304,
+        "sha256": "9b210795b26cde507ab7a7c12269d9f06f0ff82dde7b9e9e8146f10bff049fc2",
+        "before_live": 5379164,
+        "before_peak": 8239972,
+        "before_ms": 31.5559,
+        "reverse_ms": 29.9105,
+        "reverse_before_ms": 39.3521,
+        "reverse_peak": 3490962,
+        "reverse_before_peak": 8239822,
+        "reverse_live": 2886639,
+        "reverse_before_live": 5379014
+      },
+      "replay_http_6000": {
+        "live": 119661,
+        "peak": 4206816,
+        "ms": 49.0911,
+        "sha256": "221ea08f93a163d05ea904ab26f9730ee2f828730309652e0f8db465ca031b57",
+        "before_live": 119493,
+        "before_peak": 11228682,
+        "before_ms": 48.3603,
+        "reverse_ms": 43.2195,
+        "reverse_before_ms": 53.6842,
+        "reverse_peak": 4206816,
+        "reverse_before_peak": 11228732,
+        "reverse_live": 119661,
+        "reverse_before_live": 119543
+      },
+      "trace_http_10000": {
+        "live": 131841,
+        "peak": 954697,
+        "ms": 27.0292,
+        "sha256": "fd4ec3be08cce79f8bb1d037ab0624055d6a821d3aecc2ec614a964cbe1bda1a",
+        "before_live": 131841,
+        "before_peak": 14421299,
+        "before_ms": 39.5915,
+        "reverse_ms": 26.627,
+        "reverse_before_ms": 40.1427,
+        "reverse_peak": 954697,
+        "reverse_before_peak": 14421299,
+        "reverse_live": 131841,
+        "reverse_before_live": 131841
+      },
+      "lots_http_10000": {
+        "live": 113513,
+        "peak": 3242637,
+        "ms": 27.2319,
+        "sha256": "c545838f554988c8ff6d9163ef986c5ade059c48670ab69c9d6029e94e9f78ca",
+        "before_live": 113469,
+        "before_peak": 15389362,
+        "before_ms": 32.5475,
+        "reverse_ms": 27.341,
+        "reverse_before_ms": 32.5767,
+        "reverse_peak": 3242637,
+        "reverse_before_peak": 15389362,
+        "reverse_live": 113513,
+        "reverse_before_live": 113513
+      }
+    }
+  },
+  "windows": {
+    "runs": 5,
+    "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+    "archives": {
+      "baseline": "c5126f014b532b4091c872fe9e84c659b7bad4a580813382dd4beadfb795af66",
+      "current": "afafa696f3cb140e052bed6aaa4d8cea6eb4655b140a1a2aa9965471467afcf9"
+    },
+    "bytes": {
+      "baseline": [
+        {
+          "ready": {
+            "WorkingSet64": 30273536,
+            "PeakWorkingSet64": 30273536,
+            "PrivateMemorySize64": 19386368
+          },
+          "studio": {
+            "WorkingSet64": 30646272,
+            "PeakWorkingSet64": 30670848,
+            "PrivateMemorySize64": 19406848
+          },
+          "production": {
+            "WorkingSet64": 31576064,
+            "PeakWorkingSet64": 31600640,
+            "PrivateMemorySize64": 19750912
+          },
+          "trace_10000": {
+            "WorkingSet64": 33755136,
+            "PeakWorkingSet64": 43225088,
+            "PrivateMemorySize64": 21708800
+          },
+          "replay_6000": {
+            "WorkingSet64": 38301696,
+            "PeakWorkingSet64": 43225088,
+            "PrivateMemorySize64": 26640384
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 31440896,
+            "PeakWorkingSet64": 31440896,
+            "PrivateMemorySize64": 20574208
+          },
+          "studio": {
+            "WorkingSet64": 31899648,
+            "PeakWorkingSet64": 31924224,
+            "PrivateMemorySize64": 20594688
+          },
+          "production": {
+            "WorkingSet64": 32378880,
+            "PeakWorkingSet64": 32403456,
+            "PrivateMemorySize64": 20959232
+          },
+          "trace_10000": {
+            "WorkingSet64": 34091008,
+            "PeakWorkingSet64": 44634112,
+            "PrivateMemorySize64": 22732800
+          },
+          "replay_6000": {
+            "WorkingSet64": 38486016,
+            "PeakWorkingSet64": 44634112,
+            "PrivateMemorySize64": 26787840
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 31129600,
+            "PeakWorkingSet64": 31129600,
+            "PrivateMemorySize64": 19771392
+          },
+          "studio": {
+            "WorkingSet64": 31465472,
+            "PeakWorkingSet64": 31490048,
+            "PrivateMemorySize64": 19791872
+          },
+          "production": {
+            "WorkingSet64": 32366592,
+            "PeakWorkingSet64": 32391168,
+            "PrivateMemorySize64": 20844544
+          },
+          "trace_10000": {
+            "WorkingSet64": 33902592,
+            "PeakWorkingSet64": 44789760,
+            "PrivateMemorySize64": 22085632
+          },
+          "replay_6000": {
+            "WorkingSet64": 38506496,
+            "PeakWorkingSet64": 44789760,
+            "PrivateMemorySize64": 26755072
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 30892032,
+            "PeakWorkingSet64": 30892032,
+            "PrivateMemorySize64": 19685376
+          },
+          "studio": {
+            "WorkingSet64": 31293440,
+            "PeakWorkingSet64": 31318016,
+            "PrivateMemorySize64": 19705856
+          },
+          "production": {
+            "WorkingSet64": 32161792,
+            "PeakWorkingSet64": 32186368,
+            "PrivateMemorySize64": 20754432
+          },
+          "trace_10000": {
+            "WorkingSet64": 33792000,
+            "PeakWorkingSet64": 45023232,
+            "PrivateMemorySize64": 21954560
+          },
+          "replay_6000": {
+            "WorkingSet64": 38477824,
+            "PeakWorkingSet64": 45023232,
+            "PrivateMemorySize64": 26750976
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 30556160,
+            "PeakWorkingSet64": 30556160,
+            "PrivateMemorySize64": 18694144
+          },
+          "studio": {
+            "WorkingSet64": 30830592,
+            "PeakWorkingSet64": 30855168,
+            "PrivateMemorySize64": 19247104
+          },
+          "production": {
+            "WorkingSet64": 31891456,
+            "PeakWorkingSet64": 31916032,
+            "PrivateMemorySize64": 20299776
+          },
+          "trace_10000": {
+            "WorkingSet64": 33705984,
+            "PeakWorkingSet64": 43241472,
+            "PrivateMemorySize64": 21778432
+          },
+          "replay_6000": {
+            "WorkingSet64": 39178240,
+            "PeakWorkingSet64": 43241472,
+            "PrivateMemorySize64": 27508736
+          }
+        }
+      ],
+      "current": [
+        {
+          "ready": {
+            "WorkingSet64": 28958720,
+            "PeakWorkingSet64": 28958720,
+            "PrivateMemorySize64": 17010688
+          },
+          "studio": {
+            "WorkingSet64": 29327360,
+            "PeakWorkingSet64": 29351936,
+            "PrivateMemorySize64": 17223680
+          },
+          "production": {
+            "WorkingSet64": 29634560,
+            "PeakWorkingSet64": 29659136,
+            "PrivateMemorySize64": 18014208
+          },
+          "trace_10000": {
+            "WorkingSet64": 29777920,
+            "PeakWorkingSet64": 30380032,
+            "PrivateMemorySize64": 18284544
+          },
+          "replay_6000": {
+            "WorkingSet64": 33124352,
+            "PeakWorkingSet64": 35528704,
+            "PrivateMemorySize64": 21385216
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28807168,
+            "PeakWorkingSet64": 28807168,
+            "PrivateMemorySize64": 18579456
+          },
+          "studio": {
+            "WorkingSet64": 29302784,
+            "PeakWorkingSet64": 29327360,
+            "PrivateMemorySize64": 18599936
+          },
+          "production": {
+            "WorkingSet64": 29589504,
+            "PeakWorkingSet64": 29614080,
+            "PrivateMemorySize64": 18599936
+          },
+          "trace_10000": {
+            "WorkingSet64": 29659136,
+            "PeakWorkingSet64": 30289920,
+            "PrivateMemorySize64": 18227200
+          },
+          "replay_6000": {
+            "WorkingSet64": 32333824,
+            "PeakWorkingSet64": 34185216,
+            "PrivateMemorySize64": 20701184
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28798976,
+            "PeakWorkingSet64": 28798976,
+            "PrivateMemorySize64": 16850944
+          },
+          "studio": {
+            "WorkingSet64": 29216768,
+            "PeakWorkingSet64": 29241344,
+            "PrivateMemorySize64": 17055744
+          },
+          "production": {
+            "WorkingSet64": 29327360,
+            "PeakWorkingSet64": 29351936,
+            "PrivateMemorySize64": 17317888
+          },
+          "trace_10000": {
+            "WorkingSet64": 29368320,
+            "PeakWorkingSet64": 30056448,
+            "PrivateMemorySize64": 17895424
+          },
+          "replay_6000": {
+            "WorkingSet64": 32247808,
+            "PeakWorkingSet64": 34230272,
+            "PrivateMemorySize64": 20594688
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28729344,
+            "PeakWorkingSet64": 28729344,
+            "PrivateMemorySize64": 16941056
+          },
+          "studio": {
+            "WorkingSet64": 29261824,
+            "PeakWorkingSet64": 29286400,
+            "PrivateMemorySize64": 17223680
+          },
+          "production": {
+            "WorkingSet64": 29478912,
+            "PeakWorkingSet64": 29503488,
+            "PrivateMemorySize64": 17485824
+          },
+          "trace_10000": {
+            "WorkingSet64": 29454336,
+            "PeakWorkingSet64": 30158848,
+            "PrivateMemorySize64": 17993728
+          },
+          "replay_6000": {
+            "WorkingSet64": 32411648,
+            "PeakWorkingSet64": 34328576,
+            "PrivateMemorySize64": 20795392
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28921856,
+            "PeakWorkingSet64": 28921856,
+            "PrivateMemorySize64": 16920576
+          },
+          "studio": {
+            "WorkingSet64": 29315072,
+            "PeakWorkingSet64": 29339648,
+            "PrivateMemorySize64": 17395712
+          },
+          "production": {
+            "WorkingSet64": 29442048,
+            "PeakWorkingSet64": 29466624,
+            "PrivateMemorySize64": 17395712
+          },
+          "trace_10000": {
+            "WorkingSet64": 29483008,
+            "PeakWorkingSet64": 30117888,
+            "PrivateMemorySize64": 17915904
+          },
+          "replay_6000": {
+            "WorkingSet64": 32497664,
+            "PeakWorkingSet64": 34516992,
+            "PrivateMemorySize64": 20840448
+          }
+        }
+      ]
+    },
+    "medians": {
+      "baseline": {
+        "ready": {
+          "WorkingSet64": 30892032,
+          "PeakWorkingSet64": 30892032,
+          "PrivateMemorySize64": 19685376
+        },
+        "studio": {
+          "WorkingSet64": 31293440,
+          "PeakWorkingSet64": 31318016,
+          "PrivateMemorySize64": 19705856
+        },
+        "production": {
+          "WorkingSet64": 32161792,
+          "PeakWorkingSet64": 32186368,
+          "PrivateMemorySize64": 20754432
+        },
+        "trace_10000": {
+          "WorkingSet64": 33792000,
+          "PeakWorkingSet64": 44634112,
+          "PrivateMemorySize64": 21954560
+        },
+        "replay_6000": {
+          "WorkingSet64": 38486016,
+          "PeakWorkingSet64": 44634112,
+          "PrivateMemorySize64": 26755072
+        }
+      },
+      "current": {
+        "ready": {
+          "WorkingSet64": 28807168,
+          "PeakWorkingSet64": 28807168,
+          "PrivateMemorySize64": 16941056
+        },
+        "studio": {
+          "WorkingSet64": 29302784,
+          "PeakWorkingSet64": 29327360,
+          "PrivateMemorySize64": 17223680
+        },
+        "production": {
+          "WorkingSet64": 29478912,
+          "PeakWorkingSet64": 29503488,
+          "PrivateMemorySize64": 17485824
+        },
+        "trace_10000": {
+          "WorkingSet64": 29483008,
+          "PeakWorkingSet64": 30158848,
+          "PrivateMemorySize64": 17993728
+        },
+        "replay_6000": {
+          "WorkingSet64": 32411648,
+          "PeakWorkingSet64": 34328576,
+          "PrivateMemorySize64": 20795392
+        }
+      }
+    },
+    "verified": {
+      "assets": 12,
+      "advances": 32,
+      "tick": 113498,
+      "trace_sha256": "5fb4fb16ae37fb471d3c7550e5cc4f6de8077e8a6a0705d2f2bd85e502aa4eff",
+      "replay_sha256": "fa2148f0b58204510848aba602b03dedf6026307b6fa902da62b81b7c25bc5e1"
+    }
+  }
+}
