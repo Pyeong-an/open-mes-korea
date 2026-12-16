@@ -29,6 +29,7 @@ const modal = $("modal");
 
 function select(id) {
   selected=id;
+  if(state?.order) diagnostics=true;
   render();
 }
 for (const [k,[name,unit]] of Object.entries(metrics)) {
@@ -69,6 +70,7 @@ $("ai").onclick=()=>showModal("AI 이상 점수는 어떻게 계산할까?",
   "<p>모든 수치는 가상 설비에서 생성됩니다. 실제 장비 수명이나 정비 시점은 이 실험으로 판단할 수 없습니다.</p>");
 $("all").onclick=()=>showModal("최근 이벤트 · 최대 50건","<ol>"+eventRows(state.events)+"</ol>");
 $("report").onclick=()=>{
+  if(state.order) return orderReport();
   const gap=state.nominal-state.produced;
   const rows=state.stations.map(s=>{
     const trial=state.trials[s.id];
@@ -110,10 +112,10 @@ function render() {
   const s=state.stations.find(v=>v.id===selected);
   $("time").textContent=clock(state.tick);
   $("wip").textContent=state.buffers[0]+state.buffers[1];
-  $("produced").textContent=state.produced.toLocaleString();
+  $("produced").textContent=(state.order?.good??state.produced).toLocaleString();
   $("running").textContent=state.paused?"일시정지":"가동 중";
   $("line").classList.toggle("stopped",state.paused);
-  change("pause",state.paused?icon("play")+"재생":icon("pause")+"일시정지");
+  change("pause",state.order?.phase==="completed"?icon("repair")+"완료":state.paused?icon("play")+"재생":icon("pause")+"일시정지");
   document.querySelectorAll("[data-speed]").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.speed)===state.speed));
   const m=state.mes;
   $("mes").className=m.enabled?(m.error?"bad":m.accepted?"ok":""):"";
@@ -145,7 +147,8 @@ function render() {
   [...$("legend").children].forEach((el,i)=>el.setAttribute("aria-pressed",state.stations[i].id===selected));
   // Keep repeated buffer waits in the full log so alerts stay visible here.
   const highlights=state.events.filter(e=>e.kind!=="system"||!e.station);
-  change("events",eventRows(highlights.slice(0,5))+(state.events.length<3?
+  renderOrder();
+  change("events",eventRows(highlights.slice(0,5))+(!state.order && state.events.length<3?
     '<li class="hint"><b>마모를 재현해 보세요</b>설비를 선택하고 마모를 시작하면 센서 변화와 AI가 감지한 시점이 이곳에 기록됩니다.</li>':""));
   scene.update(state,selected);
   draw();
@@ -251,6 +254,7 @@ async function control(action,options={}) {
 }
 async function poll() {
   if(!busy && !document.hidden) await refresh();
-  setTimeout(poll, state?.speed===4?230:450);
+  setTimeout(poll, state?.paused?500:state?.speed===16?100:state?.speed===4?230:450);
 }
+bindOrder();
 poll();

@@ -1,0 +1,104 @@
+[hidden]{display:none!important}
+button:disabled{cursor:default}
+#orderBar{display:flex;align-items:center;gap:24px;padding:16px 22px;margin-bottom:18px}
+.orderLabel{display:flex;align-items:center;gap:14px}
+.orderLabel svg{flex:none}
+.orderLabel h2{font-size:16px}
+#orderSub,.key,#batchNote,.verdict span{font-size:12px;color:var(--muted)}
+.orderActions{margin-left:auto;font-size:13px}
+#orderButton.action{background:var(--accent);border-color:var(--accent);color:white;padding:0 18px}
+#orderButton.action:hover{background:#006e65}
+#orderStats{display:flex;align-items:center;gap:clamp(18px,3vw,48px);flex:1;justify-content:center}
+.goal{width:clamp(140px,20vw,365px)}
+.goal .row,#pct,.number span{color:var(--muted);font-size:12px}
+.goal b,.number b{font:600 19px var(--mono);color:var(--ink)}
+.goal b,#pct{color:var(--accent)}
+.number b{display:block}
+.number.ng b{color:var(--red)}
+progress{display:block;appearance:none;border:none;width:100%;height:7px;border-radius:5px;overflow:hidden;background:#e6edf2;margin-top:6px;color:var(--accent)}
+progress::-webkit-progress-bar{background:#e6edf2}
+progress::-webkit-progress-value{background:var(--teal);transition:width .12s linear}
+progress::-moz-progress-bar{background:var(--teal)}
+#orderBar:has(#orderError:not([hidden])){flex-wrap:wrap}
+#orderError{flex-basis:100%;color:var(--red);font-size:13px}
+#switchPanel{width:auto;padding:0 10px;color:#006d61;font-size:12px;background:#e6f5f2}
+.vision{display:flex;flex-direction:column;gap:12px;padding:18px 22px;justify-content:space-between;--verdict:var(--accent)}
+.vision.bad{--verdict:var(--red)}
+#visionHelp,#follow,#downloadInspection{font-size:12px;color:var(--muted);gap:4px}
+#follow{color:var(--accent)}
+.camera{display:grid;place-items:center;position:relative;min-height:184px;flex:1;background:#131f2b;border-radius:10px;color:white;overflow:hidden}
+.camera:before{content:"";position:absolute;inset:5px;border:1px solid #b6d3dc26;border-radius:7px;pointer-events:none}
+.camera span,.camera time{position:absolute;font:11px var(--mono);color:#cddee8}
+.camera #cameraLabel{top:12px;left:14px}
+.camera time{top:12px;right:14px}
+.camera .simPhoto{bottom:12px;right:14px;font-family:inherit}
+.camera #waiting{font-family:inherit;font-size:14px}
+#photo{width:170px;height:170px;max-width:64%;object-fit:contain;border-radius:5px}
+.verdict{padding-bottom:13px;border-bottom:1px solid var(--line)}
+#decision,#qualityScore{color:var(--verdict)}
+#qualityScore{font:bold 15px var(--mono)}
+#rejectTray{display:flex;align-items:center;justify-content:flex-start;gap:10px;color:var(--muted);font-size:12px;min-height:80px}
+#rejectTray button{position:relative;background:#24303b;border-radius:7px;width:74px;height:80px;overflow:hidden}
+#rejectTray img{width:100%;height:100%;object-fit:cover}
+#rejectTray span{position:absolute;font:11px var(--mono);color:white;background:#112231df;bottom:0;left:0;padding:2px 6px}
+#rejectTray button:hover{outline:2px solid #d94726}
+#history{padding:18px 22px}
+.key{margin:9px 0 14px;flex-wrap:wrap}
+.key .row{gap:13px}
+.key i{display:inline-block;width:9px;height:9px;background:#b9e4da;margin-right:5px;border-radius:2px}
+.key span:nth-child(2) i{background:#ec775e}.key span:last-child i{background:#dce5ec}
+#pieces{display:grid;grid-template-columns:repeat(20,1fr);gap:4px}
+#pieces button{height:22px;font:11px var(--mono);border-radius:4px;background:#eef3f6;color:#6c7f93;opacity:1}
+#pieces .pass{background:#d9f1eb;color:#096659}
+#pieces .reject{background:#cf462d;color:white;font-weight:bold}
+#pieces .current,#pieces button:enabled:hover{outline:2px solid var(--ink);outline-offset:0}
+#batchNote{margin-top:14px}
+@media(max-width:1100px){
+  #orderBar{gap:14px;padding:14px 16px}.orderLabel{gap:10px}
+  #orderStats{gap:20px}.goal{width:145px}
+  .vision{padding:16px}.camera{min-height:166px}#photo{width:150px;height:150px}
+  #pieces{grid-template-columns:repeat(15,1fr)}
+}
+@media(max-width:945px){
+  #orderBar{flex-wrap:wrap}.orderLabel{flex:1}
+  #orderStats{order:3;min-width:100%;gap:26px}.goal{flex:1}
+  #history{padding:15px}.key{gap:4px}
+  .titlebar{gap:8px}.titlebar .timer{margin-right:0}
+  .toolbar>.row{font-size:11px}.toolbar .ico{width:14px}
+}
+@media(max-width:790px){
+  #orderBar{padding:14px;margin-bottom:12px}
+  #orderSub{display:block}
+  #orderStats{gap:20px}
+  .camera{min-height:190px}
+  #photo{width:174px;height:174px}
+  #pieces{grid-template-columns:repeat(15,1fr)}
+  .vision{gap:12px}
+}
+@media(max-width:540px){
+  .orderLabel svg{display:none}
+  .orderLabel h2{font-size:14px}
+  #orderBar:has(#orderStats[hidden]) .orderLabel{flex-basis:100%}
+  #orderBar:has(#orderStats[hidden]) .orderActions,#orderBar:has(#orderStats[hidden]) #orderButton{width:100%}
+  #orderSub{font-size:11px}
+  .orderActions{gap:5px}
+  .orderActions .btn,#orderButton.action{padding:0 9px;font-size:12px}
+  #orderStats{gap:12px}.goal{min-width:82px}
+  .number span,.goal .row,#pct{font-size:11px}
+  .number b,.goal b{font-size:16px}
+  .speeds button{width:27px}.speeds button:last-child{width:31px}
+  .controls{min-width:0}#pause{min-width:66px;padding:0 5px}.controls{gap:4px}
+  #pieces{grid-template-columns:repeat(10,1fr)}
+  #pieces button{height:24px}
+  #switchPanel{padding:0 5px;font-size:11px}
+  .toolbar button{width:26px}
+  .toolbar>span{max-width:45%;line-height:1.3}
+}
+@media(max-width:380px){
+  #pause .ico,#pct{display:none}
+  .controls .timer{margin-right:0}
+  .controls button{font-size:11px}
+  .orderLabel h2{font-size:13px}
+  .orderLabel #orderSub{font-size:10px}
+  #reset{width:30px}
+}

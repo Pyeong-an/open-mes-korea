@@ -22,6 +22,7 @@ from vision import inspect_piece
 
 STATIC = Path(__file__).with_name("static")
 FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
+         "/order.js": ("order.js", "text/javascript"), "/order.css": ("order.css", "text/css"),
          "/scene.js": ("scene.js", "text/javascript"), "/app.js": ("app.js", "text/javascript")}
 SAMPLES = (*METRICS, "score")
 STATES = {"normal": "정상 범위 복귀", "warning": "이상 징후 감지", "critical": "위험 기준 도달"}

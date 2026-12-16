@@ -283,7 +283,54 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     rod([4.8,3.25,.36],[4.8,3.25,.4],.085,navy);
     box(4.8,2.584,1.162,1.41,.121,.022,teal);
     beacon(5.64,2.81,-.51,station);
-    monitor(3.42,1.5,colors[station.status],t);
+    monitor(state.order?3.96:3.42,1.5,colors[station.status],t);
+  }
+  // In order mode the last conveyor has a camera before the sealing head.
+  // Its indicator follows the last classified image, not the maintenance alarm.
+  function inspectionCamera(order) {
+    const x=3.08, z=.27;
+    const signal=order.latest?.rejected?"#fd6543":order.checked?"#13d7b0":"#84a8cb";
+    box(2.48,2.52,-.68,1.44,.13,.2,metal,true);
+    box(x,2.52,-.17,.17,.13,1.17,navy,true);
+    box(x,2.11,z,.53,.44,.48,"#296992",true);
+    box(x,2.37,z+.25,.4,.085,.025,signal);
+    for(let i=0;i<4;i++) box(x-.16+.065*i,2.2,z+.25,.034,.095,.025,navy);
+    post(x,1.97,z,.155,.14,dark);
+    post(x,1.94,z,.227,.08,metal);
+    post(x,1.91,z,.21,.048,signal);
+    const lens=project(x,1.91,z);
+    const field=[[3.02,-.12],[3.87,-.12],[3.87,.66],[3.02,.66]].map(([u,v])=>project(u,1.11,v));
+    face([lens,field[0],field[3],field[2]],signal+"26");
+    face([lens,field[2],field[1],field[0]],signal+"16");
+    const scan=3.45-.42*cos(phase[2]*2*PI);
+    line(project(scan,1.12,-.12),project(scan,1.12,.66),signal,.038);
+  }
+  function rejectTray(order) {
+    const x=2.81, z=1.87, orange="#da583b";
+    shadow(x,0,z,1.38,.78,.37);
+    // Sloped diversion chute between the belt and the sorting pockets.
+    const chute=(dx,end)=>project((end?x:3.11)+dx,end ? .55 : 1.03,end?1.52:.94);
+    face([chute(-.4,0),chute(.4,0),chute(.4,1),chute(-.4,1)],metal);
+    for(const sign of [-1,1]) line(chute(sign*.4,0),chute(sign*.4,1),zinc,.065);
+    box(x,.012,z,1.76,.16,.76,navy);
+    box(x,.17,z,1.85,.23,.81,orange,true);
+    box(x,.4,z,1.76,.028,.72,dark);
+    for(const sign of [-1,1]) {
+      box(x+sign*.89,.4,z,.067,.154,.82,orange,true);
+      box(x+sign*.29,.429,z,.04,.07,.71,zinc);
+    }
+    box(x,.4,z-.38,1.84,.146,.064,orange,true);
+    for(let i=0;i<min(3,order.rejected);i++) {
+      const cx=x+(i-1)*.58;
+      post(cx,.43,z,.242,.109,metal);
+      post(cx,.538,z,.226,.037,light);
+      post(cx,.575,z,.132,.009,navy);
+      post(cx,.584,z,.093,.002,dark);
+    }
+    box(x,.398,z+.38,1.84,.1,.069,orange,true);
+    g.save(); g.translate(...project(x,.245,z+.419)); g.transform(cy,sy*sp,0,cp,0,0);
+    g.scale(.01,.01); g.fillStyle=light; g.font="bold 20px Arial"; g.textAlign="center";
+    g.fillText("NG  "+String(order.rejected).padStart(2,"0"),0,0); g.restore();
   }
   // Reconcile the two finite buffers with the animated hand-over. A part stays
   // visible until its interpolated cycle reaches the next integer.
@@ -306,6 +353,8 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     for (const i of [1,2]) {
       for (let n=count[i-1]-1;n>=0;n--) {
         const dx=n ? 1.15*(shift[i]-n) : shift[i]*(i===1 ? distance(1) : 2.21);
+        // A rejected piece is already in the side tray during the visual hand-over.
+        if(i===2&&!n&&lag[2]>0&&state.order?.latest?.rejected) continue;
         item(centers[i]+dx,i===2 || (!n&&phase[i]>.36), i===2&&!n&&phase[i]>.31);
       }
     }
@@ -321,17 +370,27 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     for(let i=0; i<7; i++) box(5.27,1.09+i*.066,-1.32,1.43,.05,.85,wood,true);
     box(4.8,.79,-.62,1.8,1.93,.21,metal);
     centers.forEach((x,i)=>cabinet(x,0,2.91,.865,2.49,i+1));
+    if(state.order) {
+      box(1.91,0,-.68,.47,.09,.45,navy);
+      box(1.91,.09,-.68,.173,2.49,.18,metal,true);
+      box(1.91,2.43,-.68,.27,.24,.23,navy);
+    }
     belt();
     workpieces();
     robot(s1,phase[0]);
     press(s2,phase[1]);
+    if(state.order) inspectionCamera(state.order);
     packer(s3,phase[2]);
+    if(state.order) rejectTray(state.order);
     monitor(-3.45,1.46,colors[s1.status],phase[0]);
     // An outbound pallet, offset from the belt.
     shadow(6.86,0,1.59,1.86,1.0);
     for (const x of [6.36,6.91,7.45]) box(x,0,1.64,.115,.122,1.08,wood);
     for (let i=0;i<4;i++) box(6.91,.12,1.26+i*.265,1.74,.065,.211,"#dfba82");
-    carton(6.49,.18,1.64); carton(7.35,.18,1.64); carton(6.92,.845,1.64);
+    const good=state.order?.good??3;
+    if(good>=1) carton(6.49,.18,1.64);
+    if(good>=2) carton(7.35,.18,1.64);
+    if(good>=3) carton(6.92,.845,1.64);
   }
   function draw() {
     const mini=width<530;
@@ -399,6 +458,9 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     width=layer.clientWidth; height=layer.clientHeight;
     dpr=min(devicePixelRatio||1,2);
     canvas.width=width*dpr; canvas.height=height*dpr;
+    // Resizing clears the bitmap. Paint once even if the user is scrolled
+    // down to the inspection history when the viewport changes.
+    if(state && width>=30 && height>=90) { dirty=true; draw(); }
     invalidate();
   }
   const resizeWatch=new ResizeObserver(resize);
@@ -448,7 +510,9 @@ window.createFactoryScene = function createFactoryScene(host, select) {
             cycles[i]=target;
           }
           if (!state||next.tick!==state.tick||state.paused!==next.paused) {
-            rate[i]=(target-cycles[i])*(next.speed||1)/1000;
+            // At high speed multiple ticks may arrive in the same poll.
+            const ticks=state?max(1,next.tick-state.tick):1;
+            rate[i]=(target-cycles[i])*(next.speed||1)/(1000*ticks);
           }
         } else rate[i]=s.running?(next.speed||1)/4000:0;
         phase[i]=cycles[i]%1;

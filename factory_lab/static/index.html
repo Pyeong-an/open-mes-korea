@@ -6,7 +6,9 @@
   <title>Factory Lab · 가상 조립 라인</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/order.css">
   <script defer src="/scene.js"></script>
+  <script defer src="/order.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -34,12 +36,35 @@
         <button data-speed="1" aria-pressed="true">1×</button>
         <button data-speed="2" aria-pressed="false">2×</button>
         <button data-speed="4" aria-pressed="false">4×</button>
+        <button data-speed="16" aria-pressed="false">16×</button>
       </div>
       <button class="btn" id="pause"><i data-icon="pause"></i>일시정지</button>
       <button class="btn square" id="reset" title="시뮬레이션 초기화" aria-label="시뮬레이션 초기화"><i data-icon="reset"></i></button>
     </div>
   </div>
   <div id="error" role="alert" hidden></div>
+  <section id="orderBar" class="card" aria-label="생산 작업지시">
+    <div class="orderLabel">
+      <svg width="42" height="42" viewBox="0 0 44 44" aria-hidden="true">
+        <rect width="44" height="44" fill="#e0f6f1" rx="12"/>
+        <path d="M12 17v-5h5m10 0h5v5m0 10v5h-5m-10 0h-5v-5" stroke="#007e73" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <circle cx="22" cy="22" r="6" stroke="#007e73" stroke-width="4" fill="none"/>
+      </svg>
+      <div><h2 id="orderTitle">와셔 비전 검사</h2><span id="orderSub"></span></div>
+    </div>
+    <div id="orderStats" hidden>
+      <div class="goal"><div class="row"><strong>양품 <b id="good">0</b> / 100</strong><span id="pct"></span></div>
+        <progress id="progress" value="0" max="100" aria-label="양품 목표 달성률"></progress></div>
+      <div class="number"><span>검사</span><b id="checked">0</b></div>
+      <div class="number ng"><span>불량</span><b id="rejected">0</b></div>
+      <div class="number"><span>추가 생산</span><b id="extra">0</b></div>
+    </div>
+    <div class="row orderActions">
+      <button class="btn" id="repeat" hidden>새 작업</button>
+      <button class="btn" id="orderButton" disabled>불러오는 중</button>
+    </div>
+    <div id="orderError" role="alert" hidden></div>
+  </section>
   <div class="layout">
     <section class="card floor" aria-label="가상 공장">
       <div class="row floorbar">
@@ -53,8 +78,21 @@
           <button id="minus" title="축소" aria-label="축소"><i data-icon="minus"></i></button>
           <button id="plus" title="확대" aria-label="확대"><i data-icon="plus"></i></button>
           <button id="home" title="기본 시점" aria-label="기본 시점"><i data-icon="fit"></i></button>
+          <button id="switchPanel" hidden>설비 진단</button>
         </div>
       </div>
+    </section>
+    <section class="card vision" id="vision" hidden>
+      <div class="row"><h2>AI 비전 검사</h2><button id="visionHelp" aria-haspopup="dialog">검사 원리<i data-icon="info"></i></button></div>
+      <div class="camera">
+        <span id="cameraLabel">CAM 01</span><time id="captureTime"></time>
+        <img id="photo" width="162" height="162" alt="합성 와셔 검사 사진" hidden>
+        <span id="waiting">첫 제품 대기 중</span><span class="simPhoto">합성 영상</span>
+      </div>
+      <div class="row verdict"><div><strong id="decision">검사 대기</strong> <span id="pieceNo"></span></div>
+        <span>균열 점수 <b id="qualityScore">–</b></span></div>
+      <div class="row"><strong>불량품 분리함</strong><button id="follow" hidden>최근 검사로 복귀</button></div>
+      <div id="rejectTray"></div>
     </section>
     <section class="card inspector" id="inspector" data-state="normal">
       <div class="row">
@@ -79,7 +117,15 @@
       </div>
       <button id="fault" class="btn primary"></button>
     </section>
-    <section class="card trends">
+    <section id="history" class="card" hidden>
+      <div class="row panelHead"><h2>제품별 검사 기록</h2><a id="downloadInspection" class="row" download><i data-icon="download"></i>검사 CSV</a></div>
+      <div class="row key"><span>제품을 선택하면 검사 사진이 표시됩니다.</span>
+        <div class="row"><span><i></i>양품</span><span><i></i>불량</span><span><i></i>대기</span></div>
+      </div>
+      <div id="pieces" aria-label="검사 제품"></div>
+      <div id="batchNote"></div>
+    </section>
+    <section class="card trends" id="trends">
       <div class="row panelHead">
         <h2>측정 추이</h2>
         <select id="metric" aria-label="추이 항목">
