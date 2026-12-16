@@ -1,11 +1,12 @@
 """Local summary of elapsed maintenance stages. No site or event IDs in the CSV."""
 
 import argparse
+from array import array
 from bisect import bisect_right
 import csv
+from itertools import accumulate
 import json
 from pathlib import Path
-from statistics import median
 
 
 COLUMNS = ("decision", "decision_s", "isolated_s", "repair_start_s", "repair_end_s", "resumed_s")
@@ -14,6 +15,7 @@ ISOLATION = ("before_approval", "at_approval", "during_wait", "at_repair_start",
              "approval_and_start_tied", "unknown")
 INTERVALS = ("to_approval", "approval_to_start", "repair", "end_to_resume",
              "production_stop", "to_resume")
+LIMITS = (60, 300, 900, 3600, 14400)
 
 
 def _time(value):
@@ -24,10 +26,14 @@ def _time(value):
     return int(value)
 
 
-def _check_order(*values):
-    known = [v for v in values if v is not None]
-    if known != sorted(known):
-        raise ValueError("승인·설비 정지·작업 시작·작업 종료·생산 재개 순서를 확인하세요.")
+def _check_order(at, stop, start, end, resumed):
+    # Approval and isolation may occur in either order, even with missing stages.
+    last = max(at or 0, stop or 0)
+    for value in (start, end, resumed):
+        if value is not None:
+            if value < last:
+                raise ValueError("승인·설비 정지·작업 시작·작업 종료·생산 재개 순서를 확인하세요.")
+            last = value
 
 
 def records(path):
@@ -45,9 +51,7 @@ def records(path):
                     raise ValueError("결정이 없거나 모르면 결정 시각은 비워 두세요.")
                 if decision in ("pending", "rejected") and any(v is not None for v in (start, end, resumed)):
                     raise ValueError("보류·기각한 권고에 정비 실적을 연결하지 마세요.")
-                # Both timestamps can precede the repair in either order.
-                _check_order(at, start, end, resumed)
-                _check_order(stop, start, end, resumed)
+                _check_order(at, stop, start, end, resumed)
                 yield decision, at, stop, start, end, resumed
     except (OSError, UnicodeError, csv.Error):
         raise ValueError("CSV 읽기 권한, UTF-8 인코딩과 구분자를 확인하세요.") from None
@@ -69,34 +73,74 @@ def _count(n):
 
 def _band(seconds):
     return ("<1m", "1–<5m", "5–<15m", "15–<60m", "1–<4h", "4h+")[
-        bisect_right((60, 300, 900, 3600, 14400), seconds)]
+        bisect_right(LIMITS, seconds)]
+
+
+class _Banded:
+    # For an even median, averaging this cap with zero still reaches the
+    # highest band. Clamping at the band boundary itself would be incorrect.
+    CAP = 2 * LIMITS[-1]
+
+    def __init__(self):
+        self.values = array("H")
+        self.counts = None
+        self.n = 0
+
+    def append(self, seconds):
+        if seconds > self.CAP:
+            seconds = self.CAP
+        self.n += 1
+        if self.counts is None:
+            self.values.append(seconds)
+            if self.n == self.CAP:
+                # Stay compact on small files and bound storage on large ones.
+                self.counts = array("Q", [0]) * (self.CAP + 1)
+                for value in self.values:
+                    self.counts[value] += 1
+                self.values = None
+        else:
+            self.counts[seconds] += 1
 
 
 def _summarize(values, total, coarse):
-    n = len(values)
-    values.sort()
+    n = values.n if coarse else len(values)
     count = _count if coarse else int
     result = dict(observed=count(n), missing=count(total - n), median=None, p90=None)
     if n and (not coarse or n >= 5):
         convert = _band if coarse else float
-        result.update(median=convert(median(values)), p90=convert(values[(9 * n - 1) // 10]))
+        indices = ((n - 1) // 2, n // 2, (9 * n - 1) // 10)
+        if coarse and values.counts is not None:
+            cumulative = array("Q", accumulate(values.counts))
+            lower, upper, p90 = (bisect_right(cumulative, i) for i in indices)
+        else:
+            ordered = sorted(values.values if coarse else values)
+            lower, upper, p90 = (ordered[i] for i in indices)
+        result.update(median=convert((lower + upper) / 2), p90=convert(p90))
     return result
 
 
 def evaluate(path, coarse=False):
     decisions = dict.fromkeys(DECISIONS, 0)
     isolation = dict.fromkeys(ISOLATION, 0)
-    samples = {key: [] for key in INTERVALS}
+    samples = {key: _Banded() if coarse else array("Q") for key in INTERVALS}
+    approval, wait, repair, restart, downtime, elapsed = (group.append for group in samples.values())
     for decision, at, stop, start, end, resumed in records(path):
         decisions[decision] += 1
         if decision != "approved":
             continue
         isolation[_phase(at, stop, start)] += 1
-        for key, (left, right) in zip(INTERVALS, (
-            (0, at), (at, start), (start, end), (end, resumed), (stop, resumed), (0, resumed)
-        )):
-            if left is not None and right is not None:
-                samples[key].append(right - left)
+        if at is not None:
+            approval(at)
+            if start is not None:
+                wait(start - at)
+        if start is not None and end is not None:
+            repair(end - start)
+        if resumed is not None:
+            elapsed(resumed)
+            if end is not None:
+                restart(resumed - end)
+            if stop is not None:
+                downtime(resumed - stop)
     if not any(decisions.values()):
         raise ValueError("비어 있는 CSV입니다.")
     durations = {key: _summarize(values, decisions["approved"], coarse)

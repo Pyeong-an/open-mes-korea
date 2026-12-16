@@ -78,6 +78,26 @@ class MaintenanceTimesTests(unittest.TestCase):
             stages.evaluate(self.path.with_name("secret"))
         self.assertNotIn("secret", str(caught.exception))
 
+    def test_long_intervals_preserve_even_median_at_band_boundary(self):
+        for upper, expected in ((28799, "1–<4h"), (28800, "4h+"), (999_999_999_999, "4h+")):
+            self.write(*(["approved,0,,,,"] * 3 + [f"approved,{upper},,,,"] * 3))
+            exact = stages.evaluate(self.path)["approved_intervals"]["to_approval"]
+            self.assertEqual((exact["median"], exact["p90"]), (upper / 2, upper))
+            coarse = stages.evaluate(self.path, coarse=True)["approved_intervals"]["to_approval"]
+            self.assertEqual((coarse["median"], coarse["p90"]), (expected, "4h+"))
+
+    def test_large_coarse_summary_matches_sorted_ranks_with_missing_stages(self):
+        # Cross the histogram transition mid-stream and keep one sparse column.
+        n = stages._Banded.CAP + 2
+        half = n // 2
+        self.write(*(["approved,59,,,,"] * half + ["approved,61,,,,"] * (half - 5)
+                      + ["approved,61,,80,,"] * 5))
+        values = stages.evaluate(self.path, coarse=True)["approved_intervals"]
+        self.assertEqual(values["to_approval"],
+                         dict(observed="100+", missing="<5", median="1–<5m", p90="1–<5m"))
+        self.assertEqual(values["approval_to_start"],
+                         dict(observed="5–9", missing="100+", median="<1m", p90="<1m"))
+
     def test_unapproved_is_not_success_or_delay(self):
         self.write("pending,,1,,,", "rejected,15,,,,")
         report = stages.evaluate(self.path)

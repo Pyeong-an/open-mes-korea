@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 from collections import deque
+from itertools import chain, repeat
 from pathlib import Path
 from statistics import fmean, median, pstdev
 
@@ -14,6 +15,7 @@ REVISION = "92d9159c9f04f4e914ef5b4639cf20d58b42f5b1"
 REPORT = Path(__file__).with_suffix(".json")
 WIDTH, PROFILE, SMOOTH, FACTOR = 500, 60, 30, 6.5
 LEAD, HORIZON = 26, 210
+_INVALID_STRIKE = f"Each strike needs {WIDTH} finite readings"
 
 
 class Profile:
@@ -33,7 +35,7 @@ class Profile:
                         for i, x in enumerate(self.samples)]
                 self.limit = fmean(near) + FACTOR * pstdev(near)
             return None
-        self.recent.append(min(math.dist(vector, sample) for sample in self.samples))
+        self.recent.append(min(map(math.dist, repeat(vector), self.samples)))
         if len(self.recent) < SMOOTH:
             return None
         alert = median(self.recent) > self.limit
@@ -43,9 +45,19 @@ class Profile:
 
 
 def vectors(row):
-    if len(row) != WIDTH or not all(map(math.isfinite, row)):
-        raise ValueError("Each strike needs 500 finite readings")
-    return (max(row),), tuple(fmean(row[i:i+20]) for i in range(0, WIDTH, 20))
+    if len(row) != WIDTH:
+        raise ValueError(_INVALID_STRIKE)
+    # fsum preserves fmean's rounding for these fixed-width blocks. NaNs and
+    # infinities propagate to their block mean (mixed infinities raise).
+    try:
+        shape = tuple(math.fsum(row[i:i+20]) / 20 for i in range(0, WIDTH, 20))
+    except (ValueError, OverflowError):
+        if all(map(math.isfinite, row)):
+            raise
+        raise ValueError(_INVALID_STRIKE) from None
+    if not all(map(math.isfinite, shape)):
+        raise ValueError(_INVALID_STRIKE)
+    return (max(row),), shape
 
 
 def load_index(path, header):
@@ -61,15 +73,25 @@ def load_index(path, header):
     return records
 
 
+def _strike_rows(stream):
+    # The published data rows contain unquoted numbers. Hand any quoted
+    # record and the rest of the stream to csv, including multiline fields.
+    limit = csv.field_size_limit()
+    for line in stream:
+        if '"' in line or len(line) > limit:
+            yield from map(iter, csv.reader(chain((line,), stream)))
+            return
+        yield iter(line.split(","))
+
+
 def waveform(path, start):
     with path.open(encoding="utf-8", newline="") as f:
-        rows = csv.reader(f)
-        if next(rows, None) != ["", *map(str, range(WIDTH))]:
+        if next(csv.reader(f), None) != ["", *map(str, range(WIDTH))]:
             raise ValueError("Unexpected strike columns")
-        for i, row in enumerate(rows, start):
-            if not row or row[0] != str(i):
+        for i, fields in enumerate(_strike_rows(f), start):
+            if next(fields, None) != str(i):
                 raise ValueError("Missing or reordered strike")
-            yield i, vectors(tuple(map(float, row[1:])))
+            yield i, vectors(tuple(map(float, fields)))
 
 
 def classify(starts, end, failure, ignored=()):
@@ -92,15 +114,20 @@ def classify(starts, end, failure, ignored=()):
 
 def replay(stream, reset):
     labels = ("peak", "shape", "reset")
-    profiles = {k: Profile() for k in labels}
+    peak_profile, shape_profile = Profile(), Profile()
+    reset_profile = None
     starts = {k: [] for k in labels}
     ready = dict.fromkeys(labels, 0)
     end = None
     for index, (peak, shape) in stream:
         if index in reset:
-            profiles["reset"] = Profile()
-        for name, monitor in profiles.items():
-            edge = monitor.observe(peak if name == "peak" else shape)
+            reset_profile = Profile()
+        # Before the first maintenance, both shape monitors have identical
+        # histories. Observe once, but record each policy independently.
+        shape_edge = shape_profile.observe(shape)
+        reset_edge = shape_edge if reset_profile is None else reset_profile.observe(shape)
+        for name, edge in (("peak", peak_profile.observe(peak)), ("shape", shape_edge),
+                           ("reset", reset_edge)):
             if edge is not None:
                 ready[name] += 1
             if edge:

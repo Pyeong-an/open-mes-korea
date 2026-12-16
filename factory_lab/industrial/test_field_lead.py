@@ -79,6 +79,25 @@ class FieldTests(unittest.TestCase):
         self.assertEqual(result["timely"], 1)
         self.assertEqual(result["median_lead_s"], 1)
 
+    def test_wrapped_first_warning_and_held_context_are_chronological(self):
+        # Put the earliest start on either side of every possible wrap point.
+        for before in range(1, 9):
+            flags = [0] * (before - 1) + [1, 1, 0, 1, 0, 1]
+            rows = [row(t, flag) for t, flag in enumerate(flags, 1)]
+            result = self.audit(rows + [row(len(rows) + 1, state="failure")], horizon=5, minimum=3)
+            self.assertEqual(result["median_lead_s"], 3)
+            self.assertEqual(result["additional_starts"], 1)
+            self.assertEqual(result["carried_into_window"], 1)
+            self.assertEqual(result["eligible_normal_s"], before - 1)
+
+    def test_parser_preserves_padded_ticks_and_rejects_blank_padded_ids(self):
+        result = self.audit([row("001"), row("002", 1), row("003", state="failure")], 1, 1)
+        self.assertEqual(result["timely"], 1)
+        for invalid in (row(1, key=""), row(1, key=" M1"), row("0"), row("1" * 19),
+                        row("١"), row(1).replace("local,", "run ,")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.audit([invalid])
+
     def test_streams_remain_separate_and_repair_allows_fresh_warning(self):
         rows = []
         for t in range(1, 14):

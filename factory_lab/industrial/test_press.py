@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from statistics import fmean
 
 if __package__:
     from . import press
@@ -48,6 +49,46 @@ class PressTests(unittest.TestCase):
         for row in ([0] * 499, [0] * 501, [float("nan")] * 500):
             with self.assertRaises(ValueError):
                 press.vectors(row)
+
+    def test_block_means_and_nonfinite_values(self):
+        row = ([1e20, 1.0, -1e20] + [0.0] * 17) * 25
+        expected = tuple(fmean(row[i:i+20]) for i in range(0, 500, 20))
+        self.assertEqual(press.vectors(row), ((max(row),), expected))
+        for values in ([float("nan")], [float("-inf")], [float("inf"), float("-inf")]):
+            with self.assertRaisesRegex(ValueError, "finite"):
+                press.vectors(row[:-len(values)] + values)
+        with self.assertRaises(OverflowError):
+            press.vectors([1e308] * 500)
+        with self.assertRaisesRegex(ValueError, "finite"):
+            press.vectors([1e308] * 499 + [float("nan")])
+
+    def test_shared_shape_matches_independent_maintenance_profile(self):
+        def sample(i):
+            return ((1.0,), (float(i % 100 >= 65), 1.0))
+
+        for resets in (set(), {0}, {132, 140, 276}):
+            monitor = press.Profile()
+            expected, count = [], 0
+            for i in range(500):
+                if i in resets:
+                    monitor = press.Profile()
+                edge = monitor.observe(sample(i)[1])
+                count += edge is not None
+                if edge:
+                    expected.append(i)
+            _, starts, ready = press.replay(((i, sample(i)) for i in range(500)), resets)
+            self.assertEqual(starts["reset"], expected)
+            self.assertEqual(ready["reset"], count)
+            self.assertIsNot(starts["shape"], starts["reset"])
+
+    def test_streaming_csv_keeps_quoted_and_multiline_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / "strike.csv"
+            header = "," + ",".join(map(str, range(500)))
+            records = ["0" + ",1" * 500, '"1","2\n"' + ",2" * 499, "2" + ",3" * 500]
+            sample.write_bytes("\r\n".join([header, *records]).encode())
+            self.assertEqual(list(press.waveform(sample, 0)),
+                             [(i, press.vectors([i+1] * 500)) for i in range(3)])
 
     def test_integrity_and_index_check(self):
         with tempfile.TemporaryDirectory() as tmp:
