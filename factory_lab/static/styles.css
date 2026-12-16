@@ -11,6 +11,12 @@ button:hover,a:hover{color:var(--accent)}
 .wrap{width:min(1420px,94%);margin:auto}
 header{background:#fff;border-bottom:1px solid var(--line)}
 header>.wrap{height:68px}
+#eco{height:31px;padding:0 9px;gap:6px;border:1px solid var(--line);border-radius:16px;color:var(--muted);font-size:12px}
+#eco:before{content:"";width:8px;height:11px;border:1.5px solid currentColor;border-radius:80% 0 80% 0;transform:rotate(12deg)}
+#eco[aria-pressed=true]{color:#006e61;background:#dcf8ef;border-color:#86d8bf}
+#eco[aria-pressed=true]:before{background:currentColor}
+#eco:hover{border-color:var(--accent)}
+@media(max-width:790px){#eco{padding:0 7px;gap:0;height:29px}#eco:before{display:none}}
 .branding{gap:10px}.branding strong{font-size:21px;letter-spacing:-.055em}
 .subbrand{font-size:14px;color:var(--muted);border-left:1px solid var(--line);margin-left:7px;padding-left:18px;font-weight:500}
 .menu{gap:20px;font-size:13px}.dot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:currentColor}

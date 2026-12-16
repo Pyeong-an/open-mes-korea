@@ -25,7 +25,7 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
   const depth = ({x,y}) => y*C-x*S;
   let width,height,dpr,scale,originX,originY,panX=0,panY=0,zoom=1;
   let config,state,selected,editable,drag,hover=null,visible=true,raf=0,last=0;
-  let stations=[], buttons=[], hits=[], motion=null, dirty=true;
+  let stations=[], buttons=[], hits=[], motion=null, dirty=true, labelsDirty=true;
   const screen = (x,y,z=0) => {
     const [u,v] = project(x-4.5,y-2.5,z);
     return [originX+scale*u,originY+scale*v];
@@ -36,43 +36,54 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
   }
   const shades=new Map();
   function tint(col,k) {
-    const key=col+k;
-    if(!shades.has(key)){
+    let palette=shades.get(col);
+    if(!palette){palette=new Map();shades.set(col,palette);}
+    if(!palette.has(k)){
       const value=parseInt(col.slice(1),16);
       const rgb=[value>>16,(value>>8)&255,value&255].map((n,i)=>
         Math.round(k*n+(k>1?255-n:8+i*30)*abs(k-1)));
-      shades.set(key,"rgb("+rgb.join(",")+")");
+      palette.set(k,"rgb("+rgb.join(",")+")");
     }
-    return shades.get(key);
+    return palette.get(k);
   }
-  function path(points) {
+  function face(x0,y0,x1,y1,x2,y2,x3,y3,col) {
     ctx.beginPath();
-    for(const p of points)ctx.lineTo(...p);
+    ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x3,y3);
+    ctx.closePath();ctx.fillStyle=col;ctx.fill();
   }
-  function face(points,col) {
-    path(points);ctx.closePath();ctx.fillStyle=col;ctx.fill();
+  function segment(a,b) {
+    ctx.moveTo(a[0]*C+a[1]*S,(a[1]*C-a[0]*S)*P-(a[2]||0)*Q);
+    ctx.lineTo(b[0]*C+b[1]*S,(b[1]*C-b[0]*S)*P-(b[2]||0)*Q);
   }
   function line(a,b,col,w=.02) {
-    path([project(...a),project(...b)]);
+    ctx.beginPath();segment(a,b);
     ctx.strokeStyle=col;ctx.lineWidth=w;ctx.stroke();
   }
-  // Bottom-centred cuboids, left, front and lid.
+  // Project the base once. The lid is the same four corners shifted up,
+  // so a cuboid doesn't need a new array for every corner and face.
   function box(x,y,z,w,d,h,col) {
-    const l=x-w/2,r=x+w/2,b=y-d/2,f=y+d/2,t=z+h;
-    const lf=project(l,f,t),rf=project(r,f,t),lb=project(l,b,t);
-    face([project(l,b,z),project(l,f,z),lf,lb],tint(col,.72));
-    face([project(l,f,z),project(r,f,z),rf,lf],tint(col,.94));
-    face([lb,lf,rf,project(r,b,t)],tint(col,1.12));
+    const l=x-w/2,b=y-d/2,rise=h*Q;
+    const x0=l*C+b*S,y0=(b*C-l*S)*P-z*Q;
+    const x1=x0+d*S,y1=y0+d*C*P;
+    const x2=x1+w*C,y2=y1-w*S*P;
+    const x3=x0+w*C,y3=y0-w*S*P;
+    if(!h)return face(x0,y0,x1,y1,x2,y2,x3,y3,col);
+    face(x0,y0,x1,y1,x1,y1-rise,x0,y0-rise,tint(col,.72));
+    face(x1,y1,x2,y2,x2,y2-rise,x1,y1-rise,tint(col,.94));
+    face(x0,y0-rise,x1,y1-rise,x2,y2-rise,x3,y3-rise,tint(col,1.12));
   }
   function tile(x,y,w,d,col,z=0) {
-    face([project(x-w/2,y-d/2,z),project(x-w/2,y+d/2,z),
-      project(x+w/2,y+d/2,z),project(x+w/2,y-d/2,z)],col);
+    box(x,y,z,w,d,0,col);
   }
+  const fades=new Map();
   function shadow(x,y,w,d,a=.35) {
     ctx.save();ctx.translate(...project(x,y));ctx.transform(C,-S*P,S,C*P,0,0);ctx.scale(w,d);
-    const fade=ctx.createRadialGradient(0,0,.14,0,0,1);
-    fade.addColorStop(0,"rgba(23,53,78,"+a+")");fade.addColorStop(1,"rgba(23,53,78,0)");
-    ctx.fillStyle=fade;ctx.fillRect(-1,-1,2,2);ctx.restore();
+    if(!fades.has(a)){
+      const fade=ctx.createRadialGradient(0,0,.14,0,0,1);
+      fade.addColorStop(0,"rgba(23,53,78,"+a+")");fade.addColorStop(1,"rgba(23,53,78,0)");
+      fades.set(a,fade);
+    }
+    ctx.fillStyle=fades.get(a);ctx.fillRect(-1,-1,2,2);ctx.restore();
   }
   function post(x,y,z,r,h,col) {
     const [a,b]=project(x,y,z),top=b-Q*h;
@@ -157,15 +168,29 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
       for(let i=0;i<pieces;i++)carton(x+(i%2?-.21:.21),y+(i%4>=2?.2:-.2),.15+.35*Math.floor(i/4));
     }
   }
+  // Small scale-independent paths avoid retaining another canvas bitmap.
+  const gridX=new Path2D(),gridY=new Path2D();
+  for(let j=-26;j<=26;j++){
+    gridX.moveTo(...project(j,-26));gridX.lineTo(...project(j,26));
+    gridY.moveTo(...project(-26,j));gridY.lineTo(...project(26,j));
+  }
+  const tiles=[new Path2D(),new Path2D()],centres=new Path2D();
+  for(let x=0;x<10;x++)for(let y=0;y<6;y++){
+    tiles[(x+y)%2].rect(x-.488,y-.488,.976,.976);
+    centres.rect(x-.0275,y-.0275,.055,.055);
+  }
   function ground(){
+    ctx.strokeStyle="#7899ac18";ctx.lineWidth=.014;
+    ctx.stroke(gridX);ctx.stroke(gridY);
     shadow(4.5,2.87,9,5,.28);
     box(4.5,2.45,-.22,12.84,6.89,.2,"#b7cad7");
     box(4.5,2.45,-.05,12.84,6.89,.06,"#dce7ed");
     for(const x of [-1.17,10.17])tile(x,2.59,1.36,6.44,"#cbdbe4");
-    for(let x=0;x<10;x++)for(let y=0;y<6;y++){
-      tile(x,y,.976,.976,(x+y)%2?"#e6eef2":"#e2ebf0");
-      if(editable)tile(x,y,.055,.055,"#7392a863");
-    }
+    ctx.save();ctx.transform(C,-S*P,S,C*P,0,0);
+    ctx.fillStyle="#e2ebf0";ctx.fill(tiles[0]);
+    ctx.fillStyle="#e6eef2";ctx.fill(tiles[1]);
+    if(editable){ctx.fillStyle="#7392a863";ctx.fill(centres);}
+    ctx.restore();
     for(const x of [-.49,9.49]){
       for(const y of [.86,4.93])tile(x,y,.055,y<2?3.06:1.62,"#ffffff");
       for(let j=0;j<8;j++)line([x-.08,2.49+j*.19],[x+.08,2.6+j*.19],j%2?navy:gold,.094);
@@ -199,7 +224,9 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     line(...ends,"#a6bac8",.47);
     line(...ends,"#c9d8e1",.425);
     line(...ends,"#ecf5f8",.34);
-    for(let i=.47;i<length-.32;i+=.19) line(point(i,-.135),point(i,.135),"#a3baca",.022);
+    ctx.beginPath();
+    for(let i=.47;i<length-.32;i+=.19)segment(point(i,-.135),point(i,.135));
+    ctx.strokeStyle="#a3baca";ctx.lineWidth=.022;ctx.stroke();
     const n=max(1,Math.round(length/1.45));
     for(let i=0;i<n;i++){
       const p=length*(i+.5)/n;
@@ -245,6 +272,11 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     for(const s of [-.115,.115])box(x+s,y,z-.4,.039,.095,.14,ink);
     if(t>.075&&t<.47)part(x,y,z-.485);
   }
+  const rollers=new Path2D();
+  for(let i=0;i<13;i++){
+    const x=-.716+i*.118;
+    rollers.moveTo(...project(x,-.082,.67));rollers.lineTo(...project(x,.34,.67));
+  }
   function equipment(kind,t,busy,colour,index){
     const paint=kind==="cut"||kind==="assemble"?gold:teal;
     const travel=busy?(1-cos(t*2*PI))/2:0;
@@ -259,10 +291,9 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     label(-.4,.497,.36,String(index+1).padStart(2,"0"),.182,navy);
     box(0,0,.522,1.48,1.05,.095,navy);
     box(.02,.126,.619,1.59,.438,.049,ink);
-    for(let i=0;i<13;i++){
-      const x=-.716+i*.118+((t*4)%1)*.082;
-      line([x,-.082,.67],[x,.34,.67],gray,.065);
-    }
+    const shift=((t*4)%1)*.082;
+    ctx.save();ctx.translate(C*shift,-S*P*shift);
+    ctx.strokeStyle=gray;ctx.lineWidth=.065;ctx.stroke(rollers);ctx.restore();
     if(kind==="feed"){
       box(-.16,-.23,.63,.96,.51,.13,navy);
       for(let i=0;i<3;i++)post(-.464+i*.32,-.228,.747,.144,.58-i*.11,steel);
@@ -311,8 +342,8 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
       post(0,.115,1.16,.15,.17,ink);
       post(0,.115,1.112,.123,.05,"#5ef1e0");
       part(0,.12,.672);
-      face([project(-.1,.12,1.115),project(.1,.12,1.115),project(.36,.12,.704),
-        project(-.36,.12,.704)],"#38f8d77a");
+      face(...project(-.1,.12,1.115),...project(.1,.12,1.115),...project(.36,.12,.704),
+        ...project(-.36,.12,.704),"#38f8d77a");
       line([-.3,-.048+.31*travel,.829],[.3,-.048+.31*travel,.829],"#10e2c4",.038);
       // A pass/fail monitor.
       box(.4,.407,.542,.06,.067,.362,ink);
@@ -404,19 +435,11 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
       }
       const show=x>=0&&x<width&&anchor[1]>0&&anchor[1]<height+40;
       if(show)used.push({x:bx,y:by,w:labelWidth});
-      const current=state?.stations?.[i]?.state||"idle";
-      const hue=editable?teal:(signals[current]||gray);
-      if(show&&by<y){
-        ctx.lineWidth=1;ctx.strokeStyle=hot?"#00867b":"#748e9d";
-        path([[bx,by],[x,y]]);ctx.stroke();
-        ctx.fillStyle=hue;ctx.beginPath();ctx.arc(x,y,2.35,0,2*PI);ctx.fill();
-      }
+      b.lead={bx,by,x,y,show,hot};
+      b.current=null;
       const visibleText=compact&&!hot?String(i+1):s.name;
       if(b.caption.textContent!==visibleText)b.caption.textContent=visibleText;
-      b.dot.style.background=hue;
       b.node.setAttribute("aria-pressed",String(active));
-      b.node.title=(i+1)+". "+s.name+" · "+(editable?"드래그로 이동":status[current]||"대기");
-      b.node.setAttribute("aria-label",b.node.title);
       b.node.dataset.station=s.id;
       Object.assign(b.node.style,{left:bx+"px",top:by+"px",visibility:show?"visible":"hidden",
         color:hot?"#fff":ink,background:hot?navy:"#fffffffa",borderColor:hot?navy:"#c6d7e1",
@@ -424,6 +447,26 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
         padding:compact?"4px 5px":"6px 9px",zIndex:hot?3:1});
     }
     hits.sort((a,b)=>b.z-a.z);
+  }
+  function drawLabels(layout){
+    // Collision avoidance depends on layout and camera, not on animation.
+    if(labelsDirty){placeLabels(layout);labelsDirty=false;}
+    for(let i=0;i<buttons.length;i++){
+      const b=buttons[i],{bx,by,x,y,show,hot}=b.lead;
+      const current=state?.stations?.[i]?.state||"idle";
+      const hue=editable?teal:(signals[current]||gray);
+      if(show&&by<y){
+        ctx.lineWidth=1;ctx.strokeStyle=hot?"#00867b":"#748e9d";
+        ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(x,y);ctx.stroke();
+        ctx.fillStyle=hue;ctx.beginPath();ctx.arc(x,y,2.35,0,2*PI);ctx.fill();
+      }
+      if(b.current!==current){
+        b.current=current;
+        b.dot.style.background=hue;
+        b.node.title=(i+1)+". "+layout[i].name+" · "+(editable?"드래그로 이동":status[current]||"대기");
+        b.node.setAttribute("aria-label",b.node.title);
+      }
+    }
   }
   function prepareLabels(){
     while(buttons.length>stations.length)buttons.pop().node.remove();
@@ -453,13 +496,9 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     const bg=ctx.createLinearGradient(0,0,0,height);
     bg.addColorStop(0,"#f4f8fa");bg.addColorStop(1,"#dfe9f1");
     ctx.fillStyle=bg;ctx.fillRect(0,0,width,height);
-    const layout=stations.slice(), moving=drag?.changed&&drag.index>=0;
+    const moving=drag?.changed&&drag.index>=0, layout=moving?stations.slice():stations;
     if(moving)layout[drag.index]={...layout[drag.index],...drag.cell};
     ctx.save();ctx.translate(...screen(0,0));ctx.scale(scale,scale);
-    for(let j=-26;j<=26;j++){
-      line([j,-26],[j,26],"#7899ac18",.014);
-      line([-26,j],[26,j],"#7899ac18",.014);
-    }
     ground();
     const routePts=[raw,...layout,shipping];
     for(let j=1;j<routePts.length;j++)route(routePts[j-1],routePts[j]);
@@ -497,20 +536,27 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     objects.sort((a,b)=>a.z-b.z).forEach(obj=>obj.draw());
     ctx.restore();
     badge("입고",-1.07,5.55);badge("출하",10.12,5.33);
-    placeLabels(layout);
+    drawLabels(layout);
   }
   function render(now){
     raf=0;
     if(!config||!visible||document.hidden||width<40||height<50)return;
-    if(dirty || now-last>=31){
+    if(!last||now-last+.8>=(window.labPower?.interval??31)){
       draw(now);last=now;dirty=false;
       if(motion&&now>=motion.start+motion.duration)motion=null;
     }
-    if(motion)raf=requestAnimationFrame(render);
+    if(motion||dirty)raf=requestAnimationFrame(render);
   }
-  function invalidate(){
+  function invalidate(layout=true){
     dirty=true;
-    if(!raf)raf=requestAnimationFrame(render);
+    if(layout)labelsDirty=true;
+    if(visible&&!document.hidden&&!raf)raf=requestAnimationFrame(render);
+  }
+  function visibility(){
+    if(visible&&!document.hidden)invalidate(false);
+    else{
+      cancelAnimationFrame(raf);raf=0;motion=null;
+    }
   }
   function fit(){
     scale=min((width-12)/14.54,(height-22)/9.36)*zoom;
@@ -519,11 +565,15 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     invalidate();
   }
   function resize(){
-    dpr=min(devicePixelRatio||1,2);
-    width=el.clientWidth;height=el.clientHeight;
-    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+    const next=window.labPower?.dpr??min(devicePixelRatio||1,2);
+    const w=el.clientWidth,h=el.clientHeight;
+    if(next===dpr&&w===width&&h===height)return;
+    dpr=next;width=w;height=h;
+    const pixelWidth=Math.round(width*dpr),pixelHeight=Math.round(height*dpr);
+    if(canvas.width!==pixelWidth)canvas.width=pixelWidth;
+    if(canvas.height!==pixelHeight)canvas.height=pixelHeight;
+    last=0;
     fit();
-    if(config&&width>=40&&height>=50)draw(performance.now());
   }
   function resetView(){zoom=1;panX=panY=0;fit();}
   function zoomBy(factor,x=width/2,y=height/2){
@@ -564,7 +614,9 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     if(!drag.changed&&hypot(dx,dy)<4)return;
     drag.changed=true;
     if(editable&&drag.index>=0){
-      drag.cell=cell(x+drag.dx,y+drag.dy);
+      const next=cell(x+drag.dx,y+drag.dy);
+      if(drag.cell?.x===next.x&&drag.cell.y===next.y)return;
+      drag.cell=next;
       drag.valid=!invalid(drag.index,drag.cell.x,drag.cell.y);
       canvas.style.cursor=drag.valid?"grabbing":"not-allowed";
       invalidate();
@@ -582,35 +634,48 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     else if(editable&&valid&&(s.x!==cell.x||s.y!==cell.y))move(s.id,cell.x,cell.y);
   }
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=release;
-  el.onpointerleave=()=>{hover=-1;invalidate();};
+  el.onpointerleave=()=>{if(hover>=0){hover=-1;invalidate();}};
   el.onwheel=e=>{
     if(!width||drag)return;
     e.preventDefault();zoomBy(Math.exp(-e.deltaY*.0016),...point(e));
   };
   el.ondblclick=resetView;
   const sizeObserver=new ResizeObserver(resize);
-  const viewObserver=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;invalidate();});
+  const viewObserver=new IntersectionObserver(entries=>{
+    const next=entries[entries.length-1].isIntersecting;
+    if(visible!==next){visible=next;visibility();}
+  });
   sizeObserver.observe(el);viewObserver.observe(el);
-  document.addEventListener("visibilitychange",invalidate);
+  document.addEventListener("visibilitychange",visibility);
+  const unsubscribe=window.labPower?.onChange(resize);
   resize();
   return {
     resetView,zoomBy,
     update(nextConfig,nextState,active,allowEdit){
       const now=performance.now();
-      if(nextState?.paused||nextState?.status!=="running"||!state||mobileMotion.matches){
+      if(!visible||document.hidden||nextState?.paused||nextState?.status!=="running"||!state||mobileMotion.matches){
         motion=null;
       }else if(nextState.tick>state.tick){
-        motion={start:now,duration:clamp(1000*(nextState.tick-state.tick)/(nextState.speed||1),50,450),prev:state};
+        const changed=nextState.stations.some((s,i)=>{
+          const prev=state.stations[i];
+          return prev&&s.cycles===prev.cycles&&s.progress>prev.progress;
+        })||nextState.transfers?.some(v=>state.transfers?.some(p=>
+          p.source===v.source&&p.dest===v.dest&&(p.x!==v.x||p.y!==v.y)));
+        motion=changed?{start:now,duration:clamp(1000*(nextState.tick-state.tick)/(nextState.speed||1),50,450),
+          prev:{stations:state.stations,transfers:state.transfers}}:null;
       }
       const next=nextConfig.stations;
+      const layout=allowEdit||editable!==allowEdit||config!==nextConfig||selected!==active;
       if(drag&&((editable&&!allowEdit)||next.length!==stations.length))drag=null;
       if(next.length!==stations.length){hover=-1;motion=null;}
       config=nextConfig;state=nextState;stations=next;selected=active;editable=allowEdit;
-      prepareLabels();invalidate();
+      if(buttons.length!==next.length)prepareLabels();
+      invalidate(layout);
     },
     destroy(){
       cancelAnimationFrame(raf);sizeObserver.disconnect();viewObserver.disconnect();
-      document.removeEventListener("visibilitychange",invalidate);
+      document.removeEventListener("visibilitychange",visibility);
+      if(typeof unsubscribe==="function")unsubscribe();
       host.style.position=prevPosition;el.remove();
     }
   };

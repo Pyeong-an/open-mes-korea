@@ -35,6 +35,7 @@ def render_washer(seed, cracked=False):
     path = [0.8 * math.sin(i * 0.67) + rng.uniform(-0.5, 0.5) for i in range(SIZE)]
     rings = [rng.uniform(-10, 10) for _ in range(2 * SIZE)]
     pixels = bytearray(SIZE * SIZE)
+    noise = rng.uniform
     for i in range(SIZE * SIZE):
         x, y = i % SIZE - dx, i // SIZE - dy
         r = math.hypot(x, y)
@@ -57,8 +58,8 @@ def render_washer(seed, cracked=False):
             grey = 48 + (i // SIZE % 3) * 2 - r / 4
             if inner <= math.hypot(x - 1, y - 3) <= outer:
                 grey *= 0.45
-        value = int(grey * exposure + rng.uniform(-6, 6))
-        pixels[i] = max(0, min(value, 255))
+        value = int(grey * exposure + noise(-6, 6))
+        pixels[i] = value if 0 <= value <= 255 else (255 if value > 255 else 0)
     return bytes(pixels)
 
 
@@ -114,13 +115,16 @@ def classify(pixels):
                 reason="방사형 균열 감지" if rejected else "균열 미검출")
 
 
+_LEVELS = bytes(v // 4 for v in range(256))
+
+
 def _thumbnail(pixels, box):
     """Small indexed PNG with a red inspection overlay applied only after inference."""
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
     palette = bytes(v for v in range(0, 256, 4) for _ in range(3)) + bytes([247, 53, 32])
-    image = bytearray(v // 4 for v in pixels)
+    image = bytearray(pixels.translate(_LEVELS))
     if box:
         x, y, w, h = box
         for row in range(h):
@@ -131,16 +135,18 @@ def _thumbnail(pixels, box):
     header = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 3, 0, 0, 0)
     png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"PLTE", palette)
            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
-    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+    return png
 
 
-def inspect_piece(index: int):
+def inspect_piece(index: int, *, binary=False):
     """The demo schedule affects image generation only."""
     if type(index) is not int or index < 1:
         raise ValueError("piece indices start at 1")
     pixels = render_washer(f"line/{index}", index in DEMO_CRACKS)
     result = classify(pixels)
-    return dict(index=index, **result, image=_thumbnail(pixels, result["box"]))
+    png = _thumbnail(pixels, result["box"])
+    image = png if binary else "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+    return dict(index=index, **result, image=image)
 
 
 def evaluate_vision():

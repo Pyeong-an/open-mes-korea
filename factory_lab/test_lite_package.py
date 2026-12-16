@@ -1,0 +1,73 @@
+"""Verify the portable bundle without writing any artifacts into the checkout."""
+
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from build_lite import build
+from server import FILES
+
+
+ROOT = Path(__file__).resolve().parent
+
+
+class LitePackageTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name)
+        self.bundle = self.directory / "factory-lab.pyz"
+        build(self.bundle)
+
+    def run_python(self, *args):
+        return subprocess.run(
+            [sys.executable, "-I", "-S", "-B", *args], cwd=self.directory,
+            capture_output=True, check=True, timeout=15,
+        )
+
+    def test_cli_build_is_reproducible(self):
+        second = self.directory / "second build" / "factory-lab.pyz"
+        self.run_python(ROOT / "build_lite.py", "--output", second)
+        self.assertEqual(self.bundle.read_bytes(), second.read_bytes())
+
+    def test_only_runtime_files_are_packaged(self):
+        expected = {
+            "__main__.py", "LICENSE", "industrial/results.json", "engine.py", "orders.py",
+            "plant.py", "server.py", "studio.py", "telemetry.py", "vision.py",
+        }
+        expected.update(f"static/{name}" for name, mime in FILES.values())
+        with zipfile.ZipFile(self.bundle) as archive:
+            self.assertEqual(archive.namelist(), sorted(expected))
+            for name in expected - {"__main__.py"}:
+                source = ROOT.parent / name if name == "LICENSE" else ROOT / name
+                self.assertEqual(archive.read(name), source.read_bytes(), name)
+
+    def test_help_without_checkout_or_site_packages(self):
+        result = self.run_python(self.bundle, "--help")
+        self.assertIn(b"--port", result.stdout)
+        self.assertIn(b"--mes", result.stdout)
+
+    def test_archive_serves_every_asset_and_runs_an_order(self):
+        # Import using the archive on sys.path, outside this checkout.
+        script = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from server import ARCHIVE, FILES, Lab, resource
+assert ARCHIVE
+for name, mime in FILES.values():
+    assert resource('static/' + name)
+assert json.loads(resource('industrial/results.json'))['models']
+lab = Lab()
+lab.control(dict(action='start_order', run_id=lab.run_id))
+for _ in range(410):
+    lab.step()
+assert lab.order.good == 100 and lab.order.defects == [17, 52, 88]
+"""
+        self.run_python("-c", script, self.bundle)
+
+
+if __name__ == "__main__":
+    unittest.main()

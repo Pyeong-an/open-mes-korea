@@ -146,4 +146,8 @@ dialog{width:min(93vw,530px);max-height:88vh}
   .history .row{flex-wrap:wrap}.pane h2{font-size:16px}.tabs button{height:44px}
   dialog{padding:16px}#content td,#content th{font-size:11px;padding:6px 3px}
 }
-@media(max-width:390px){#play:before{display:none}#undo{font-size:11px}.timer b{font-size:11px}}
+@media(max-width:730px){header .menu{gap:9px}nav{margin-left:8px;gap:14px}}
+@media(max-width:630px){nav{margin-left:0}}
+@media(max-width:390px){#play:before{display:none}#undo{font-size:11px}.timer b{font-size:11px}
+  header .menu{gap:6px}.branding strong{font-size:15px}.menu #files{padding:0 5px}}
+@media(max-width:355px){header .branding svg{display:none}}

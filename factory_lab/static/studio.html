@@ -7,6 +7,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/studio.css">
+  <script defer src="/performance.js"></script>
   <script defer src="/floor.js"></script>
   <script defer src="/studio.js"></script>
 </head>
@@ -22,7 +23,10 @@
     <strong>Factory Lab</strong>
     <nav><a href="/studio" aria-current="page">공장 설계</a><a href="/">비전 검사 라인</a></nav>
   </div>
-  <div class="row menu"><button id="study">AI 검증 결과</button><button id="files" class="btn">설계 파일 <span>⌄</span></button></div>
+  <div class="row menu">
+    <button id="eco" aria-pressed="false" aria-label="절전 모드">절전</button>
+    <button id="study">AI 검증 결과</button><button id="files" class="btn">설계 파일 <span>⌄</span></button>
+  </div>
 </div></header>
 
 <main class="wrap">

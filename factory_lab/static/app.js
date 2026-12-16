@@ -157,7 +157,7 @@ function render() {
 const canvas=$("plot"), ctx=canvas.getContext("2d");
 function draw() {
   if(!state) return;
-  const w=canvas.clientWidth,h=canvas.clientHeight,r=Math.min(devicePixelRatio,2);
+  const w=canvas.clientWidth,h=canvas.clientHeight,r=window.labPower.dpr;
   if(!w||!h) return;
   if(canvas.width!==Math.round(w*r)||canvas.height!==Math.round(h*r)){
     canvas.width=Math.round(w*r);canvas.height=Math.round(h*r);
@@ -225,19 +225,31 @@ canvas.onpointermove=e=>{hover=e.offsetX;draw();};
 canvas.onpointerleave=()=>{hover=null;draw();};
 new ResizeObserver(draw).observe(canvas);
 
+let revision="", pollTimer, polling=false;
 async function refresh(command) {
-  const ticket=++requestId;
+  const ticket=++requestId, previous=state;
   try {
-    const response=await fetch(command?"/api/control":"/api/state",command?
-      {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)}:{});
+    const cursor=previous&&revision?"?run="+previous.run_id+"&after="+previous.tick:"";
+    const response=await fetch(command?"/api/control":"/api/state"+cursor,command?
+      {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)}:
+      {headers:revision?{"X-Lab-Revision":revision}:{}});
+    if(ticket!==requestId||response.status===204) return;
     if(!response.ok) throw Error("HTTP "+response.status);
     const data=await response.json();
     if(ticket!==requestId) return;
+    if(data.series_from!==undefined){
+      if(data.run_id!==previous?.run_id||data.series_from!==previous.tick) throw Error("Invalid chart cursor");
+      for(const id of Object.keys(data.series)){
+        data.series[id]=previous.series[id].concat(data.series[id]).slice(-120);
+      }
+    }
+    revision=response.headers.get("X-Lab-Revision")||"";
     $("error").hidden=true;
     state=data;
     render();
   } catch(error) {
     if(ticket!==requestId) return;
+    revision="";
     $("error").textContent="데이터를 갱신하지 못했습니다. 로컬 서버를 확인해 주세요.";
     $("error").hidden=false;
     $("mesText").textContent="연결 확인 필요";
@@ -250,11 +262,23 @@ async function control(action,options={}) {
   if(busy || !state) return;
   busy=true;
   try {await refresh({action,...options});}
-  finally {busy=false;}
+  finally {busy=false;schedulePoll();}
+}
+function schedulePoll(immediate=false) {
+  clearTimeout(pollTimer);
+  if(document.hidden||busy||polling) return;
+  const eco=window.labPower.eco;
+  const delay=!revision?1200:state.paused?(eco?3500:1800):
+    Math.max(eco?250:100,(eco?1000:650)/state.speed);
+  pollTimer=setTimeout(poll,immediate?0:delay);
 }
 async function poll() {
-  if(!busy && !document.hidden) await refresh();
-  setTimeout(poll, state?.paused?500:state?.speed===16?100:state?.speed===4?230:450);
+  if(busy||document.hidden||polling) return;
+  polling=true;
+  try {await refresh();}
+  finally {polling=false;schedulePoll();}
 }
+document.addEventListener("visibilitychange",()=>schedulePoll(true));
+window.labPower.onChange(()=>{draw();schedulePoll();});
 bindOrder();
 poll();

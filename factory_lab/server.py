@@ -1,19 +1,24 @@
 """Local digital twin. Run with Python 3.10+; no external packages needed."""
 
 import argparse
-import base64
 import csv
+import gzip
+import hashlib
 import io
 import json
 import os
+import struct
 import subprocess
 import threading
 import time
 import uuid
 from collections import deque
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import islice
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+from zipfile import ZipFile
 
 from engine import Factory, METRICS, STATIONS
 from orders import Order, OrderGateway, ReceiptError
@@ -22,24 +27,58 @@ from telemetry import MesClient, Sender
 from vision import inspect_piece
 
 STATIC = Path(__file__).with_name("static")
+ARCHIVE = getattr(__loader__, "archive", None)
 FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
+         "/performance.js": ("performance.js", "text/javascript"),
          "/studio": ("studio.html", "text/html"), "/studio.js": ("studio.js", "text/javascript"),
          "/studio.css": ("studio.css", "text/css"), "/floor.js": ("floor.js", "text/javascript"),
          "/order.js": ("order.js", "text/javascript"), "/order.css": ("order.css", "text/css"),
          "/scene.js": ("scene.js", "text/javascript"), "/app.js": ("app.js", "text/javascript")}
 SAMPLES = (*METRICS, "score")
 STATES = {"normal": "정상 범위 복귀", "warning": "이상 징후 감지", "critical": "위험 기준 도달"}
+STATUS_NAMES = tuple(STATES)
+STATUS_CODE = {name: i for i, name in enumerate(STATUS_NAMES)}
+# Keep only CSV fields for historical frames, using the original float precision.
+ROW = struct.Struct(f"<{len(SAMPLES)}dB??i")
+
+
+def resource(name):
+    if ARCHIVE:
+        with ZipFile(ARCHIVE) as package:
+            return package.read(name)
+    return (STATIC.parent / name).read_bytes()
+
+
+@lru_cache(maxsize=len(FILES) * 2)
+def asset(filename, compressed, modified):
+    data = resource("static/" + filename)
+    if compressed:
+        data = gzip.compress(data, compresslevel=6, mtime=0)
+    return data, '"' + hashlib.blake2s(data, digest_size=16).hexdigest() + '"'
+
+
+def compact_plant(result):
+    # Only the fresh snapshot rows are mutable here, never plant.config.
+    config = result.pop("config")
+    for key in ("materials", "stations"):
+        for row, base in zip(result["plant"][key], config[key]):
+            for name, value in base.items():
+                if row.get(name) == value:
+                    row.pop(name)
+    result["compact"] = True
 
 
 class Lab:
     """One shared line per process. Clock advances only while a viewer is active."""
 
-    def __init__(self, sender=None, seed=42, gateway=None):
+    def __init__(self, sender=None, seed=42, gateway=None, studio=None):
         self.sender = sender
         self.seed = seed
         self.gateway = gateway
-        self.studio = Studio(gateway)
+        self.studio = studio or Studio(gateway)
         self.lock = threading.Lock()
+        self.wake = threading.Event()
+        self.version = 0
         self.reset()
 
     def reset(self, order=None):
@@ -97,12 +136,20 @@ class Lab:
                     self.log(STATES[new["status"]], new["status"], new["id"])
                 if old["running"] != new["running"]:
                     self.log("공정 재개" if new["running"] else "공정 대기", "system", new["id"])
-        self.history.append(self.frame)
+        rows = b"".join(ROW.pack(*(s[k] for k in SAMPLES), STATUS_CODE[s["status"]],
+                                 s["fault"], s["running"], -1 if s["eta"] is None else s["eta"])
+                        for s in self.frame["stations"])
+        self.history.append((self.frame["tick"], self.frame["produced"], rows))
         if self.sender and (not self.order or prev):
             self.sender.submit(self.frame)
         if self.order and prev and self.frame["produced"] > prev["produced"]:
-            piece = inspect_piece(self.frame["produced"])
+            piece = inspect_piece(self.frame["produced"], binary=True)
             self.order.record(piece, self.frame["tick"])
+            # Older synthetic OK images are exactly reproducible from their index.
+            if len(self.order.pieces) > 3:
+                previous = self.order.pieces[-4]
+                if not previous["rejected"]:
+                    previous.pop("image", None)
             if piece["rejected"]:
                 self.log(f'#{piece["index"]:03} 균열 · 분리 완료', "critical")
             if piece["index"] == self.order.target and self.order.rejected:
@@ -112,8 +159,11 @@ class Lab:
                 self.sync_order()
 
     def clock(self, stop):
-        while not stop.wait(0.015):
+        while True:
             with self.lock:
+                self.wake.clear()
+                if stop.is_set():
+                    return
                 now = time.monotonic()
                 if not self.paused and now - self.last_view < 30 and now >= self.next_step:
                     self.step()
@@ -121,6 +171,9 @@ class Lab:
                     if self.next_step <= now:
                         # Resume after an idle viewer without replaying missed time.
                         self.next_step = now + 1 / self.speed
+                active = not self.paused and now - self.last_view < 30
+                delay = max(0, self.next_step - time.monotonic()) if active else None
+            self.wake.wait(delay)
 
     def control(self, command):
         action = command.get("action")
@@ -158,17 +211,41 @@ class Lab:
         else:
             raise ValueError("invalid control")
         self.next_step = time.monotonic() + 1 / self.speed
+        self.version += 1
+        self.wake.set()
 
-    def snapshot(self):
-        self.last_view = time.monotonic()
-        history = list(self.history)[-120:]
-        series = {sid: [[frame["stations"][i][k] for k in SAMPLES] for frame in history]
-                  for i, sid in enumerate(STATIONS)}
-        return dict(**self.frame, run_id=self.run_id, paused=self.paused, speed=self.speed,
+    def view(self):
+        now = time.monotonic()
+        if now - self.last_view >= 30:
+            self.next_step = now + 1 / self.speed
+            self.wake.set()
+        self.last_view = now
+
+    def delivery(self):
+        return self.sender.status() if self.sender else {"enabled": False}
+
+    def revision(self, delivery):
+        # Delivery receipts may change between simulation ticks.
+        digest = hashlib.blake2s(repr(delivery).encode(), digest_size=12).hexdigest()
+        return f'{self.run_id}-{self.frame["tick"]}-{self.version}-{digest}'
+
+    def snapshot(self, after=None, delivery=None):
+        self.view()
+        tick = self.frame["tick"]
+        delta = after is not None and 0 < after <= tick and tick - after < 120
+        history = list(islice(reversed(self.history), tick - after if delta else 120))
+        series = {sid: [] for sid in STATIONS}
+        for _, _, rows in reversed(history):
+            for sid, row in zip(STATIONS, ROW.iter_unpack(rows)):
+                series[sid].append(list(row[:len(SAMPLES)]))
+        result = dict(**self.frame, run_id=self.run_id, paused=self.paused, speed=self.speed,
                     order=self.order.snapshot() if self.order else None,
                     series=series, keys=SAMPLES, events=list(self.events),
                     trials={sid: trial.copy() for sid, trial in self.trials.items()},
-                    mes=self.sender.status() if self.sender else {"enabled": False})
+                    mes=delivery if delivery is not None else self.delivery())
+        if delta:
+            result["series_from"] = after
+        return result
 
     def inspection_csv(self):
         stream = io.StringIO(newline="")
@@ -186,11 +263,11 @@ class Lab:
         writer = csv.writer(stream)
         writer.writerow(["run_id", "tick", "produced", "equipment_id", *SAMPLES,
                          "status", "injected_fault", "running", "eta_seconds"])
-        for frame in self.history:
-            for s in frame["stations"]:
-                writer.writerow([self.run_id, frame["tick"], frame["produced"], s["id"],
-                                 *[s[k] for k in SAMPLES], s["status"], s["fault"],
-                                 s["running"], s["eta"]])
+        for tick, produced, rows in self.history:
+            for sid, row in zip(STATIONS, ROW.iter_unpack(rows)):
+                *values, status, fault, running, eta = row
+                writer.writerow([self.run_id, tick, produced, sid, *values,
+                                 STATUS_NAMES[status], fault, running, None if eta == -1 else eta])
         return stream.getvalue().encode("utf-8-sig")
 
 
@@ -206,40 +283,96 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def reply(self, content, mime="application/json", filename="factory-lab.csv", status=200):
+    def accepts_gzip(self):
+        for item in self.headers.get("Accept-Encoding", "").lower().split(","):
+            name, _, params = item.strip().partition(";")
+            if name.strip() == "gzip":
+                try:
+                    return not params or 0 < float(params.strip().removeprefix("q=")) <= 1
+                except ValueError:
+                    return False
+        return False
+
+    def reply(self, content, mime="application/json", filename="factory-lab.csv", status=200,
+              *, revision=None, etag=None, compressed=False):
         if mime == "application/json":
-            content = json.dumps(content, ensure_ascii=False, allow_nan=False).encode()
+            content = json.dumps(content, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+        if not etag and not mime.startswith("image/") and len(content) >= 1024 and self.accepts_gzip():
+            content = gzip.compress(content, compresslevel=1)
+            compressed = True
+        if etag and self.headers.get("If-None-Match") == etag:
+            status = 304
         self.send_response(status)
         self.send_header("Content-Type", mime if mime.startswith("image/") else mime + "; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "private, no-cache" if etag else "no-store")
+        self.send_header("Vary", "Accept-Encoding")
+        if etag:
+            self.send_header("ETag", etag)
+        if revision:
+            self.send_header("X-Lab-Revision", revision)
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
-        self.send_header("Content-Length", str(len(content)))
+        if status not in (204, 304):
+            self.send_header("Content-Length", str(len(content)))
         if mime == "text/csv":
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.end_headers()
         try:
-            self.wfile.write(content)
+            if status not in (204, 304):
+                self.wfile.write(content)
         except ConnectionError:
             pass
+
+    def studio(self):
+        return getattr(self.server, "studio", None) or self.server.lab.studio
+
+    def state(self, query):
+        lab = self.server.lab
+        args = parse_qs(query)
+        cursor = args.get("after", [""])[0]
+        after = int(cursor) if len(cursor) <= 16 and cursor.isascii() and cursor.isdigit() else None
+        with lab.lock:
+            if args.get("run") != [lab.run_id]:
+                after = None
+            delivery = lab.delivery()
+            revision = lab.revision(delivery)
+            if after == lab.frame["tick"] and self.headers.get("X-Lab-Revision") == revision:
+                lab.view()
+                result = None
+            else:
+                result = lab.snapshot(after, delivery)
+        if result is None:
+            return self.reply(b"", "text/plain", status=204, revision=revision)
+        self.reply(result, revision=revision)
 
     def do_GET(self):
         if not self.local():
             return
-        path = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        path = url.path
         if path in FILES:
             filename, mime = FILES[path]
-            self.reply((STATIC / filename).read_bytes(), mime)
+            compressed = self.accepts_gzip()
+            stamp = None if ARCHIVE else (STATIC / filename).stat().st_mtime_ns
+            data, etag = asset(filename, compressed, stamp)
+            self.reply(data, mime, compressed=compressed, etag=etag)
         elif path == "/api/studio":
-            self.reply(self.server.lab.studio.load())
+            self.reply(self.studio().load())
         elif path == "/api/industrial":
-            data = STATIC.parent / "industrial" / "results.json"
-            self.reply(json.loads(data.read_text(encoding="utf-8")) if data.is_file() else {})
-        elif path in ("/api/state", "/data.csv"):
+            try:
+                data = json.loads(resource("industrial/results.json"))
+            except (FileNotFoundError, KeyError):
+                data = {}
+            self.reply(data)
+        elif path == "/api/state":
+            self.state(url.query)
+        elif path == "/data.csv":
             lab = self.server.lab
             with lab.lock:
-                result = lab.export() if path == "/data.csv" else lab.snapshot()
-            self.reply(result, "text/csv" if path == "/data.csv" else "application/json")
+                result = lab.export()
+            self.reply(result, "text/csv")
         elif path.startswith("/inspection/"):
             lab = self.server.lab
             with lab.lock:
@@ -252,12 +385,14 @@ class Handler(BaseHTTPRequestHandler):
                 elif (name.endswith(".png") and name[:-4].isascii() and name[:-4].isdigit()
                       and len(name) <= 8 and 1 <= int(name[:-4]) <= len(lab.order.pieces)):
                     piece = lab.order.pieces[int(name[:-4]) - 1]
-                    result = base64.b64decode(piece["image"].split(",", 1)[1])
+                    result = piece.get("image")
                 else:
                     return self.send_error(404)
             if name == "results.csv":
                 self.reply(result, "text/csv", "inspection.csv")
             else:
+                if result is None:
+                    result = inspect_piece(piece["index"], binary=True)["image"]
                 self.reply(result, "image/png")
         else:
             self.send_error(404)
@@ -275,19 +410,59 @@ class Handler(BaseHTTPRequestHandler):
             command = json.loads(self.rfile.read(n))
             if not isinstance(command, dict):
                 raise ValueError()
-            lab = self.server.lab
             if studio:
-                return self.reply(lab.studio.control(command))
+                result = self.studio().control(command)
+                if command["action"] == "advance" and command.get("compact") is True:
+                    compact_plant(result)
+                return self.reply(result)
+            lab = self.server.lab
             with lab.lock:
                 lab.control(command)
                 result = lab.snapshot()
+                revision = lab.revision(result["mes"])
         except ReceiptError as error:
             return self.reply({"error": str(error)}, status=502)
         except (ValueError, RecursionError) as error:
             if studio:
                 return self.reply({"error": str(error) or "요청 형식을 확인하세요."}, status=400)
             return self.send_error(400)
-        self.reply(result)
+        self.reply(result, revision=revision)
+
+
+class FactoryServer(ThreadingHTTPServer):
+    """Studio-only sessions never start the sensor model, clock or MES sender."""
+
+    def __init__(self, port, seed, client):
+        self.client = client
+        self.seed = seed
+        self.studio = Studio(OrderGateway(client) if client else None)
+        self._lab = None
+        self.stop = threading.Event()
+        self.start_lock = threading.Lock()
+        super().__init__(("127.0.0.1", port), Handler)
+
+    @property
+    def lab(self):
+        with self.start_lock:
+            if self._lab is None:
+                if self.stop.is_set():
+                    raise ConnectionAbortedError()
+                sender = Sender(self.client) if self.client else None
+                self._lab = Lab(sender, self.seed, self.studio.gateway, self.studio)
+                self.clock = threading.Thread(target=self._lab.clock, args=(self.stop,), daemon=True)
+                self.clock.start()
+            return self._lab
+
+    def server_close(self):
+        super().server_close()
+        with self.start_lock:
+            self.stop.set()
+            if self._lab:
+                self._lab.wake.set()
+                self.clock.join()
+                if self._lab.sender:
+                    self._lab.sender.close()
+                self._lab = None
 
 
 def main():
@@ -298,31 +473,24 @@ def main():
     parser.add_argument("--start-mes", action="store_true", help="Build and start the isolated Docker lab")
     args = parser.parse_args()
     if args.start_mes:
+        if ARCHIVE:
+            parser.error("Use the source checkout for --start-mes or connect to a running lab with --mes.")
         if args.mes:
             parser.error("choose --start-mes or --mes")
         compose = Path(__file__).resolve().parent / "mes" / "compose.yaml"
         subprocess.run(["docker", "compose", "-f", str(compose), "up", "-d", "--build", "--wait"],
                        check=True)
         args.mes = "http://127.0.0.1:4100"
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
-        sender = None
-        if args.mes:
-            token = os.environ.get("INGEST_DEVICE_TOKENS", "dev-device-token").split(",")[0]
-            sender = Sender(MesClient(args.mes, token))
-        server.lab = Lab(sender, args.seed, OrderGateway(sender.client) if sender else None)
-        stop = threading.Event()
-        clock = threading.Thread(target=server.lab.clock, args=(stop,), daemon=True)
-        clock.start()
-        print(f"Factory Lab http://127.0.0.1:{server.server_port}  run={server.lab.run_id}", flush=True)
+    client = None
+    if args.mes:
+        token = os.environ.get("INGEST_DEVICE_TOKENS", "dev-device-token").split(",")[0]
+        client = MesClient(args.mes, token)
+    with FactoryServer(args.port, args.seed, client) as server:
+        print(f"Factory Lab http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
-        finally:
-            stop.set()
-            clock.join()
-            if sender:
-                sender.close()
 
 
 if __name__ == "__main__":

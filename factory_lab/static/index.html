@@ -7,6 +7,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/order.css">
+  <script defer src="/performance.js"></script>
   <script defer src="/scene.js"></script>
   <script defer src="/order.js"></script>
   <script defer src="/app.js"></script>
@@ -23,6 +24,7 @@
     <strong>Factory Lab</strong><a class="studioLink" href="/studio">공장 설계 ↗</a>
   </div>
   <div class="row menu">
+    <button id="eco" aria-pressed="false" aria-label="절전 모드">절전</button>
     <button id="mes" aria-haspopup="dialog"><i class="dot"></i><span id="mesText">MES 확인 중</span><i data-icon="chevron"></i></button>
     <a href="/data.csv" class="btn" download aria-label="최근 측정값 CSV 다운로드"><i data-icon="download"></i><span>CSV 내보내기</span></a>
   </div>

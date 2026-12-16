@@ -439,8 +439,9 @@ window.createFactoryScene = function createFactoryScene(host, select) {
   function frame(now) {
     raf=0;
     if (!visible || document.hidden || !state || width<30 || height<90) return;
-    const moving=!reduced.matches&&!state.paused&&state.stations.some(s=>s.running);
-    if (moving && lastTime && now-lastTime>=32) {
+    const moving=!reduced.matches&&!state.paused&&state.stations.some((s,i)=>
+      s.running && rate[i]>0 && (!Number.isFinite(s.cycles) || cycles[i]<s.cycles+s.phase));
+    if (moving && lastTime && now-lastTime+.8>=window.labPower.interval) {
       state.stations.forEach((s,i)=>{
         const target = Number.isFinite(s.cycles) ? s.cycles+s.phase : Infinity;
         cycles[i]=min(target,cycles[i]+rate[i]*(now-lastTime));
@@ -456,7 +457,7 @@ window.createFactoryScene = function createFactoryScene(host, select) {
   function invalidate() { dirty=true; if (!raf) raf=requestAnimationFrame(frame); }
   function resize() {
     width=layer.clientWidth; height=layer.clientHeight;
-    dpr=min(devicePixelRatio||1,2);
+    dpr=window.labPower.dpr;
     canvas.width=width*dpr; canvas.height=height*dpr;
     // Resizing clears the bitmap. Paint once even if the user is scrolled
     // down to the inspection history when the viewport changes.
@@ -464,6 +465,7 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     invalidate();
   }
   const resizeWatch=new ResizeObserver(resize);
+  const unsubscribe=window.labPower.onChange(resize);
   resizeWatch.observe(layer);
   const viewWatch=new IntersectionObserver(([e])=>{visible=e.isIntersecting;invalidate();});
   viewWatch.observe(layer);
@@ -520,6 +522,7 @@ window.createFactoryScene = function createFactoryScene(host, select) {
       state=next; selected=focus; invalidate();
     },
     destroy(){
+      unsubscribe();
       cancelAnimationFrame(raf);resizeWatch.disconnect();viewWatch.disconnect();
       document.removeEventListener("visibilitychange",invalidate);
       reduced.removeEventListener("change",invalidate);

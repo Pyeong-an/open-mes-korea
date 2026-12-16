@@ -1,6 +1,10 @@
 "use strict";
 const $=id=>document.getElementById(id);
-const num=v=>Number(v).toLocaleString("ko-KR",{maximumFractionDigits:2});
+const num=new Intl.NumberFormat("ko-KR",{maximumFractionDigits:2}).format;
+function put(id,text) {
+  const node=$(id);
+  if(node.textContent!==text)node.textContent=text;
+}
 const won=v=>num(v)+"원";
 const clock=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,"0")).join(":");
 const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -10,7 +14,7 @@ const states={idle:"유휴",starved:"투입 대기",busy:"작업 중",blocked:"�
 const profiles={feed:[3,1.8],cut:[6,5.2],press:[5,8.4],assemble:[8,3.8],inspect:[3,.8],pack:[4,2.6]};
 const statusLabels={running:"생산 중",completed:"출하 완료",waiting:"입고 대기"};
 let cfg,session,plant,presets,selected,tab="equipment",historyRows=[],undo=[];
-let playing=false,busy=false,elapsed=0,lastTime=0;
+let playing=false,busy=null,elapsed=0,lastTime=0,timer;
 const floor=window.createPlantFloor($("floor"),{select:selectStation,move:moveStation});
 
 function note(message,alert=false) {
@@ -42,6 +46,15 @@ async function request(command) {
   const response=await fetch("/api/studio",command?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)}:{});
   const data=await response.json();
   if(!response.ok) throw new Error(data.error||"실험을 갱신하지 못했습니다.");
+  // Configuration is immutable during a run. Keep full snapshots for export
+  // even when the server only sends changes to each station and material.
+  if(command?.compact && data.plant && (data.compact || !data.config)){
+    data.config=cfg;
+    for(const key of ["stations","materials"]){
+      const rows=data.plant[key];
+      for(let i=0;i<rows.length;i++)rows[i]={...cfg[key][i],...rows[i]};
+    }
+  }
   return data;
 }
 async function valid(config){return (await request({action:"validate",config})).config;}
@@ -167,7 +180,7 @@ function liveStock() {
 }
 function setupPanel() {
   const panel=$("panel");
-  panel.innerHTML=tab==="product"?productPanel():tab==="stock"?(plant?liveStock():stockPanel()):plant?"":equipmentPanel();
+  panel.innerHTML=tab==="product"?productPanel():tab==="stock"?(plant?liveStock():stockPanel()):plant?liveEquipment():equipmentPanel();
   panel.querySelectorAll("[data-key]").forEach(input=>input.onchange=()=>{
     const material=input.closest("[data-material]");
     const source=material?cfg.materials[Number(material.dataset.material)]:
@@ -211,27 +224,40 @@ function setupPanel() {
   }
 }
 
+function liveEquipment() {
+  const s=plant.stations.find(s=>s.id===selected);
+  return `<div class="row top"><h2>${escapeHtml(s.name)}</h2><span class="tag" id="activeState"></span></div>
+      <div class="tile"><div class="row">작업 완료 <b id="activeCount"></b></div>
+        <div class="row">공정 대기 <b id="activeQueue"></b></div>
+        <div class="row">작업 주기 <b>${s.cycle}초</b></div></div>
+      <p class="explain">설비별 가동률 · 경과 시간 대비 작업 시간</p>`+
+      plant.stations.map((item,i)=>`<div class="lineStatus">
+        <div class="row"><strong>${escapeHtml(item.name)}</strong><span id="util${i}"></span></div>
+        <div class="bar"><i id="utilBar${i}"></i></div></div>`).join("");
+}
 function livePanel() {
   if(tab==="equipment"){
     const s=plant.stations.find(s=>s.id===selected);
-    $("panel").innerHTML=`<div class="row top"><h2>${escapeHtml(s.name)}</h2><span class="tag">${states[s.state]}</span></div>
-      <div class="tile"><div class="row">작업 완료 <b>${num(s.cycles)}개</b></div>
-        <div class="row">공정 대기 <b>${s.queue} / ${s.buffer}</b></div>
-        <div class="row">작업 주기 <b>${s.cycle}초</b></div></div>
-      <p class="explain">설비별 가동률 · 경과 시간 대비 작업 시간</p>`+
-      plant.stations.map(item=>`<div class="lineStatus">
-        <div class="row"><strong>${escapeHtml(item.name)}</strong><span>${item.utilization}%</span></div>
-        <div class="bar"><i style="width:${item.utilization}%"></i></div></div>`).join("");
+    put("activeState",states[s.state]);
+    put("activeCount",num(s.cycles)+"개");
+    put("activeQueue",s.queue+" / "+s.buffer);
+    plant.stations.forEach(({utilization},i)=>{
+      const pct=utilization+"%";
+      if($("util"+i).textContent!==pct){
+        $("util"+i).textContent=pct;
+        $("utilBar"+i).style.width=pct;
+      }
+    });
   }
   if(tab==="stock"){
     plant.materials.forEach((m,i)=>{
-      $("balance"+i).textContent=num(m.stock)+"개";
-      $("usage"+i).textContent=`입고 ${num(m.received)}개 · 사용 ${num(m.used)}개 · 개당 ${m.per_unit}개 소요`;
-      $("need"+i).textContent=m.needed?`목표까지 최소 ${num(m.needed)}개 부족`:"";
+      put("balance"+i,num(m.stock)+"개");
+      put("usage"+i,`입고 ${num(m.received)}개 · 사용 ${num(m.used)}개 · 개당 ${m.per_unit}개 소요`);
+      put("need"+i,m.needed?`목표까지 최소 ${num(m.needed)}개 부족`:"");
     });
-    $("available").textContent=num(plant.finished)+"개";
-    $("ship").disabled=!plant.finished;
-    document.querySelectorAll("[data-receive]").forEach(b=>b.disabled=plant.status==="completed");
+    put("available",num(plant.finished)+"개");
+    if($("ship").disabled!==!plant.finished)$("ship").disabled=!plant.finished;
+    if(plant.status==="completed")document.querySelectorAll("[data-receive]").forEach(b=>b.disabled=true);
   }
 }
 function compare() {
@@ -257,27 +283,49 @@ function saveRow() {
   historyRows.length=Math.min(8,historyRows.length);
   storage("history",historyRows);
 }
+const costFields=[["자재비","material","#128c80"],["인건비","labor","#597ccd"],["전력비","energy","#eca148"],["불량 처리비","scrap","#d46752"]];
+const instructions=[{message:"설비를 끌어서 이동하거나 공정 순서를 바꿔보세요.",tick:0},
+  {message:"제품·원가에서 목표 수량과 불량 확률을 조정할 수 있습니다.",tick:0}];
+let lastEvents;
 function paintStats() {
   const p=plant||{},e=p.economics||{};
-  $("clock").textContent=clock(p.tick||0);
-  $("good").innerHTML=num(p.good||0)+"<small>/ "+num(cfg.target)+"개</small>";
-  $("wip").textContent=num(p.wip||0)+"개";
-  $("ng").textContent=num(p.rejected||0)+"개";
+  put("clock",clock(p.tick||0));
+  if(!$("good").firstChild){
+    $("good").append(document.createTextNode(""),document.createElement("small"));
+    $("stack").innerHTML=costFields.map(([,key,color])=>`<div id="bar-${key}" style="background:${color}"></div>`).join("");
+    $("costs").innerHTML=costFields.map(([label,key,color])=>`<span><i style="background:${color}"></i>${label}<b id="cost-${key}"></b></span>`).join("");
+  }
+  const good=num(p.good||0),target="/ "+num(cfg.target)+"개";
+  if($("good").firstChild.data!==good)$("good").firstChild.data=good;
+  if($("good").lastChild.textContent!==target)$("good").lastChild.textContent=target;
+  put("wip",num(p.wip||0)+"개");
+  put("ng",num(p.rejected||0)+"개");
   $("ng").classList.toggle("bad",!!p.rejected);
-  $("shipped").textContent=num(p.shipped||0)+"개";
-  $("unit").textContent=p.good?won(e.unit_cost):"—";
-  $("profit").textContent=won(e.profit||0);
-  $("profit").className=e.profit<0?"neg":"pos";
-  $("sales").textContent=won(e.sales||0);
-  $("total").textContent=won(e.total||0);
-  $("energy").textContent=(e.kwh||0).toFixed(3)+" kWh";
-  $("rate").textContent=e.sales?"이익률 "+num(e.margin_pct)+"%":"첫 출하 후 이익률 표시";
-  const costs=[["자재비",e.material,"#128c80"],["인건비",e.labor,"#597ccd"],["전력비",e.energy,"#eca148"],["불량 처리비",e.scrap,"#d46752"]];
-  $("stack").innerHTML=costs.filter(([,n])=>n).map(([,n,color])=>`<div style="background:${color};width:${n/e.total*100}%"></div>`).join("");
-  $("costs").innerHTML=costs.map(([label,n,color])=>`<span><i style="background:${color}"></i>${label}<b>${won(n||0)}</b></span>`).join("");
-  const events=p.events||[{message:"설비를 끌어서 이동하거나 공정 순서를 바꿔보세요.",tick:0},
-    {message:"제품·원가에서 목표 수량과 불량 확률을 조정할 수 있습니다.",tick:0}];
-  $("events").innerHTML=events.map(event=>`<li class="${event.kind||"system"}">${escapeHtml(event.message)}<time>${clock(event.tick)}</time></li>`).join("");
+  put("shipped",num(p.shipped||0)+"개");
+  put("unit",p.good?won(e.unit_cost):"—");
+  put("profit",won(e.profit||0));
+  const sign=e.profit<0?"neg":"pos";
+  if($("profit").className!==sign)$("profit").className=sign;
+  put("sales",won(e.sales||0));
+  put("total",won(e.total||0));
+  put("energy",(e.kwh||0).toFixed(3)+" kWh");
+  put("rate",e.sales?"이익률 "+num(e.margin_pct)+"%":"첫 출하 후 이익률 표시");
+  for(const [,key] of costFields){
+    const n=e[key]||0,bar=$("bar-"+key);
+    if(bar.hidden!==!n)bar.hidden=!n;
+    // Relative flex weights keep the proportions without changing every
+    // segment's style when just one cost increases.
+    if(n&&bar.style.flexGrow!==String(n))bar.style.flexGrow=String(n);
+    put("cost-"+key,won(n));
+  }
+  const events=p.events||instructions;
+  if(lastEvents?.length!==events.length||events.some((e,i)=>{
+    const prev=lastEvents[i];
+    return e.tick!==prev.tick||e.message!==prev.message||e.kind!==prev.kind;
+  })){
+    $("events").innerHTML=events.map(event=>`<li class="${event.kind||"system"}">${escapeHtml(event.message)}<time>${clock(event.tick)}</time></li>`).join("");
+    lastEvents=events;
+  }
 }
 function render(full=false) {
   const editable=!plant,done=plant?.status==="completed",waiting=plant?.status==="waiting";
@@ -290,8 +338,6 @@ function render(full=false) {
   $("undo").disabled=!editable||!undo.length;
   $("straight").disabled=!editable||cfg.stations.length>10;
   $("add").disabled=!editable||cfg.stations.length>=12;
-  $("hint").textContent=editable?"설비 드래그로 이동 · 빈 곳을 끌어서 화면 이동":
-    `검사 ${plant.inspected}개 · 투입 ${plant.started}개 · 완제품 재고 ${plant.finished}개`;
   $("play").textContent=editable?"생산 시작":waiting?"입고하기":done?"결과 보기":playing?"일시정지":"계속 생산";
   $("play").dataset.action=editable?"start":waiting?"stock":done?"receipt":playing?"pause":"play";
   $("play").disabled=false;
@@ -305,23 +351,44 @@ function render(full=false) {
     $("route").innerHTML=cfg.stations.map((s,i)=>`<button data-id="${escapeHtml(s.id)}" aria-pressed="${s.id===selected}"><b>${i+1}</b>${escapeHtml(s.name)}</button>`).join("<span>→</span>");
     $("route").querySelectorAll("button").forEach(b=>b.onclick=()=>selectStation(b.dataset.id));
   }
-  const path=[{x:-1,y:3},...cfg.stations,{x:10,y:3}];
-  const length=path.slice(1).reduce((d,s,i)=>d+Math.hypot(s.x-path[i].x,s.y-path[i].y),0);
-  $("distance").textContent=plant?"누적 운반 "+num(plant.distance)+"칸":"편도 "+num(length)+"칸";
-  floor.update(cfg,plant?{...plant,paused:!playing,speed:Number($("speed").value)}:null,selected,editable);
+  if(editable){
+    put("hint","설비 드래그로 이동 · 빈 곳을 끌어서 화면 이동");
+    const path=[{x:-1,y:3},...cfg.stations,{x:10,y:3}];
+    const length=path.slice(1).reduce((d,s,i)=>d+Math.hypot(s.x-path[i].x,s.y-path[i].y),0);
+    put("distance","편도 "+num(length)+"칸");
+  }
   if(full){setupPanel();compare();}
-  if(plant)livePanel();
+  progress();
+}
+function progress() {
+  if(plant){
+    put("hint",`검사 ${plant.inspected}개 · 투입 ${plant.started}개 · 완제품 재고 ${plant.finished}개`);
+    put("distance","누적 운반 "+num(plant.distance)+"칸");
+    livePanel();
+  }
+  floor.update(cfg,plant?{...plant,paused:!playing,speed:Number($("speed").value)}:null,selected,!plant);
   paintStats();
 }
 function toggle(on){
   playing=on;
   elapsed=0;lastTime=performance.now();
+  schedule();
 }
 async function act(action,fields={}) {
-  if(busy) return false;
-  busy=true;
+  // A button press can arrive during an automatic advance. Apply it with
+  // the returned revision, and never replay a command in a different run.
+  const run=session.run_id;
+  while(busy){
+    if(!await busy||session.run_id!==run)return false;
+  }
+  busy=sendAction(action,fields);
+  try{return await busy;}
+  finally{busy=null;schedule();}
+}
+async function sendAction(action,fields) {
   try {
     const before=plant?.status;
+    if(action==="advance")fields.compact=true;
     session=await request({action,...fields,rev:session.rev});
     plant=session.plant;
     if(action==="start"){
@@ -336,23 +403,38 @@ async function act(action,fields={}) {
       tab="stock";note("자재가 부족해 생산이 멈췄습니다. 자재·출하에서 필요한 양을 입고하세요.",true);
     }
     if(plant?.status==="completed"&&transitioned)saveRow();
-    render(transitioned||action!=="advance");
+    if(!transitioned&&action==="advance")progress();
+    else render(true);
     if(plant?.status==="completed"&&(transitioned||action==="publish"))results();
     return true;
   } catch(e){toggle(false);note(e.message,true);render(false);return false;}
-  finally {busy=false;}
 }
-setInterval(()=>{
+// Sleep until the simulation can move a full second, batching ticks at
+// higher speeds without reducing simulated time or polling a paused tab.
+function schedule(){
+  clearTimeout(timer);
+  if(!playing||document.hidden||busy||plant?.status!=="running")return;
+  const delay=Math.max(window.labPower?.eco?250:105,(1-elapsed)*1000/Number($("speed").value));
+  timer=setTimeout(pulse,Math.max(1,Math.ceil(lastTime+delay-performance.now())));
+}
+function pulse(){
+  if(!playing||document.hidden||busy||plant?.status!=="running")return;
   const now=performance.now();
-  if(!playing||document.hidden||!plant||plant.status!=="running"){lastTime=now;return;}
-  elapsed+=Math.min(500,now-lastTime)*Number($("speed").value)/1000;
+  elapsed+=Math.min(1250,now-lastTime)*Number($("speed").value)/1000;
   lastTime=now;
-  if(!busy&&elapsed>=1){
+  if(elapsed>=1){
     const seconds=Math.min(3600,Math.floor(elapsed));
     elapsed-=seconds;
     act("advance",{seconds});
-  }
-},105);
+  }else schedule();
+}
+function resetClock(){
+  lastTime=performance.now();
+  schedule();
+}
+document.addEventListener("visibilitychange",resetClock);
+$("speed").onchange=resetClock;
+window.labPower?.onChange(schedule);
 $("play").onclick=()=>{
   if(!plant)return act("start",{config:cfg});
   if(plant.status==="completed")return results();
@@ -448,7 +530,8 @@ async function init() {
     plant=session.plant;
     let config=session.config;
     if(!config) {
-      try{config=await valid(storage("draft")||presets[0]);}
+      const draft=storage("draft");
+      try{config=draft?await valid(draft):clone(presets[0]);}
       catch{config=presets[0];note("저장된 설계가 유효하지 않아 첫 예제를 열었습니다.",true);}
     }
     if(plant?.status==="waiting")tab="stock";

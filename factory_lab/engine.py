@@ -8,7 +8,7 @@ import json
 import math
 import random
 from collections import deque
-from functools import lru_cache
+from functools import lru_cache, partial
 from heapq import nsmallest
 from statistics import fmean, median, pstdev
 
@@ -78,8 +78,9 @@ class _NormalProfile:
 
     def distance(self, row):
         point = self.normalize(row)
-        nearest = nsmallest(5, self.points, key=lambda other: math.dist(point, other))
-        distance = fmean(math.dist(point, other) for other in nearest)
+        distance_to = partial(math.dist, point)
+        nearest = nsmallest(5, self.points, key=distance_to)
+        distance = fmean(map(distance_to, nearest))
         residuals = [x - fmean(values) for x, values in zip(point, zip(*nearest))]
         driver = max(range(len(row)), key=lambda i: abs(residuals[i]))
         return distance, driver, residuals[driver] * self.scales[driver]
