@@ -10,3 +10,6 @@
 !open_mes_ext_demo/mix.exs
 !open_mes_ext_demo/lib/**
 !factory_lab/mes/lab.exs
+!factory_lab/mes/extension.ex
+!factory_lab/mes/order_controller.ex
+!factory_lab/mes/orders.ex

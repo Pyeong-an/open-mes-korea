@@ -41,7 +41,8 @@ class OrderTests(unittest.TestCase):
         order.sync()
         for i in range(1, 104):
             self.assertEqual(order.phase, "running")
-            order.record(dict(index=i, rejected=i in {2, 91, 102}), i * 4)
+            rejected = i in {2, 91, 102}
+            order.record(dict(index=i, rejected=rejected, score=90 if rejected else 10), i * 4)
             if i == 100:
                 self.assertEqual(order.good, 98)
         self.assertEqual(order.phase, "closing")
@@ -55,7 +56,7 @@ class OrderTests(unittest.TestCase):
     def test_duplicate_and_skipped_piece(self):
         order = Order(uuid4().hex)
         order.sync()
-        order.record(dict(index=1, rejected=True), 2)
+        order.record(dict(index=1, rejected=True, score=88), 2)
         for i in (1, 3):
             with self.assertRaises(ValueError):
                 order.record(dict(index=i, rejected=False), 6)

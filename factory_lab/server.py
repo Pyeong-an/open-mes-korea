@@ -1,6 +1,7 @@
 """Local digital twin. Run with Python 3.10+; no external packages needed."""
 
 import argparse
+import base64
 import csv
 import io
 import json
@@ -15,7 +16,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from engine import Factory, METRICS, STATIONS
+from orders import Order, OrderGateway
 from telemetry import MesClient, Sender
+from vision import inspect_piece
 
 STATIC = Path(__file__).with_name("static")
 FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
@@ -27,27 +30,45 @@ STATES = {"normal": "정상 범위 복귀", "warning": "이상 징후 감지", "
 class Lab:
     """One shared line per process. Clock advances only while a viewer is active."""
 
-    def __init__(self, sender=None, seed=42):
+    def __init__(self, sender=None, seed=42, gateway=None):
         self.sender = sender
         self.seed = seed
+        self.gateway = gateway
         self.lock = threading.Lock()
         self.reset()
 
-    def reset(self):
+    def reset(self, order=None):
         self.engine = Factory(self.seed)
-        self.run_id = uuid.uuid4().hex
+        self.order = order
+        self.run_id = order.run_id if order else uuid.uuid4().hex
         self.history = deque(maxlen=600)
         self.events = deque(maxlen=50)
         self.trials = {}
         self.paused = False
-        self.speed = 1
+        self.speed = 16 if order else 1
         self.frame = None
         if self.sender:
             self.sender.start_run(self.run_id)
         self.step()
-        self.log("가상 라인 가동", "system")
+        if order:
+            self.sync_order()
+        else:
+            self.log("가상 라인 가동", "system")
         self.last_view = time.monotonic()
-        self.next_step = self.last_view + 1
+        self.next_step = self.last_view + 1 / self.speed
+
+    def sync_order(self):
+        order = self.order
+        order.sync()
+        self.paused = order.phase != "running"
+        if order.error:
+            self.log("MES 확인 대기 · 재시도 필요", "warning")
+        elif order.phase == "running":
+            self.log("작업지시 시작 · 양품 100개", "system")
+            if self.sender:
+                self.sender.submit(self.frame)
+        else:
+            self.log("MES 실적 확인 완료" if order.receipt else "모의 작업 완료", "normal")
 
     def log(self, message, kind, station=None):
         self.events.appendleft(dict(tick=self.frame["tick"], kind=kind,
@@ -55,6 +76,8 @@ class Lab:
 
     def step(self):
         prev = self.frame
+        if prev and self.order and self.order.phase != "running":
+            return
         self.frame = self.engine.step()
         if prev:
             for old, new in zip(prev["stations"], self.frame["stations"]):
@@ -70,11 +93,21 @@ class Lab:
                 if old["running"] != new["running"]:
                     self.log("공정 재개" if new["running"] else "공정 대기", "system", new["id"])
         self.history.append(self.frame)
-        if self.sender:
+        if self.sender and (not self.order or prev):
             self.sender.submit(self.frame)
+        if self.order and prev and self.frame["produced"] > prev["produced"]:
+            piece = inspect_piece(self.frame["produced"])
+            self.order.record(piece, self.frame["tick"])
+            if piece["rejected"]:
+                self.log(f'#{piece["index"]:03} 균열 · 분리 완료', "critical")
+            if piece["index"] == self.order.target and self.order.rejected:
+                self.log(f"양품 {self.order.good}개 · {self.order.rejected}개 추가 생산", "warning")
+            if self.order.phase == "closing":
+                self.log("양품 목표 달성", "normal")
+                self.sync_order()
 
     def clock(self, stop):
-        while not stop.wait(0.04):
+        while not stop.wait(0.015):
             with self.lock:
                 now = time.monotonic()
                 if not self.paused and now - self.last_view < 30 and now >= self.next_step:
@@ -87,11 +120,21 @@ class Lab:
     def control(self, command):
         action = command.get("action")
         station = command.get("station")
-        if action == "reset":
+        if action in ("start_order", "retry_order") and command.get("run_id") != self.run_id:
+            raise ValueError("stale browser")
+        if action in ("start_order", "reset") and self.order and self.order.phase != "completed":
+            raise ValueError("active order")
+        if action == "start_order":
+            self.reset(Order(uuid.uuid4().hex, self.gateway))
+        elif action == "reset":
             self.reset()
+        elif action == "retry_order" and self.order and self.order.error:
+            self.sync_order()
+        elif self.order and self.order.phase != "running":
+            raise ValueError("line locked")
         elif action == "pause" and type(command.get("value")) is bool:
             self.paused = command["value"]
-        elif action == "speed" and type(command.get("value")) is int and command["value"] in (1, 2, 4):
+        elif action == "speed" and type(command.get("value")) is int and command["value"] in (1, 2, 4, 16):
             self.speed = command["value"]
         elif action in ("inject", "repair") and isinstance(station, str) and station in STATIONS:
             fault = next(s["fault"] for s in self.frame["stations"] if s["id"] == station)
@@ -117,9 +160,21 @@ class Lab:
         series = {sid: [[frame["stations"][i][k] for k in SAMPLES] for frame in history]
                   for i, sid in enumerate(STATIONS)}
         return dict(**self.frame, run_id=self.run_id, paused=self.paused, speed=self.speed,
+                    order=self.order.snapshot() if self.order else None,
                     series=series, keys=SAMPLES, events=list(self.events),
                     trials={sid: trial.copy() for sid, trial in self.trials.items()},
                     mes=self.sender.status() if self.sender else {"enabled": False})
+
+    def inspection_csv(self):
+        stream = io.StringIO(newline="")
+        writer = csv.writer(stream)
+        writer.writerow(["run_id", "work_order_no", "index", "tick", "decision", "score", "reason"])
+        receipt = self.order.receipt or {}
+        for piece in self.order.pieces:
+            writer.writerow([self.run_id, receipt.get("work_order_no", ""), piece["index"],
+                             piece["tick"], "NG" if piece["rejected"] else "OK",
+                             piece["score"], piece["reason"]])
+        return stream.getvalue().encode("utf-8-sig")
 
     def export(self):
         stream = io.StringIO(newline="")
@@ -146,17 +201,17 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def reply(self, content, mime="application/json"):
+    def reply(self, content, mime="application/json", filename="factory-lab.csv"):
         if mime == "application/json":
             content = json.dumps(content, ensure_ascii=False, allow_nan=False).encode()
         self.send_response(200)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime if mime.startswith("image/") else mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
         self.send_header("Content-Length", str(len(content)))
         if mime == "text/csv":
-            self.send_header("Content-Disposition", 'attachment; filename="factory-lab.csv"')
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.end_headers()
         try:
             self.wfile.write(content)
@@ -175,6 +230,25 @@ class Handler(BaseHTTPRequestHandler):
             with lab.lock:
                 result = lab.export() if path == "/data.csv" else lab.snapshot()
             self.reply(result, "text/csv" if path == "/data.csv" else "application/json")
+        elif path.startswith("/inspection/"):
+            lab = self.server.lab
+            with lab.lock:
+                prefix = "/inspection/" + lab.run_id + "/"
+                if not lab.order or not path.startswith(prefix):
+                    return self.send_error(404)
+                name = path[len(prefix):]
+                if name == "results.csv":
+                    result = lab.inspection_csv()
+                elif (name.endswith(".png") and name[:-4].isascii() and name[:-4].isdigit()
+                      and len(name) <= 8 and 1 <= int(name[:-4]) <= len(lab.order.pieces)):
+                    piece = lab.order.pieces[int(name[:-4]) - 1]
+                    result = base64.b64decode(piece["image"].split(",", 1)[1])
+                else:
+                    return self.send_error(404)
+            if name == "results.csv":
+                self.reply(result, "text/csv", "inspection.csv")
+            else:
+                self.reply(result, "image/png")
         else:
             self.send_error(404)
 
@@ -218,7 +292,7 @@ def main():
         if args.mes:
             token = os.environ.get("INGEST_DEVICE_TOKENS", "dev-device-token").split(",")[0]
             sender = Sender(MesClient(args.mes, token))
-        server.lab = Lab(sender, args.seed)
+        server.lab = Lab(sender, args.seed, OrderGateway(sender.client) if sender else None)
         stop = threading.Event()
         clock = threading.Thread(target=server.lab.clock, args=(stop,), daemon=True)
         clock.start()

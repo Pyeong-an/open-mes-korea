@@ -116,4 +116,6 @@ class Order:
         return dict(target=self.target, phase=self.phase, checked=checked, good=self.good,
                     rejected=self.rejected, extra=max(0, checked - self.target),
                     defects=self.defects.copy(), latest=latest, error=self.error,
+                    scores=[piece["score"] for piece in self.pieces],
+                    ticks=[piece["tick"] for piece in self.pieces],
                     connected=self.gateway is not None, receipt=self.receipt)

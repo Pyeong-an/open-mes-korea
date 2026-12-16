@@ -133,7 +133,8 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         stack = ExitStack()
         self.addCleanup(stack.close)
-        self.port = stack.enter_context(serve(Handler, lab=Lab()))
+        self.lab = Lab()
+        self.port = stack.enter_context(serve(Handler, lab=self.lab))
 
     def request(self, path, body=None, expected=200, mime="application/json"):
         conn = HTTPConnection("127.0.0.1", self.port, timeout=3)
@@ -172,6 +173,37 @@ class ApiTests(unittest.TestCase):
         self.request("/api/control", '{"action":"reset"}', 400, "text/plain")
         self.request("/unknown", expected=404)
         self.assertEqual(self.request("/api/state"), start)
+
+    def test_order_closes_the_line_and_retains_inspection_evidence(self):
+        start = self.request("/api/state")
+        command = json.dumps(dict(action="start_order", run_id=start["run_id"]))
+        state = self.request("/api/control", command)
+        self.request("/api/control", command, 400)
+        self.request("/api/control", '{"action":"reset"}', 400)
+        self.assertEqual(state["speed"], 16)
+        self.assertEqual(state["order"]["checked"], 0)
+        self.assertFalse(state["order"]["connected"])
+        self.request(f'/inspection/{state["run_id"]}/1.png', expected=404)
+
+        # Advance the test clock without sleeping. Extra ticks must not overproduce.
+        for _ in range(425):
+            self.lab.step()
+        state = self.request("/api/state")
+        self.assertEqual(state["tick"], 410)
+        order = state["order"]
+        self.assertEqual(order["phase"], "completed")
+        self.assertTrue(state["paused"])
+        self.assertEqual((order["checked"], order["good"], order["extra"]), (103, 100, 3))
+        self.assertEqual(order["defects"], [17, 52, 88])
+        self.request("/api/control", '{"action":"pause","value":false}', 400)
+        base = f'/inspection/{state["run_id"]}/'
+        self.assertTrue(self.request(base + "17.png").startswith(b"\x89PNG"))
+        self.request(base + "104.png", expected=404)
+        rows = list(csv.DictReader(io.StringIO(self.request(base + "results.csv").decode("utf-8-sig"))))
+        self.assertEqual(len(rows), 103)
+        self.assertEqual([int(r["index"]) for r in rows if r["decision"] == "NG"], [17, 52, 88])
+        self.request("/api/control", '{"action":"reset"}')
+        self.request(base + "17.png", expected=404)
 
 
 if __name__ == "__main__":
