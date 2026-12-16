@@ -81,5 +81,12 @@
     "normal": 114,
     "intermittent": 49,
     "sudden": 40
+  },
+  "audit": {
+    "orders": 300,
+    "level_0": 197,
+    "logistic_0": 193,
+    "logistic_20": 107,
+    "selected_periodic": 133
   }
 }

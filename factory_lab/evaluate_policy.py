@@ -13,6 +13,15 @@ POLICIES = ("reactive", "periodic", "predictive")
 ROOT = Path(__file__).resolve().parent / "benchmarks"
 
 
+def audit_summary(report):
+    """Ship only the on-time counts from the independent policy audit."""
+    blind = report["blind"]
+    return dict(orders=blind["orders"], **{
+        key: blind["summary"][key]["on_time"]
+        for key in ("level_0", "logistic_0", "logistic_20", "selected_periodic")
+    })
+
+
 def orders():
     for seed in range(6_000_000, 6_000_300):
         yield seed, "blind"
@@ -58,6 +67,7 @@ def study():
 
 if __name__ == "__main__":
     rows, summary = study()
+    summary["audit"] = audit_summary(json.loads((ROOT / "policy_audit.json").read_text(encoding="utf-8")))
     with (ROOT / "policies.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()

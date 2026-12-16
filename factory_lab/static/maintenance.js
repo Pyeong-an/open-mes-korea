@@ -71,7 +71,7 @@
     const p=x.report.policies, failures=p.reactive.timeline.filter(r=>r[2]==="failed");
     const rows=Object.entries(p).map(([k,r])=>`<tr><td>${name(k)}</td><td>${r.good}</td><td><i style="width:${Math.round((r.shipped_s||x.end)/3)}px"></i> ${r.shipped_s??"미출하"}</td>
       <td>${r.delay_s}${r.incomplete?"+":""}</td><td>${r.failures}</td><td>${r.corrective_s}</td><td>${r.planned_s}</td><td>${r.queue_s}</td><td>${r.healthy_service}</td></tr>`).join("");
-    const batch=x.report.batch;
+    const batch=x.report.batch, audit=batch.audit;
     const truth=p.reactive.timeline.filter(r=>["failed","onset"].includes(r[2]) && r[3]!=="sudden").map(([t,s,k,kind])=>
       `${esc(s)} · ${t}초 ${kind?name(kind):name(k)}`).join("　");
     const lead=failures.map(([t,s],i)=>{
@@ -84,7 +84,9 @@
     return `<section class="panel"><h2>같은 주문, 다른 정비 결정</h2><p>고장 후 수리 기준　${truth||"기능 정지 없음"} · 시드 ${x.report.seed}</p>
       <p>${lead}</p><div class="scroll"><table><thead><tr><th>정책</th><th>양품</th><th>출하(초)</th><th>지연</th><th>고장</th><th>고장 정지</th><th>계획 정지</th><th>기사 대기</th><th>정상 설비 정비</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p>정지와 대기는 설비별 초를 합산합니다. 기사 대기는 정지에 포함됩니다. +는 관측 종료까지의 최소 지연입니다. 내 결정 외 네 정책은 즉시 승인을 가정합니다. 단순 센서 기준은 부하 대비 진동과 소음의 최근 평균에 고정 기준을 적용합니다.</p>
-      <details><summary>무작위 주문 ${batch.orders}건에서는 어땠나요?</summary><p>고장 후 수리는 ${batch.means.reactive.on_time}건, 주기 정비는 ${batch.means.periodic.on_time}건, 권고 즉시 승인은 ${batch.means.predictive.on_time}건이 납기를 지켰습니다. 전조가 있던 ${batch.with_precursor}건 중 ${batch.restored_before_stop}건은 비교 주문의 정지 전에 복구됐고 ${batch.restored_at_stop}건은 같은 시각, ${batch.restored_later}건은 그보다 늦었습니다. 이 실험은 대기 중 설비를 즉시 멈춥니다. 센서 편향은 별도 실험에만 포함됩니다.</p></details></section>`;
+      <h3>별도 가상 주문 ${audit.orders}건에서 납기를 지킨 건수</h3>
+      <p>즉시 승인 시 <b>단순 센서 기준 ${audit.level_0}건 · AI ${audit.logistic_0}건</b>으로 AI의 우위는 확인되지 않았습니다. AI 권고를 20초 뒤 검토하면 ${audit.logistic_20}건, 별도 시험에서 고른 주기 정비는 ${audit.selected_periodic}건입니다.</p>
+      <details><summary>초기 실험 ${batch.orders}건의 복구 시간과 납기</summary><p>위 비교와 다른 주문입니다. 고장 후 수리는 ${batch.means.reactive.on_time}건, 24개 주기 정비는 ${batch.means.periodic.on_time}건, 권고 즉시 승인은 ${batch.means.predictive.on_time}건이 납기를 지켰습니다. 전조가 있던 ${batch.with_precursor}건 중 ${batch.restored_before_stop}건은 비교 주문의 정지 전에 복구됐고 ${batch.restored_at_stop}건은 같은 시각, ${batch.restored_later}건은 그보다 늦었습니다. 두 실험은 승인 즉시 설비를 멈춥니다. 센서 편향은 별도 실험에만 포함됩니다.</p></details></section>`;
   }
   function render(){
     const x=data.experiment, d=data.delivery;

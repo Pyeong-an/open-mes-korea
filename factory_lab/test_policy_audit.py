@@ -3,6 +3,7 @@
 import json
 import unittest
 
+from evaluate_policy import ROOT, audit_summary
 from maintenance import Experiment, compare
 from policy_audit import (
     BLIND, DELAYS, DRIFT, IDS, RESULT, SELECTION, candidates, forecast, on_time,
@@ -84,6 +85,13 @@ class AuditTests(unittest.TestCase):
         self.assertIsNone(paired([b], [b])["on_time_pp_95"])
         with self.assertRaises(ValueError):
             paired([a], [a, b])
+
+    def test_ui_reports_independent_comparison(self):
+        audit = json.loads(RESULT.read_text(encoding="utf-8"))
+        batch = json.loads((ROOT / "policies.json").read_text(encoding="utf-8"))
+        self.assertEqual(batch["audit"], audit_summary(audit))
+        self.assertEqual(batch["audit"]["orders"], len(BLIND))
+        self.assertEqual(batch["audit"]["level_0"], audit["blind"]["summary"]["level_0"]["on_time"])
 
     def test_selection_and_evaluation_are_separate(self):
         self.assertLessEqual(SELECTION.stop, BLIND.start)
