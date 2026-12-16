@@ -1,0 +1,260 @@
+{
+  "source_sha256_lf": "4d71b95101e07168b05a398207ab46c6a6d9db52d446dbbded926acc74476932",
+  "leave_bearing_out": {
+    "bearings": 15,
+    "knn": {
+      "episodes": 32,
+      "early": 22,
+      "late": 2,
+      "repeated_in_window": 1,
+      "first_alarm": {
+        "early": [
+          "Bearing1_2",
+          "Bearing2_2",
+          "Bearing2_3",
+          "Bearing2_5",
+          "Bearing3_1",
+          "Bearing3_4",
+          "Bearing3_5"
+        ],
+        "timely": [
+          "Bearing1_3",
+          "Bearing2_1",
+          "Bearing3_3"
+        ],
+        "late": [
+          "Bearing2_4"
+        ],
+        "silent": [
+          "Bearing1_1",
+          "Bearing1_4",
+          "Bearing1_5",
+          "Bearing3_2"
+        ]
+      },
+      "first_in_window_rank": {
+        "Bearing1_2": 5,
+        "Bearing1_3": 1,
+        "Bearing2_1": 1,
+        "Bearing2_2": 5,
+        "Bearing2_5": 2,
+        "Bearing3_1": 2,
+        "Bearing3_3": 1
+      },
+      "by_minimum_minutes": {
+        "5": {
+          "any_hits": 7,
+          "first_hits": 3
+        },
+        "10": {
+          "any_hits": 4,
+          "first_hits": 2
+        },
+        "15": {
+          "any_hits": 2,
+          "first_hits": 0
+        }
+      }
+    },
+    "rms_double": {
+      "episodes": 29,
+      "early": 27,
+      "late": 0,
+      "repeated_in_window": 0,
+      "first_alarm": {
+        "early": [
+          "Bearing1_1",
+          "Bearing1_2",
+          "Bearing1_3",
+          "Bearing2_1",
+          "Bearing2_2",
+          "Bearing2_3",
+          "Bearing2_5",
+          "Bearing3_1",
+          "Bearing3_2",
+          "Bearing3_3",
+          "Bearing3_4",
+          "Bearing3_5"
+        ],
+        "timely": [
+          "Bearing1_5",
+          "Bearing2_4"
+        ],
+        "late": [],
+        "silent": [
+          "Bearing1_4"
+        ]
+      },
+      "first_in_window_rank": {
+        "Bearing1_5": 1,
+        "Bearing2_4": 1
+      },
+      "by_minimum_minutes": {
+        "5": {
+          "any_hits": 2,
+          "first_hits": 2
+        },
+        "10": {
+          "any_hits": 1,
+          "first_hits": 1
+        },
+        "15": {
+          "any_hits": 0,
+          "first_hits": 0
+        }
+      }
+    },
+    "first_paired": {
+      "knn_only": 3,
+      "rule_only": 2,
+      "both": 0,
+      "neither": 10
+    }
+  },
+  "leave_condition_out": {
+    "bearings": 15,
+    "knn": {
+      "episodes": 30,
+      "early": 19,
+      "late": 2,
+      "repeated_in_window": 2,
+      "first_alarm": {
+        "early": [
+          "Bearing1_2",
+          "Bearing2_2",
+          "Bearing2_3",
+          "Bearing2_5",
+          "Bearing3_1",
+          "Bearing3_4",
+          "Bearing3_5"
+        ],
+        "timely": [
+          "Bearing1_3",
+          "Bearing2_1",
+          "Bearing3_3"
+        ],
+        "late": [
+          "Bearing2_4"
+        ],
+        "silent": [
+          "Bearing1_1",
+          "Bearing1_4",
+          "Bearing1_5",
+          "Bearing3_2"
+        ]
+      },
+      "first_in_window_rank": {
+        "Bearing1_2": 4,
+        "Bearing1_3": 1,
+        "Bearing2_1": 1,
+        "Bearing2_5": 2,
+        "Bearing3_1": 3,
+        "Bearing3_3": 1,
+        "Bearing3_4": 5
+      },
+      "by_minimum_minutes": {
+        "5": {
+          "any_hits": 7,
+          "first_hits": 3
+        },
+        "10": {
+          "any_hits": 5,
+          "first_hits": 2
+        },
+        "15": {
+          "any_hits": 4,
+          "first_hits": 1
+        }
+      }
+    },
+    "rms_double": {
+      "episodes": 29,
+      "early": 27,
+      "late": 0,
+      "repeated_in_window": 0,
+      "first_alarm": {
+        "early": [
+          "Bearing1_1",
+          "Bearing1_2",
+          "Bearing1_3",
+          "Bearing2_1",
+          "Bearing2_2",
+          "Bearing2_3",
+          "Bearing2_5",
+          "Bearing3_1",
+          "Bearing3_2",
+          "Bearing3_3",
+          "Bearing3_4",
+          "Bearing3_5"
+        ],
+        "timely": [
+          "Bearing1_5",
+          "Bearing2_4"
+        ],
+        "late": [],
+        "silent": [
+          "Bearing1_4"
+        ]
+      },
+      "first_in_window_rank": {
+        "Bearing1_5": 1,
+        "Bearing2_4": 1
+      },
+      "by_minimum_minutes": {
+        "5": {
+          "any_hits": 2,
+          "first_hits": 2
+        },
+        "10": {
+          "any_hits": 1,
+          "first_hits": 1
+        },
+        "15": {
+          "any_hits": 0,
+          "first_hits": 0
+        }
+      }
+    },
+    "first_paired": {
+      "knn_only": 3,
+      "rule_only": 2,
+      "both": 0,
+      "neither": 10
+    }
+  },
+  "omit_one_test_condition": {
+    "35Hz12kN": {
+      "bearings": 10,
+      "knn": {
+        "any_hits": 5,
+        "first_hits": 2
+      },
+      "rms_double": {
+        "any_hits": 1,
+        "first_hits": 1
+      }
+    },
+    "37.5Hz11kN": {
+      "bearings": 10,
+      "knn": {
+        "any_hits": 5,
+        "first_hits": 2
+      },
+      "rms_double": {
+        "any_hits": 1,
+        "first_hits": 1
+      }
+    },
+    "40Hz10kN": {
+      "bearings": 10,
+      "knn": {
+        "any_hits": 4,
+        "first_hits": 2
+      },
+      "rms_double": {
+        "any_hits": 2,
+        "first_hits": 2
+      }
+    }
+  }
+}
