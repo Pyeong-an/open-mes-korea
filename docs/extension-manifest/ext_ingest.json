@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "ext_ingest",
+  "version": "0.1.0",
+  "compatibility": { "core": "~> 0.1.0" },
+  "permissions": ["telemetry:write"],
+  "subscribes": { "events": [], "apis": [] },
+  "provides": { "events": [], "apis": ["ingestion.http", "ingestion.health"] },
+  "config_schema": {
+    "type": "object",
+    "properties": { "enabled": { "type": "boolean", "default": false } },
+    "additionalProperties": false
+  },
+  "approval": { "human_required": false },
+  "audit": { "required": false },
+  "locales": {
+    "ko": { "name": "설비 데이터 수집", "description": "장치에서 보낸 측정값을 수집합니다." },
+    "en": { "name": "Equipment ingest", "description": "Collect measurements sent by devices." }
+  }
+}

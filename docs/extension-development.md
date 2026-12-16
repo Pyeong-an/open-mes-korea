@@ -19,6 +19,9 @@ Open MES Korea는 **최소 코어 + 확장 모듈** 구조다. 회사의 현장 
 
 어느 쪽이든 `OpenMes.Extension` behaviour(계약 패키지 `open_mes_extension_api`)만 구현하면 된다.
 
+확장의 권한과 외부 인터페이스를 검토할 때는 [확장 패키지 명세 v1 제안](extension-manifest/README.md)을 참고한다.
+현재 확장을 등록하거나 실행할 때 이 명세가 필요하지는 않다.
+
 ---
 
 ## 0. LLM 개발자에게 (먼저 읽을 것)
