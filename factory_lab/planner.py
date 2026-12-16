@@ -79,14 +79,15 @@ def _read_order(row):
     )
 
 
-def _dispatch(orders, capacity, setup, priority=None, *, report=False):
-    """Consider only ready jobs at the earliest free instant of any machine.
+def _dispatch(orders, capacity, setup, workers, priority=None, *, report=False):
+    """Start when a batch, a machine and (optionally) an operator are ready.
 
     A batch occupies one physical slot for setup and processing. On finishing
     the entire batch, its next step becomes eligible after transport. Machines
     of each kind are interchangeable. No deliberate idling to await new jobs.
     """
     slots = {kind: [[0, None] for _ in range(n)] for kind, n in capacity.items()}
+    staff = [0] * workers
     pending = {i: (0, order.release) for i, order in enumerate(orders)}
     rank = {i: j for j, i in enumerate(priority or ())}
     completions = [0] * len(orders)
@@ -94,6 +95,10 @@ def _dispatch(orders, capacity, setup, priority=None, *, report=False):
     setup_total = 0
 
     while pending:
+        # Operators can run any machine. Their earliest availability is
+        # therefore common to all candidates, even across machine types.
+        worker = min(range(workers), key=staff.__getitem__) if staff else None
+        staffed_at = staff[worker] if staff else 0
         selected = None
         for i, (step_index, previous) in pending.items():
             order = orders[i]
@@ -103,7 +108,7 @@ def _dispatch(orders, capacity, setup, priority=None, *, report=False):
             precedence = ready if priority is None else rank[i]
             for slot, (free_at, last) in enumerate(slots[step.kind]):
                 change = setup if last is not None and last != order.family else 0
-                key = (max(ready, free_at), precedence, i, change, slot)
+                key = (max(ready, free_at, staffed_at), precedence, i, change, slot)
                 if selected is None or key < selected:
                     selected = key
 
@@ -113,6 +118,8 @@ def _dispatch(orders, capacity, setup, priority=None, *, report=False):
         step = order.steps[index]
         end = start + change + step.duration
         slots[step.kind][slot] = [end, order.family]
+        if worker is not None:
+            staff[worker] = end
         setup_total += change
         if report:
             timeline.append(
@@ -122,6 +129,7 @@ def _dispatch(orders, capacity, setup, priority=None, *, report=False):
                     name=step.name,
                     kind=step.kind,
                     slot=slot,
+                    worker=worker,
                     ready=previous + step.travel,
                     start=start,
                     processing=start + change,
@@ -182,12 +190,13 @@ def _schedule(command):
         raise ValueError(f"주문은 1~{MAX_ORDERS}건까지 계산할 수 있습니다.")
     orders = [_read_order(row) for row in raw]
     setup = _integer(command.get("setup", 0), 0, 86_400, "품목 교체 시간")
+    workers = _integer(command.get("workers", 0), 0, MAX_ORDERS, "공용 작업자 수")
     cap = command.get("capacity", {})
     if not isinstance(cap, dict) or any(kind not in KINDS for kind in cap):
         raise ValueError("설비 유형별 대수를 확인하세요.")
     capacity = {kind: _integer(cap.get(kind, 1), 1, 4, "설비 대수") for kind in KINDS}
 
-    best = _dispatch(orders, capacity, setup)
+    best = _dispatch(orders, capacity, setup, workers)
     chosen = None
     seen = set()
 
@@ -195,7 +204,7 @@ def _schedule(command):
         nonlocal chosen, best
         if priority not in seen:
             seen.add(priority)
-            value = _dispatch(orders, capacity, setup, priority)
+            value = _dispatch(orders, capacity, setup, workers, priority)
             if value < best:
                 best, chosen = value, priority
 
@@ -210,11 +219,12 @@ def _schedule(command):
             consider(tuple(trial))
 
     return dict(
-        baseline=_dispatch(orders, capacity, setup, report=True),
-        optimized=_dispatch(orders, capacity, setup, chosen, report=True),
+        baseline=_dispatch(orders, capacity, setup, workers, report=True),
+        optimized=_dispatch(orders, capacity, setup, workers, chosen, report=True),
         priority=list(chosen) if chosen else None,
         candidates=1 + len(seen),
         capacity=capacity,
+        workers=workers,
         changeover=setup,
     )
 
@@ -244,6 +254,8 @@ def _compare(command):
     # Work ceiling is per pair across all seeds. Protect even very long routes
     # and large orders without changing quantities, stock or quality settings.
     ops = config.get("ops")
+    if ops and ops.get("camera"):
+        raise ValueError("반복 실험은 현장 운영에서 합성 카메라를 끈 뒤 진행하세요.")
     max_runs = min(1000, (10_000 if ops else 100_000) // (config["target"] * count))
     if max_runs == 0:
         raise ValueError("한 회의 계산량이 큽니다. 주문 수량을 줄여 주세요.")

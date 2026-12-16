@@ -14,7 +14,7 @@
   const seconds = t => t===null ? "—" : num(t)+"초";
   const field = (label,key,value,min,max) =>
     `<label>${label}<input type="number" min="${min}" max="${max}" step="1" required data-plan="${key}" value="${value}"></label>`;
-  let recipes, orders, setup=15, capacity={}, study={runs:100,seed:0,due:175};
+  let recipes, orders, setup=15, workers=0, capacity={}, study={runs:100,seed:0,due:175};
   let mode, sequence=0, latest;
   const imported=[];
 
@@ -42,10 +42,13 @@
         <input type="file" hidden id="plFile" accept=".json,application/json">
         <button type="button" id="plExample">예제 복원</button>
         ${field("품목 교체(초)","setup",setup,0,86400)}
+        <label>공용 작업자<select data-plan="workers">
+          ${Array.from({length:16},(_,n)=>`<option value="${n}" ${n===workers?"selected":""}>${n?n+"명":"제한 없음"}</option>`).join("")}
+        </select></label>
       </div>
-      <details id="plMachines"><summary>공용 설비 대수 · 같은 유형끼리 공유</summary>
+      <details id="plMachines"><summary>공용 설비 대수 · 작업자 배정 방식</summary>
         <div class="plGrid">${Object.keys(kinds).map(k=>field(kinds[k],k,capacity[k]??1,1,4)).join("")}</div>
-        <p>한 주문을 한 묶음으로 옮깁니다. 품목이 바뀌면 다음 공정 전에 해당 설비를 준비합니다. 불량·자재 소진·근무표·운반차 대기는 이 계획에서 제외합니다.</p>
+        <p>같은 유형의 설비를 공유하며 주문 전체를 한 묶음으로 옮깁니다. 공용 작업자 수를 지정하면 한 사람이 품목 교체부터 해당 공정의 가공 종료까지 설비 한 대를 맡습니다. 모든 작업자가 모든 설비를 다룰 수 있다고 가정합니다. 불량·자재 소진·근무표·운반차 대기는 이 계획에서 제외합니다.</p>
       </details>`;
   }
   function comparisonFields(){
@@ -60,7 +63,7 @@
     const read = node=>Object.fromEntries([...node.querySelectorAll("[data-plan]")].map(x=>[x.dataset.plan,Number(x.value)]));
     if(mode==="schedule"){
       orders=[...dialog.querySelectorAll(".plOrder")].map(read);
-      setup=read(el("plForm")).setup;
+      ({setup,workers}=read(el("plForm")));
       capacity=read(el("plMachines"));
     } else study=read(el("plForm"));
   }
@@ -83,33 +86,39 @@
   function metric(name,baseline,optimized){
     return `<div><span>${name}</span><strong><small>${baseline} →</small> ${optimized}</strong></div>`;
   }
-  function chart(plan){
+  function chart(plan,byWorker){
     const length=Math.max(latest.result.optimized.makespan,latest.result.baseline.makespan);
     const pos = value => 100*value/length+"%";
     const lanes=new Map();
-    // Keep the same machine rows when switching between plans.
-    for(const kind of Object.keys(kinds)){
-      for(let slot=0;slot<latest.result.capacity[kind];slot++){
-        if([latest.result.baseline,latest.result.optimized].some(p=>
-          p.timeline.some(s=>s.kind===kind&&s.slot===slot))){
-          lanes.set(kinds[kind]+" "+(slot+1),[]);
+    // Keep the same resource rows when switching between plans.
+    if(byWorker){
+      for(let n=1;n<=latest.result.workers;n++)lanes.set("작업자 "+n,[]);
+    }else{
+      for(const kind of Object.keys(kinds)){
+        for(let slot=0;slot<latest.result.capacity[kind];slot++){
+          if([latest.result.baseline,latest.result.optimized].some(p=>
+            p.timeline.some(s=>s.kind===kind&&s.slot===slot))){
+            lanes.set(kinds[kind]+" "+(slot+1),[]);
+          }
         }
       }
     }
     const descriptions=[];
     plan.timeline.forEach((step,i)=>{
-      const key=kinds[step.kind]+" "+(step.slot+1);
+      const machine=kinds[step.kind]+" "+(step.slot+1);
+      const worker=step.worker==null?"":"작업자 "+(step.worker+1);
+      const key=byWorker?worker:machine;
       const duration=step.end-step.start;
       const label=letters[step.order];
       const setupTime=step.processing-step.start;
-      const title=`${label} · ${step.name} · ${seconds(step.start)}~ ${seconds(step.end)} · 준비 ${seconds(setupTime)} · 가공 ${seconds(duration-setupTime)} · 대기 ${seconds(step.start-step.ready)}`;
+      const title=`${label} · ${step.name} · ${machine}${worker?" · "+worker:""} · ${seconds(step.start)}~ ${seconds(step.end)} · 준비 ${seconds(setupTime)} · 가공 ${seconds(duration-setupTime)} · 대기 ${seconds(step.start-step.ready)}`;
       descriptions.push(title);
       lanes.get(key).push(`<button class="plBar" type="button" data-step="${i}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"
           style="left:${pos(step.start)};width:${pos(duration)};background:${color(step.order)}">
           <i style="width:${setupTime*100/duration}%"></i><b>${label}</b></button>`);
     });
     el("plChart").innerHTML=`<div class="plLanes">
-        <div class="plLane"><b>공용 설비</b><div class="plScale"><span>0초</span><span>${seconds(length/2)}</span><span>${seconds(length)}</span></div></div>
+        <div class="plLane"><b>${byWorker?"공용 작업자":"공용 설비"}</b><div class="plScale"><span>0초</span><span>${seconds(length/2)}</span><span>${seconds(length)}</span></div></div>
         ${[...lanes].map(([key,bars])=>`<div class="plLane"><b>${key}</b><div class="plTrack">${bars.join("")}</div></div>`).join("")}
       </div>`;
     const describe=event=>{
@@ -136,17 +145,29 @@
         ${metric("교체 시간 합계",seconds(a.setup),seconds(b.setup))}
       </div>
       <p><b>${summary}</b> · ${num(candidates)}가지 규칙 중 지연 건수, 총 지연, 전체 출하 시간, 교체 시간 순서로 평가합니다. 가능한 작업은 바로 시작하므로 우선순위와 실제 시작 순서는 다를 수 있습니다.</p>
-      <div id="plSwitch"><button id="plBase" aria-pressed="false">선착순</button><button id="plBest" aria-pressed="true">추천 일정</button></div>
+      <div class="plViews">
+        <div id="plSwitch"><button id="plBase" aria-pressed="false">선착순</button><button id="plBest" aria-pressed="true">추천 일정</button></div>
+        ${data.workers?`<div><button id="plByMachine" aria-pressed="true">설비별</button><button id="plByWorker" aria-pressed="false">작업자별 · ${data.workers}명</button></div>`:""}
+      </div>
       <div id="plChart"></div><p id="plTiming" aria-live="polite"></p>
       <div class="plScroll"><table><thead><tr><th>주문</th><th>납기</th><th>선착순 출하</th><th>추천 출하</th><th>추천 결과</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
-    function choose(useBest){
+    let byWorker=false, useBest=true;
+    function choose(){
       el("plBase").setAttribute("aria-pressed",!useBest);
       el("plBest").setAttribute("aria-pressed",useBest);
-      chart(useBest?b:a);
+      if(data.workers){
+        el("plByMachine").setAttribute("aria-pressed",!byWorker);
+        el("plByWorker").setAttribute("aria-pressed",byWorker);
+      }
+      chart(useBest?b:a,byWorker);
     }
-    el("plBase").onclick=()=>choose(false);
-    el("plBest").onclick=()=>choose(true);
-    choose(true);
+    el("plBase").onclick=()=>{useBest=false;choose();};
+    el("plBest").onclick=()=>{useBest=true;choose();};
+    if(data.workers){
+      el("plByMachine").onclick=()=>{byWorker=false;choose();};
+      el("plByWorker").onclick=()=>{byWorker=true;choose();};
+    }
+    choose();
   }
 
   function comparisonReport(data){
@@ -188,7 +209,7 @@
     sync();
     invalidate();
     const ticket=sequence;
-    const command=mode==="schedule"?{action:mode,setup,capacity,orders:orders.map(({recipe,...fields})=>{
+    const command=mode==="schedule"?{action:mode,setup,workers,capacity,orders:orders.map(({recipe,...fields})=>{
       const config={...recipes[recipe]};
       delete config.ops;
       return {...fields,config};
@@ -268,7 +289,7 @@
       if(btn.id==="plLoad"){el("plFile").click();return;}
       sync();
       const expanded=el("plMachines").open;
-      if(btn.id==="plExample"){orders=example();setup=15;capacity={};}
+      if(btn.id==="plExample"){orders=example();setup=15;workers=0;capacity={};}
       else if(btn.id==="plAdd")orders.push({recipe:0,quantity:recipes[0].target,release:0,due:600});
       else if(btn.dataset.delete!==undefined)orders.splice(Number(btn.dataset.delete),1);
       renderForm();

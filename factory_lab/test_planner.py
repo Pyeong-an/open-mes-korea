@@ -27,6 +27,7 @@ class ScheduleTests(unittest.TestCase):
         for key in ("baseline", "optimized"):
             plan = result[key]
             stations = {}
+            staff = [0] * result["workers"]
             ready = [job["release"] for job in jobs]
             sequence = [0] * len(jobs)
             changeover = 0
@@ -43,6 +44,13 @@ class ScheduleTests(unittest.TestCase):
                 self.assertGreater(step["ready"], ready[i])
                 self.assertEqual(step["kind"], spec["kind"])
                 self.assertEqual(step["step"], sequence[i])
+                if staff:
+                    worker = step["worker"]
+                    self.assertIn(worker, range(len(staff)))
+                    self.assertGreaterEqual(step["start"], staff[worker])
+                    staff[worker] = step["end"]
+                else:
+                    self.assertIsNone(step["worker"])
                 change = result["changeover"] if previous and previous != family else 0
                 changeover += change
                 self.assertEqual(step["processing"] - step["start"], change)
@@ -98,6 +106,44 @@ class ScheduleTests(unittest.TestCase):
         self.assertNotEqual(first["slot"], second["slot"])
         self.assertEqual(plan["optimized"]["setup"], 0)
 
+    def test_one_worker_prevents_parallel_work_even_on_two_machines(self):
+        jobs = [order(0, 10), order(0, 10)]
+        for count in (1, 2):
+            plan = schedule(jobs, capacity={"feed": 2}, workers=count)
+            self.assert_feasible(plan, jobs)
+            for name in ("baseline", "optimized"):
+                first, second = plan[name]["timeline"][:2]
+                self.assertEqual(first["worker"], 0)
+                if count == 1:
+                    self.assertEqual(second["start"], first["end"])
+                    self.assertEqual(second["worker"], 0)
+                else:
+                    self.assertEqual(second["start"], first["start"])
+                    self.assertEqual(second["worker"], 1)
+
+    def test_staffing_demo_includes_changeovers_and_cross_machine_assignments(self):
+        jobs = [
+            order(0, 20, 600),
+            order(1, 10, 460),
+            order(2, 5, 160),
+            order(0, 8, 290),
+        ]
+        for count, late, delay, finish in (
+            (1, 3, 753, 954),
+            (2, 2, 92, 594),
+            (3, 1, 6, 556),
+            (4, 0, 0, 556),
+            (15, 0, 0, 556),
+        ):
+            plan = schedule(jobs, setup=15, workers=count)
+            self.assertEqual(plan["workers"], count)
+            self.assert_feasible(plan, jobs)
+            best = plan["optimized"]
+            self.assertEqual(best["late"], late)
+            self.assertEqual(best["tardiness"], delay)
+            self.assertEqual(best["makespan"], finish)
+        self.assertEqual(schedule(jobs), schedule(jobs, workers=0))
+
     def test_one_step_physical_travel_setup_and_release(self):
         jobs = [order(0, 2, 18, 0), order(1, 1, 30, 3)]
         for row in jobs:
@@ -123,10 +169,11 @@ class ScheduleTests(unittest.TestCase):
                 for _ in range(count)
             ]
             capacity = {"press": 3, "feed": 2, "pack": 2}
-            plan = schedule(jobs, setup=21, capacity=capacity)
+            options = dict(setup=21, capacity=capacity, workers=count % 4)
+            plan = schedule(jobs, **options)
             self.assert_feasible(plan, jobs)
             self.assertLessEqual(plan["candidates"], 721)
-            self.assertEqual(plan, schedule(jobs, setup=21, capacity=capacity))
+            self.assertEqual(plan, schedule(jobs, **options))
 
     def test_invalid_orders_rejected(self):
         for command in (
@@ -136,6 +183,10 @@ class ScheduleTests(unittest.TestCase):
             dict(action="schedule", orders=[None]),
             dict(action="schedule", orders=[order()] * 16),
             dict(action="schedule", orders=[order()], setup=False),
+            dict(action="schedule", orders=[order()], workers=True),
+            dict(action="schedule", orders=[order()], workers=1.5),
+            dict(action="schedule", orders=[order()], workers=-1),
+            dict(action="schedule", orders=[order()], workers=16),
             dict(action="schedule", orders=[order()], capacity={"feed": 0}),
             dict(action="schedule", orders=[order()], capacity={"unknown": 1}),
             dict(action="schedule", orders=[order(quantity=1.5)]),

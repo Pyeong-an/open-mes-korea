@@ -17,7 +17,9 @@
 .plOrder [data-delete]:hover{color:var(--red)}
 .plControls,.plActions{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
 .plControls label{margin-left:auto;display:flex;align-items:center;gap:8px}
+.plControls label+label{margin-left:0}
 #plFields .plControls input{margin:0;width:88px}
+#plFields .plControls select{margin:0;width:105px}
 #plExample{color:var(--muted)}
 #plMachines{margin-top:12px;padding:10px 14px;border-radius:9px;background:#f3f7fb}
 #plMachines summary{color:#2c526e;font-weight:600;cursor:pointer}
@@ -25,9 +27,10 @@
 .plGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 #plMachines .plGrid{margin-top:10px;grid-template-columns:repeat(6,minmax(0,1fr))}
 #plNotice{font-size:12px;color:#954206;flex:1;min-width:100px}
-#plSwitch{display:flex;gap:4px;padding:3px;border-radius:7px;width:fit-content;background:#eaf1f5}
-#plSwitch button{height:29px;padding:0 12px;font-size:12px;color:#43586b;border-radius:6px}
-#plSwitch button[aria-pressed=true]{color:white;background:#23455f}
+.plViews{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.plViews>div{display:flex;gap:4px;padding:3px;border-radius:7px;width:fit-content;background:#eaf1f5}
+.plViews button{height:29px;padding:0 12px;font-size:12px;color:#43586b;border-radius:6px}
+.plViews button[aria-pressed=true]{color:white;background:#23455f}
 .plStats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .plStats div{padding:12px;background:#eef7f6;border:1px solid #d5ebe6;border-radius:9px;overflow-wrap:anywhere}
 .plStats span{color:#4c706a;font-size:12px}
@@ -71,6 +74,7 @@
   .plOrder label:nth-of-type(2){grid-column:2}
   .plOrder [data-delete]{grid-column:5;grid-row:1}
   .plControls,.plActions{gap:7px;font-size:12px}
+  .plControls label{margin-left:0}
   .plControls .btn{padding:0 8px}
   #plMachines .plGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .plStats{grid-template-columns:repeat(2,minmax(0,1fr))}
