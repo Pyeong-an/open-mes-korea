@@ -35,6 +35,27 @@ class OrderGateway:
         finally:
             conn.close()
 
+    def save_experiment(self, run_id, name, target, rejected):
+        """Post only a finished local experiment, then verify the stored quantities."""
+        body = dict(run_id=run_id, product_name=name, target=target, rejected=rejected)
+        self.request("/lab/orders", body)
+        row = self.request("/lab/orders/" + run_id)
+        try:
+            work_id = str(UUID(str(row["work_order_id"])))
+            result_id = str(UUID(str(row["result_id"])))
+            core = self.request("/api/work_orders/" + work_id)["data"]
+            if (row["run_id"] != run_id or row["status"] != "completed"
+                    or row["product_name"] != name or row["target"] != target
+                    or row["good"] != target or row["rejected"] != rejected
+                    or row["defect_code"] != "SIM_NG" or core["status"] != "completed"
+                    or core["work_order_no"] != "LAB-" + run_id or core["id"] != work_id
+                    or Decimal(str(core["planned_quantity"])) != target):
+                raise ValueError()
+        except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
+            raise ReceiptError("설계 실험과 MES 실적이 일치하지 않습니다.") from exc
+        return dict(work_order_no=core["work_order_no"], result_id=result_id,
+                    product_name=name, good=target, rejected=rejected)
+
     def sync(self, order):
         # Never infer completion from a network acknowledgement alone. Check
         # the production result AND the ordinary core work-order endpoint.

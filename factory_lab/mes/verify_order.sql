@@ -12,6 +12,7 @@ DECLARE
     wo work_orders%ROWTYPE;
     op operations%ROWTYPE;
     result production_results%ROWTYPE;
+    item items%ROWTYPE;
     defect defect_records%ROWTYPE;
     ids uuid[];
     actions text[] := ARRAY[
@@ -26,6 +27,7 @@ BEGIN
     SELECT * INTO STRICT wo FROM work_orders
      WHERE work_order_no = 'LAB-' || current_setting('lab.run_id');
     SELECT * INTO STRICT op FROM operations WHERE work_order_id = wo.id;
+    SELECT * INTO STRICT item FROM items WHERE id = wo.item_id;
     SELECT * INTO STRICT result FROM production_results WHERE operation_id = op.id;
     IF wo.status <> 'completed' OR op.status <> 'completed'
        OR wo.planned_quantity <> n OR result.good_quantity <> n OR result.defect_quantity <> r THEN
@@ -36,7 +38,9 @@ BEGIN
 
     IF r > 0 THEN
         SELECT * INTO STRICT defect FROM defect_records WHERE production_result_id = result.id;
-        IF defect.defect_code <> 'VISION_NG' OR defect.quantity <> r THEN
+        IF defect.defect_code <> (CASE WHEN item.item_code LIKE 'LAB-STUDIO-%'
+                                      THEN 'SIM_NG' ELSE 'VISION_NG' END)
+           OR defect.quantity <> r THEN
             RAISE EXCEPTION 'Invalid defect record for result %', result.id;
         END IF;
         ids := array_append(ids, defect.id);

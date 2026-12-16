@@ -9,8 +9,8 @@ defmodule FactoryLab.Orders do
   alias OpenMes.Production.WorkOrder
 
   @actor "factory-lab"
-  @defect_code "VISION_NG"
   @item_code "LAB-ASSEMBLY"
+  @prefix "LAB-STUDIO-"
   @process_code "LAB-INSPECTION"
 
   def execute(run_id, command) do
@@ -23,7 +23,8 @@ defmodule FactoryLab.Orders do
 
       order =
         case {Repo.get_by(WorkOrder, work_order_no: number), command} do
-          {nil, {:create, target}} -> start(number, target)
+          {nil, {:create, target}} -> start(number, target, @item_code, "가상 조립품")
+          {nil, {:studio, target, name, _}} -> start(number, target, studio_code(name), name)
           {nil, _} -> Repo.rollback(:not_found)
           {existing, _} -> existing
         end
@@ -33,12 +34,17 @@ defmodule FactoryLab.Orders do
     end)
   end
 
-  defp start(number, target) do
+  defp studio_code(name) do
+    hash = :crypto.hash(:sha256, name) |> Base.encode16() |> binary_part(0, 20)
+    @prefix <> hash
+  end
+
+  defp start(number, target, code, name) do
     item =
-      Repo.get_by(Item, item_code: @item_code) ||
+      Repo.get_by(Item, item_code: code) ||
         must(
           MasterData.create_item(
-            %{item_code: @item_code, name: "가상 조립품", item_type: "product", unit: "EA"},
+            %{item_code: code, name: name, item_type: "product", unit: "EA"},
             @actor
           )
         )
@@ -61,7 +67,14 @@ defmodule FactoryLab.Orders do
   end
 
   defp apply_command(data, :show), do: data
-  defp apply_command(%{target: n} = data, {:create, n}), do: data
+  defp apply_command(%{target: n, item_code: @item_code} = data, {:create, n}), do: data
+
+  # Studio experiments are local until explicitly published to this lab.
+  # The complete order and final result commit together in the outer transaction.
+  defp apply_command(%{target: n, product_name: name} = data, {:studio, n, name, ng}) do
+    if data.item_code != studio_code(name), do: Repo.rollback(:conflict)
+    apply_command(data, {:complete, n, ng})
+  end
 
   defp apply_command(%{status: "completed", good: n, rejected: r} = data, {:complete, n, r}),
     do: data
@@ -80,7 +93,7 @@ defmodule FactoryLab.Orders do
     result = must(Production.create_production_result(attrs, @actor))
 
     if rejected > 0 do
-      defect = %{production_result_id: result.id, defect_code: @defect_code, quantity: rejected}
+      defect = %{production_result_id: result.id, defect_code: data.defect_code, quantity: rejected}
       must(Production.record_defect(defect, @actor))
     end
 
@@ -93,10 +106,14 @@ defmodule FactoryLab.Orders do
 
   # Refuse to overwrite or silently accept an externally modified order.
   defp read_back(order, run_id) do
-    with %{item_code: @item_code} <- MasterData.get_item(order.item_id),
+    with %{item_code: code, name: name} <- MasterData.get_item(order.item_id),
+         true <- code == @item_code or code == studio_code(name),
          [op] <- Production.list_operations(order.id),
          %{process_code: @process_code} <- MasterData.get_process(op.process_id) do
       data = %{
+        item_code: code,
+        product_name: name,
+        defect_code: if(code == @item_code, do: "VISION_NG", else: "SIM_NG"),
         run_id: run_id,
         work_order_no: order.work_order_no,
         work_order_id: order.id,
@@ -117,7 +134,7 @@ defmodule FactoryLab.Orders do
           rejected = count(result.defect_quantity)
           defects = Production.list_defect_records(result.id)
 
-          unless good == data.target and valid_defects?(defects, rejected),
+          unless good == data.target and valid_defects?(defects, rejected, data.defect_code),
             do: Repo.rollback(:conflict)
 
           %{data | result_id: result.id, good: good, rejected: rejected}
@@ -130,12 +147,12 @@ defmodule FactoryLab.Orders do
     end
   end
 
-  defp valid_defects?([], 0), do: true
+  defp valid_defects?([], 0, _), do: true
 
-  defp valid_defects?([%{defect_code: @defect_code, quantity: qty}], n),
+  defp valid_defects?([%{defect_code: code, quantity: qty}], n, code) when n > 0,
     do: Decimal.equal?(qty, n)
 
-  defp valid_defects?(_, _), do: false
+  defp valid_defects?(_, _, _), do: false
 
   defp count(value) do
     if Decimal.integer?(value), do: Decimal.to_integer(value), else: Repo.rollback(:conflict)

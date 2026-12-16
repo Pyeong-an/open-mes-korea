@@ -4,6 +4,14 @@ defmodule FactoryLab.OrderController do
 
   def create(conn, _) do
     case conn.body_params do
+      %{"run_id" => id, "target" => target, "product_name" => name, "rejected" => ng} = body
+      when map_size(body) == 4 and is_binary(name) and target in 1..10_000 and ng in 0..100_000 ->
+        if String.trim(name) != "" and String.length(name) <= 30 do
+          execute(conn, id, {:studio, target, name, ng})
+        else
+          invalid(conn)
+        end
+
       %{"run_id" => id, "target" => target} = body
       when map_size(body) == 2 and target in 1..100_000 ->
         execute(conn, id, {:create, target})
