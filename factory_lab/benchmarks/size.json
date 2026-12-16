@@ -1,0 +1,469 @@
+{
+  "baseline": "939762318e57dcf2051f0bc867eea6ce67c8d755",
+  "current": "36e23d6350f4bcd5f8f95ab81e7e26773cd91867",
+  "zip_bytes": {
+    "baseline": 158630,
+    "standard": 142626,
+    "compact": 131631
+  },
+  "windows": {
+    "runs": 7,
+    "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+    "archives": {
+      "baseline": "afafa696f3cb140e052bed6aaa4d8cea6eb4655b140a1a2aa9965471467afcf9",
+      "current": "0bbda5534a56ed4a59a6efafbc12dc65b1beb0f34b2030321986a4a1594434db"
+    },
+    "medians": {
+      "baseline": {
+        "ready": {
+          "WorkingSet64": 28876800,
+          "PeakWorkingSet64": 28876800,
+          "PrivateMemorySize64": 17207296
+        },
+        "studio": {
+          "WorkingSet64": 29356032,
+          "PeakWorkingSet64": 29380608,
+          "PrivateMemorySize64": 17518592
+        },
+        "production": {
+          "WorkingSet64": 29536256,
+          "PeakWorkingSet64": 29589504,
+          "PrivateMemorySize64": 17682432
+        },
+        "trace_10000": {
+          "WorkingSet64": 29704192,
+          "PeakWorkingSet64": 30330880,
+          "PrivateMemorySize64": 18219008
+        },
+        "replay_6000": {
+          "WorkingSet64": 32555008,
+          "PeakWorkingSet64": 34582528,
+          "PrivateMemorySize64": 21172224
+        }
+      },
+      "current": {
+        "ready": {
+          "WorkingSet64": 28979200,
+          "PeakWorkingSet64": 28979200,
+          "PrivateMemorySize64": 17309696
+        },
+        "studio": {
+          "WorkingSet64": 29396992,
+          "PeakWorkingSet64": 29421568,
+          "PrivateMemorySize64": 17440768
+        },
+        "production": {
+          "WorkingSet64": 29548544,
+          "PeakWorkingSet64": 29573120,
+          "PrivateMemorySize64": 17747968
+        },
+        "trace_10000": {
+          "WorkingSet64": 29560832,
+          "PeakWorkingSet64": 30240768,
+          "PrivateMemorySize64": 18214912
+        },
+        "replay_6000": {
+          "WorkingSet64": 32399360,
+          "PeakWorkingSet64": 33517568,
+          "PrivateMemorySize64": 20877312
+        }
+      }
+    },
+    "verified": {
+      "assets": 12,
+      "advances": 32,
+      "tick": 113498,
+      "trace_sha256": "5fb4fb16ae37fb471d3c7550e5cc4f6de8077e8a6a0705d2f2bd85e502aa4eff",
+      "replay_sha256": "fa2148f0b58204510848aba602b03dedf6026307b6fa902da62b81b7c25bc5e1"
+    },
+    "peak_working_sets": {
+      "baseline": [
+        34582528,
+        34443264,
+        34668544,
+        34660352,
+        34390016,
+        34623488,
+        34504704
+      ],
+      "current": [
+        32755712,
+        33390592,
+        33644544,
+        33107968,
+        33599488,
+        33517568,
+        33546240
+      ]
+    }
+  },
+  "docker": {
+    "open-mes-factory-lab-mes:latest": {
+      "id": "sha256:3223b1a8f1d0add96739e0b2dc531946e887b8490aae0e8b31d9fc2ca20f8a26",
+      "image_bytes": 72823168,
+      "otp": "28",
+      "elixir": "1.18.4",
+      "schedulers": 2,
+      "frame_bytes": 3843,
+      "rows": 9000,
+      "trace_bytes": 55397,
+      "passes": 200,
+      "gzip_bytes": 6748,
+      "ready": {
+        "binary": 190180,
+        "code": 10022059,
+        "processes_used": 15197364,
+        "total": 52472780
+      },
+      "after_gc": {
+        "binary": 190836,
+        "code": 10022059,
+        "processes_used": 15172368,
+        "total": 52451736
+      },
+      "validate": {
+        "samples": 20,
+        "sha256": "7ca36a66c3ed7e58c1abc212d0c88e280ea55ef7cd1a0ab3c73aa4bdee3be39a",
+        "median_us": 376336.5,
+        "median_reductions": 70226640.5,
+        "median_erts_bytes": 53661324,
+        "max_sampled_erts_bytes": 54051576
+      },
+      "trace": {
+        "samples": 20,
+        "sha256": "ed7955e3a960037ed2f96bcc7abbb0e8a9c5d4edaf515bd5f148b0c3e3e1ac3b",
+        "median_us": 3820.5,
+        "median_reductions": 1603568,
+        "median_erts_bytes": 52989260,
+        "max_sampled_erts_bytes": 53369128
+      }
+    },
+    "factory-lab:size-test-9397623": {
+      "id": "sha256:ea970059add17cc1076466c2a5a250a91541a0f0680c1e18b79595c2d32b077e",
+      "image_bytes": 27962454,
+      "otp": "28",
+      "elixir": "1.18.4",
+      "schedulers": 2,
+      "frame_bytes": 3843,
+      "rows": 9000,
+      "trace_bytes": 55397,
+      "passes": 200,
+      "gzip_bytes": 6748,
+      "ready": {
+        "binary": 190316,
+        "code": 10022063,
+        "processes_used": 15381188,
+        "total": 52655876
+      },
+      "after_gc": {
+        "binary": 190944,
+        "code": 10022063,
+        "processes_used": 15356180,
+        "total": 52633800
+      },
+      "validate": {
+        "samples": 20,
+        "sha256": "7ca36a66c3ed7e58c1abc212d0c88e280ea55ef7cd1a0ab3c73aa4bdee3be39a",
+        "median_us": 364439.5,
+        "median_reductions": 70226888,
+        "median_erts_bytes": 53853220,
+        "max_sampled_erts_bytes": 54058640
+      },
+      "trace": {
+        "samples": 20,
+        "sha256": "ed7955e3a960037ed2f96bcc7abbb0e8a9c5d4edaf515bd5f148b0c3e3e1ac3b",
+        "median_us": 3964,
+        "median_reductions": 1603568,
+        "median_erts_bytes": 53162780,
+        "max_sampled_erts_bytes": 53365040
+      }
+    }
+  },
+  "allocation_method": "[baseline, compact] pairs. 11 repetitions per build, repeated with launch order reversed. Wall ms are the average of both medians. Peaks and retained bytes are the average of two independent allocation measurements.",
+  "allocations": {
+    "server_import": {
+      "peak": [
+        6889639.5,
+        6850762.5
+      ],
+      "live": [
+        4433795,
+        4424184.5
+      ]
+    },
+    "sensor_profiles": {
+      "sha256": "f09e7a41b565e44d032fd1b135854283d33644f989f3f38c00c65bef5c0a7d17",
+      "ms": [
+        21.3524,
+        20.70255
+      ],
+      "peak": [
+        343238,
+        343238
+      ],
+      "live": [
+        270522,
+        270522
+      ]
+    },
+    "line_600": {
+      "sha256": "bcb387ccae821ddbf1c6220c43e67244dd19b76e3b72c71bb5cd2b61f7ff390e",
+      "ms": [
+        42.1212,
+        44.0445
+      ],
+      "peak": [
+        136970,
+        136970
+      ],
+      "live": [
+        122198,
+        122198
+      ]
+    },
+    "sensor_csv": {
+      "sha256": "bcb387ccae821ddbf1c6220c43e67244dd19b76e3b72c71bb5cd2b61f7ff390e",
+      "ms": [
+        4.3284,
+        4.32355
+      ],
+      "peak": [
+        341237,
+        341237
+      ],
+      "live": [
+        175052,
+        175052
+      ]
+    },
+    "parallel_10000": {
+      "sha256": "c5776005589d1cc0d16ba4613e607c1bf976a00d0c1483985d3aa7d2ca421aea",
+      "ms": [
+        47.38115,
+        53.71575
+      ],
+      "peak": [
+        86502,
+        86502
+      ],
+      "live": [
+        55912,
+        55912
+      ]
+    },
+    "restore_3000": {
+      "sha256": "5f9f25f14462ad6ca7a499fcb4849896f135d230fd2907210e902b8223aba105",
+      "ms": [
+        15.29625,
+        16.24595
+      ],
+      "peak": [
+        96028,
+        96028
+      ],
+      "live": [
+        39629,
+        39629
+      ]
+    },
+    "restore_receipts_3000": {
+      "sha256": "a7c79f66767d76291452a66729188fc98113e08957720c79564ba6fa9dafdd9b",
+      "ms": [
+        10.4977,
+        12.0798
+      ],
+      "peak": [
+        124630,
+        124630
+      ],
+      "live": [
+        73009,
+        73009
+      ]
+    },
+    "parse_6000": {
+      "sha256": "9b210795b26cde507ab7a7c12269d9f06f0ff82dde7b9e9e8146f10bff049fc2",
+      "ms": [
+        33.7622,
+        35.1041
+      ],
+      "peak": [
+        3490912,
+        3490962
+      ],
+      "live": [
+        2886639,
+        2886639
+      ]
+    },
+    "replay_http_6000": {
+      "sha256": "221ea08f93a163d05ea904ab26f9730ee2f828730309652e0f8db465ca031b57",
+      "ms": [
+        46.5002,
+        48.9297
+      ],
+      "peak": [
+        4206836.5,
+        3492659
+      ],
+      "live": [
+        119631.5,
+        119636
+      ]
+    },
+    "trace_http_10000": {
+      "sha256": "fd4ec3be08cce79f8bb1d037ab0624055d6a821d3aecc2ec614a964cbe1bda1a",
+      "ms": [
+        33.97435,
+        34.91605
+      ],
+      "peak": [
+        954697,
+        954697
+      ],
+      "live": [
+        131841,
+        131841
+      ]
+    },
+    "lots_http_10000": {
+      "sha256": "c545838f554988c8ff6d9163ef986c5ade059c48670ab69c9d6029e94e9f78ca",
+      "ms": [
+        33.38235,
+        32.00115
+      ],
+      "peak": [
+        3242637,
+        3242637
+      ],
+      "live": [
+        113513,
+        113513
+      ]
+    }
+  },
+  "alternate_method": "Pairs [baseline, compact] in isolated interpreters. Alternate ABBA within each workload. Repeat with process launch order reversed. Sum of two process CPU totals, mean of two medians for each workload. Overall ms sums the 10 per-workload values.",
+  "alternate": {
+    "runs": 64,
+    "ms": [
+      795.05985,
+      770.0494
+    ],
+    "cpu_ms": [
+      49078.12,
+      47328.1
+    ],
+    "cases": {
+      "washer_10000": {
+        "ms": [
+          22.239,
+          22.46555
+        ],
+        "cpu_ms": [
+          1343.75,
+          1437.5
+        ],
+        "sha256": "6c4cc6d7bc016d19b75ffc5b8f54a67a032b8740dc49564a18ebf1d1e40a3af1"
+      },
+      "press_150s_1000": {
+        "ms": [
+          2.3093,
+          2.2682
+        ],
+        "cpu_ms": [
+          93.76,
+          140.62
+        ],
+        "sha256": "408ed9473bc51538f72dd8b53b9b3ddbc80d7d0d3913f0aab67e39206b08f176"
+      },
+      "shared_vehicle_800": {
+        "ms": [
+          19.05765,
+          19.14815
+        ],
+        "cpu_ms": [
+          1203.13,
+          1187.5
+        ],
+        "sha256": "0020bcefb3885f0eb3836c842c85d48ebd4a1d4e59737441877a51da240d27e2"
+      },
+      "parallel_1200": {
+        "ms": [
+          4.57775,
+          4.4025
+        ],
+        "cpu_ms": [
+          234.38,
+          250
+        ],
+        "sha256": "8be2c31aa6b65d451edf2a5046cf48927145541cf7698a066c3b17fb8ca590bc"
+      },
+      "camera_100": {
+        "ms": [
+          155.0338,
+          151.2874
+        ],
+        "cpu_ms": [
+          9781.24,
+          9453.12
+        ],
+        "sha256": "b02afec19dd525f98204ff2c3653cc7a5f7352465a40e7f3bdceb06482f60c05"
+      },
+      "stockout_year": {
+        "ms": [
+          0.0995,
+          0.0971
+        ],
+        "cpu_ms": [
+          0,
+          15.62
+        ],
+        "sha256": "8bbf99afa43893ffcad41c322145301d05afc6cf3a56d27734c929b6fa2706a9"
+      },
+      "schedule_6": {
+        "ms": [
+          25.7028,
+          25.62595
+        ],
+        "cpu_ms": [
+          1593.74,
+          1593.74
+        ],
+        "sha256": "5c9ec0f6f0b18567721ff78236dbf5c4781bb2ef35b58d4737ec6d72a439d351"
+      },
+      "layouts_1000": {
+        "ms": [
+          55.1204,
+          55.5859
+        ],
+        "cpu_ms": [
+          3390.62,
+          3453.12
+        ],
+        "sha256": "6ccff88caf4bd7657c5d0828781a8681b030b30b53423cbcfcbec48aabd7f649"
+      },
+      "sensors_1200": {
+        "ms": [
+          73.2271,
+          73.4544
+        ],
+        "cpu_ms": [
+          4562.5,
+          4625
+        ],
+        "sha256": "9fe215ca97a2e7c9428771d606ad87814408a44e7a974303a3294dc226b1c132"
+      },
+      "inspection_103": {
+        "ms": [
+          437.69255,
+          415.71425
+        ],
+        "cpu_ms": [
+          26875,
+          25171.88
+        ],
+        "sha256": "c5ce91df287a67c2646896d4f23cc8041b7cbf2c9922531ad132f73f8d5ecd53"
+      }
+    }
+  }
+}

@@ -30,6 +30,7 @@ python factory_lab/server.py --mes
 
 - Compose는 MES를 `http://127.0.0.1:4100`에만 공개하고 DB 포트를 호스트에 열지 않는다. 기본 인증 헤더는 `Authorization: Bearer dev-device-token`이다. 이 예제 토큰은 로컬 실험에서만 사용한다. 바꾸려면 Compose와 Python 실행 전에 같은 `INGEST_DEVICE_TOKENS`를 설정한다. 송신기와 `GET /ingest/health` 상태 검사는 쉼표로 구분된 첫 토큰을 쓴다.
 - [Dockerfile](Dockerfile)은 이미지 안에만 [실험용 확장](extension.ex)과 수집 설정을 추가한다. `RouterMount`가 컴파일할 때 `/lab`과 `/ingest` 경로를 등록한다. 이전 이미지에서 업데이트할 때는 위 `--build` 명령으로 다시 빌드한다.
+- 최종 이미지는 Debian 13에서 준비한 실행 파일과 연결 라이브러리, 인증서, 시간대, UTF-8 로캘과 라이선스 안내를 담는다. 실행 계정은 `nobody`다. 패키지 관리자와 네이티브 디버그 정보는 제외되므로 추가 진단이 필요하면 빌드 단계의 도구를 사용한다. 릴리스나 시작 명령을 변경할 때는 `Dockerfile`에 필요한 명령과 동적으로 불러오는 라이브러리가 모두 있는지 확인한다. [크기와 성능 검증](../SIZE.md)에는 별도 DB와 메모리 측정 조건이 정리돼 있다.
 - 컨테이너는 Phoenix 시작 전에 `OpenMes.Release.migrate()`를 실행한다. [전용 마이그레이션](20261216000000_create_lab_records.exs)은 `factory_lab_frames`에 실행 ID·틱별 영수증 해시를, `factory_lab_traces`에 실행별 LOT 보고서·해시·포장 공정 ID를 저장할 테이블을 추가한다. 기존 EXT-1 측정값의 영수증을 소급 생성하지 않는다. 이 마이그레이션은 실험용 DB에만 적용한다.
 
 ## 중단 후 이어하기
