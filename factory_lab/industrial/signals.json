@@ -1,0 +1,132 @@
+{
+  "source_md5": {
+    "production_raw.xlsx": "d9c095d5eba8706ac7dda92af63f5c35",
+    "Machines_Data.csv": "8fc01208d8c8f13e05805c8dda11c94e"
+  },
+  "production": {
+    "summary_rows": 59,
+    "summary_days": 56,
+    "unbalanced_summary_rows_over_1s": 16,
+    "monitored_hours": 238.6546,
+    "summary_pause_hours": 137.5644,
+    "events": 1388,
+    "event_days": 55,
+    "overlapping_events": 10,
+    "event_sum_hours": 131.9005,
+    "event_union_hours": 131.678,
+    "common_days": 54,
+    "common_days_with_gap_over_1s": 24,
+    "duration_seconds": {
+      "p10": 59.998,
+      "p50": 90.032,
+      "p90": 390.0326
+    },
+    "under_60s": 152,
+    "at_least_600s": 94
+  },
+  "bearings": {
+    "windows": 21645,
+    "adjacent_pairs_same_state": 21638,
+    "pairs_sharing_two_readings": 21638,
+    "states": {
+      "1": {
+        "windows": 3294,
+        "windows_with_a_rms_gt_peak": 0,
+        "window_median_v_rms_mm_s": {
+          "p10": 1.0007,
+          "p50": 1.0496,
+          "p90": 1.0971
+        },
+        "window_median_temperature_column_raw": {
+          "p10": 25.1974,
+          "p50": 25.8538,
+          "p90": 27.356
+        }
+      },
+      "2": {
+        "windows": 2634,
+        "windows_with_a_rms_gt_peak": 0,
+        "window_median_v_rms_mm_s": {
+          "p10": 0.6957,
+          "p50": 0.7338,
+          "p90": 0.7677
+        },
+        "window_median_temperature_column_raw": {
+          "p10": 25.8,
+          "p50": 26.7,
+          "p90": 27.2
+        }
+      },
+      "3": {
+        "windows": 2635,
+        "windows_with_a_rms_gt_peak": 0,
+        "window_median_v_rms_mm_s": {
+          "p10": 0.6869,
+          "p50": 0.7254,
+          "p90": 0.7715
+        },
+        "window_median_temperature_column_raw": {
+          "p10": 26.2,
+          "p50": 26.7,
+          "p90": 27.4577
+        }
+      },
+      "4": {
+        "windows": 3130,
+        "windows_with_a_rms_gt_peak": 3130,
+        "window_median_v_rms_mm_s": {
+          "p10": 0.7562,
+          "p50": 0.831,
+          "p90": 0.9038
+        },
+        "window_median_temperature_column_raw": {
+          "p10": 7.0627,
+          "p50": 7.5405,
+          "p90": 8.0377
+        }
+      },
+      "5": {
+        "windows": 4617,
+        "windows_with_a_rms_gt_peak": 4617,
+        "window_median_v_rms_mm_s": {
+          "p10": 0.7772,
+          "p50": 0.8071,
+          "p90": 0.83
+        },
+        "window_median_temperature_column_raw": {
+          "p10": 4.2824,
+          "p50": 5.1968,
+          "p90": 5.833
+        }
+      },
+      "6": {
+        "windows": 3670,
+        "windows_with_a_rms_gt_peak": 3670,
+        "window_median_v_rms_mm_s": {
+          "p10": 0.7018,
+          "p50": 0.7248,
+          "p90": 0.7427
+        },
+        "window_median_temperature_column_raw": {
+          "p10": 4.5865,
+          "p50": 4.9178,
+          "p90": 5.2914
+        }
+      },
+      "7": {
+        "windows": 1665,
+        "windows_with_a_rms_gt_peak": 1665,
+        "window_median_v_rms_mm_s": {
+          "p10": 1.0691,
+          "p50": 1.1072,
+          "p90": 1.1445
+        },
+        "window_median_temperature_column_raw": {
+          "p10": 5.9526,
+          "p50": 6.1995,
+          "p90": 6.5222
+        }
+      }
+    }
+  }
+}
