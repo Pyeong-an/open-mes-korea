@@ -1,9 +1,8 @@
 """A configurable, discrete-time line for the Factory Lab layout editor.
 
 One material kit becomes one piece. Processing follows the station list.
-Each adjacent pair of locations has a dedicated single-load shuttle that
-travels one grid unit per second, rounded up to whole ticks per leg. Routes
-are independent straight lines without obstacle or collision modelling.
+The default uses independent shuttles. Optional operations add an exclusive
+shared vehicle or crossing locks, shifts, repair, FIFO lots and reinspection.
 """
 
 import math
@@ -11,6 +10,10 @@ import random
 import re
 from collections import deque
 
+if __package__:
+    from .plant_ops import Operations, configure
+else:
+    from plant_ops import Operations, configure
 
 KINDS = ("feed", "cut", "press", "assemble", "inspect", "pack")
 INBOUND, OUTBOUND = (-1, 3), (10, 3)
@@ -108,7 +111,7 @@ def validate(config):
                              kind=row["kind"], x=x, y=y, kw=kw,
                              cycle=_integer(row.get("cycle"), 1, 300, "작업 시간"),
                              buffer=_integer(row.get("buffer"), 1, 50, "대기 공간")))
-    return dict(product=_identifier(config.get("product"), "제품"),
+    result = dict(product=_identifier(config.get("product"), "제품"),
                 name=_name(config.get("name"), "제품"), stations=stations, materials=materials,
                 target=_integer(config.get("target"), 1, 10_000, "목표 수량"),
                 seed=_integer(config.get("seed"), 0, 2**31 - 1, "시드"),
@@ -117,6 +120,9 @@ def validate(config):
                 labor_per_hour=_integer(config.get("labor_per_hour"), 0, 10_000_000, "시간당 인건비"),
                 power_per_kwh=_integer(config.get("power_per_kwh"), 0, 100_000, "전력 단가"),
                 scrap_cost=_integer(config.get("scrap_cost"), 0, 10_000_000, "불량 처리비"))
+    if "ops" in config:
+        result["ops"] = configure(config["ops"], stations, materials)
+    return result
 
 
 class _Shuttle:
@@ -140,7 +146,7 @@ class _Shuttle:
 
 
 class Plant:
-    """Single order. The clock freezes during stockouts and after final shipment."""
+    """Single serial order. Use an ops config to model the elapsed calendar."""
 
     def __init__(self, config):
         self.config = cfg = validate(config)
@@ -163,7 +169,18 @@ class Plant:
         self.events = deque(maxlen=50)
         self.status = "running"
         self._log(f'{cfg["name"]} · 양품 {self.target}개 생산 지시')
+        self.ops = Operations(self) if "ops" in cfg else None
+        if self.ops:
+            self.ops.due(self)
         self._stock_status()
+
+    def operate(self, command):
+        if not self.ops or self.status == "completed":
+            raise ValueError("운영 설정을 적용한 생산 중에만 사용할 수 있습니다.")
+        self.ops.command(self, command)
+
+    def lot_report(self):
+        return self.ops.trace(self) if self.ops else None
 
     def _log(self, message, kind="system"):
         self.events.appendleft(dict(tick=self.tick, message=message, kind=kind))
@@ -179,15 +196,20 @@ class Plant:
         return [m["stock"] + n - self.started * m["per_unit"]
                 for m, n in zip(self.materials, self.received)]
 
+    def starved(self):
+        return self.started == self.good + self.rejected and self.started == self._supply and self.good < self.target
+
     def _stock_status(self):
         # Drain the whole line before freezing. In-flight parts might be rejected.
-        if self.started == self.good + self.rejected and self.started == self._supply:
+        if self.ops and self.ops.hold:
+            self.status = "waiting"
+        elif self.starved() and not (self.ops and self.ops.receipts):
             if self.status != "waiting":
                 self._log("자재 부족 · 입고 대기", "warning")
             self.status = "waiting"
         elif self.status == "waiting":
             self.status = "running"
-            self._log("자재 확보 · 생산 재개", "normal")
+            self._log("작업 재개" if self.ops else "자재 확보 · 생산 재개", "normal")
 
     def receive(self, index, qty):
         if self.status == "completed":
@@ -196,6 +218,9 @@ class Plant:
         _integer(qty, 1, 100_000_000, "입고량")
         if self.stock[index] + qty > 100_000_000:
             raise ValueError("자재 재고 한도를 초과합니다.")
+        if self.ops:
+            self.ops.check_stock(self, index, qty)
+            self.ops.record_lot(index, qty, self.tick)
         self.received[index] += qty
         self._supply = self._total_kits()
         self._log(f'{self.materials[index]["name"]} {qty}개 입고')
@@ -208,6 +233,8 @@ class Plant:
         if qty is None:
             qty = available
         self.shipped += _integer(qty, 1, available, "출하량")
+        if self.ops:
+            self.ops.record_shipment(self, qty)
         self._log(f"완제품 {qty}개 출하", "normal")
         if self.shipped == self.target:
             self.status = "completed"
@@ -218,6 +245,10 @@ class Plant:
         if (self.links[0].direction or self.started - self.rejected >= self.target
                 or self.started >= self._supply or self.queue[0] >= self.stations[0]["buffer"]):
             return False
+        if self.ops:
+            if not self.ops.reserve(0):
+                return False
+            self.ops.dispatch(self.links[0])
         self.started += 1
         self.links[0].direction = 1
         if self.started == 1:
@@ -249,14 +280,30 @@ class Plant:
         """
         if type(seconds) is not int or seconds < 0:
             raise ValueError("진행 시간은 0 이상인 정수여야 합니다.")
+        ops = self.ops
         work, queue, links, stations = self.work, self.queue, self.links, self.stations
         count = len(work)
         downstream_first = range(count - 1, -1, -1)
         dt = 1
         while seconds and self.status == "running":
+            if ops:
+                limit = ops.limit(self.tick, seconds)
+                idle = self.starved()
+                if idle or ops.off(self.tick):
+                    # Calendar time and staff time continue separately. No
+                    # machine or shuttle moves while the shift is closed.
+                    ops.account(self, limit, idle)
+                    self.tick += limit
+                    seconds -= limit
+                    ops.boundary(self)
+                    dt = 1
+                    continue
+                dt = min(dt, limit)
             # A newly dispatched raw kit may arrive before the next known event.
-            if self._feed() and links[0].duration < dt:
-                dt = links[0].duration
+            if self._feed():
+                dt = min(dt, links[0].duration - links[0].position)
+            if ops:
+                ops.account(self, dt, False)
             self.tick += dt
             seconds -= dt
             next_dt = seconds
@@ -264,15 +311,20 @@ class Plant:
             for dest, link in enumerate(links):
                 if not link.direction:
                     continue
-                link.elapsed += dt
+                link.elapsed += max(0, dt + link.position) if link.position < 0 else dt
                 link.position += link.direction * dt
                 if link.position == link.duration:
-                    link.direction = -1
+                    if ops:
+                        ops.arrive(link)
+                    else:
+                        link.direction = -1
                     if dest < count:
                         queue[dest] += 1
                     else:
                         delivered = True
-                elif not link.position:
+                    if not link.direction:
+                        continue
+                elif not link.position and link.direction < 0:
                     link.direction = 0
                     continue
                 eta = link.duration - link.position if link.direction > 0 else link.position
@@ -282,22 +334,40 @@ class Plant:
             # Downstream machines free buffer slots before upstream dispatch.
             # New work starts at zero so it cannot finish in this same tick.
             for i in downstream_first:
+                if ops and i in ops.blocked:
+                    continue
                 cycle = stations[i]["cycle"]
                 value = work[i]
                 if value is not None and value < cycle:
                     self.busy[i] += dt
                     value += dt
                     if value == cycle:
-                        self.cycles[i] += 1
-                        if i == self.gate and self._reject():
-                            value = None
+                        if not (ops and i == self.gate and ops.reworking):
+                            self.cycles[i] += 1
+                            if ops:
+                                ops.cycle_end(self, i)
+                        if i == self.gate:
+                            if ops:
+                                decision = ops.inspect(self)
+                                if decision == "scrap":
+                                    value = None
+                                elif decision == "rework":
+                                    value = -ops.cfg["rework_time"]
+                            elif self._reject():
+                                value = None
+                if ops and (i in ops.blocked or (i == self.gate and ops.hold)):
+                    work[i] = value
+                    continue
                 outgoing = links[i + 1]
                 if (value == cycle and not outgoing.direction
-                        and (i + 1 == count or queue[i + 1] < stations[i + 1]["buffer"])):
+                        and (i + 1 == count or queue[i + 1] < stations[i + 1]["buffer"])
+                        and (not ops or ops.reserve(i + 1))):
+                    if ops:
+                        ops.dispatch(outgoing)
                     outgoing.direction = 1
                     value = None
-                    if outgoing.duration < next_dt:
-                        next_dt = outgoing.duration
+                    if outgoing.duration - outgoing.position < next_dt:
+                        next_dt = outgoing.duration - outgoing.position
                 if value is None and queue[i]:
                     queue[i] -= 1
                     value = 0
@@ -306,6 +376,10 @@ class Plant:
                 work[i] = value
 
             # Keep simultaneous event logs in their original order.
+            if ops:
+                ops.boundary(self)
+                if dt == limit and seconds:
+                    next_dt = 1
             if delivered:
                 self.good += 1
                 if self.good == 1:
@@ -323,8 +397,11 @@ class Plant:
         material = self.started * sum(m["cost"] * m["per_unit"] for m in self.materials)
         kwh = sum(t * s["kw"] for s, t in zip(self.stations, self.busy)) / 3600
         energy = math.floor(kwh * cfg["power_per_kwh"] + 0.5)
-        labor = (self.tick * cfg["labor_per_hour"] + 1800) // 3600
+        paid = self.ops.paid_time if self.ops else self.tick
+        labor = (paid * cfg["labor_per_hour"] + 1800) // 3600
         scrap = self.rejected * cfg["scrap_cost"]
+        if self.ops:
+            scrap += len(self.ops.reworked) * self.ops.cfg["rework_cost"]
         total = material + energy + labor + scrap
         sales = self.shipped * cfg["price"]
         profit = sales - total
@@ -335,8 +412,20 @@ class Plant:
 
     def _station(self, i, spec):
         work = self.work[i]
+        progress = (work or 0) / spec["cycle"]
+        if self.ops and i == self.gate and self.ops.reworking:
+            extra = self.ops.cfg["rework_time"]
+            progress = (work + extra) / (spec["cycle"] + extra)
         if self.status == "completed":
             state = "done"
+        elif self.ops and i == self.gate and self.ops.hold:
+            state = "hold"
+        elif self.ops and self.ops.off(self.tick):
+            state = "off"
+        elif self.ops and i in self.ops.blocked:
+            state = "down"
+        elif self.ops and i == self.gate and self.ops.reworking:
+            state = "rework"
         elif work is not None:
             state = "blocked" if work == spec["cycle"] else "busy"
         elif self.started - self.rejected == self.target and self.cycles[i] == (
@@ -344,7 +433,7 @@ class Plant:
             state = "idle"
         else:
             state = "starved"
-        return dict(spec, state=state, progress=(work or 0) / spec["cycle"],
+        return dict(spec, state=state, progress=progress,
                     queue=self.queue[i], cycles=self.cycles[i],
                     utilization=round(self.busy[i] * 100 / self.tick, 1) if self.tick else 0)
 
@@ -358,10 +447,13 @@ class Plant:
             for i, m in enumerate(self.materials)
         ]
         stations = [self._station(i, s) for i, s in enumerate(self.stations)]
-        transfers = [link.snapshot(len(stations) - 1) for link in self.links
-                     if self.status == "running" and link.direction]
-        distance = sum(link.elapsed * link.length / link.duration for link in self.links)
-        return dict(tick=self.tick, status=self.status, target=self.target, started=self.started,
+        if self.ops:
+            transfers, distance = self.ops.transfers(self)
+        else:
+            transfers = [link.snapshot(len(stations) - 1) for link in self.links
+                         if self.status == "running" and link.direction]
+            distance = sum(link.elapsed * link.length / link.duration for link in self.links)
+        result = dict(tick=self.tick, status=self.status, target=self.target, started=self.started,
                     inspected=self.inspected, good=self.good, rejected=self.rejected,
                     finished=self.good - self.shipped, shipped=self.shipped,
                     wip=self.started - self.good - self.rejected, extra=max(0, self.started - self.target),
@@ -369,3 +461,6 @@ class Plant:
                     route_length=round(sum(link.length for link in self.links), 2),
                     distance=round(distance, 2), transfers=transfers,
                     events=[event.copy() for event in self.events], economics=self._economics())
+        if self.ops:
+            result["ops"] = self.ops.snapshot(self)
+        return result

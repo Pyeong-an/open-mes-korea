@@ -1,0 +1,450 @@
+"""Optional deterministic shop-floor rules for the single-product line.
+
+The plant owns the clock and its normal event loop. Operations adds only
+calendar boundaries, maintenance, inspection decisions and transport locks.
+"""
+
+import math
+import random
+from bisect import bisect_left, bisect_right
+from collections import deque
+
+
+def integer(n, low, high, label):
+    if type(n) is not int or not low <= n <= high:
+        raise ValueError(f"{label} 값은 {low:,}~{high:,} 사이의 정수여야 합니다.")
+    return n
+
+
+def configure(options, stations, materials):
+    if not isinstance(options, dict):
+        raise ValueError("운영 설정을 확인하세요.")
+
+    def number(key, default, low, high, label):
+        return integer(options.get(key, default), low, high, label)
+
+    def choice(key, allowed):
+        value = options.get(key, allowed[0])
+        if value not in allowed:
+            raise ValueError("운영 방식 선택을 확인하세요.")
+        return value
+
+    def rows(key):
+        values = options.get(key, [])
+        if (
+            not isinstance(values, list)
+            or len(values) > 32
+            or not all(isinstance(v, dict) for v in values)
+        ):
+            raise ValueError("예약은 종류별로 최대 32건까지 등록할 수 있습니다.")
+        return values
+
+    paid = options.get("paid", True)
+    if type(paid) is not bool:
+        raise ValueError("입고 대기 급여 설정을 확인하세요.")
+    receipts, stops = [], []
+    stocks = [m["stock"] for m in materials]
+    for item in rows("receipts"):
+        idx = integer(item.get("index"), 0, len(materials) - 1, "입고 자재")
+        qty = integer(item.get("qty"), 1, 100_000_000, "예약 입고량")
+        stocks[idx] += qty
+        integer(stocks[idx], 0, 100_000_000, "입고 예정 재고")
+        receipts.append(dict(at=integer(item.get("at"), 1, 31_536_000, "입고 시각"), index=idx, qty=qty))
+    for item in rows("stops"):
+        if not any(s["id"] == item.get("id") for s in stations):
+            raise ValueError("예약 정지할 설비를 다시 선택하세요.")
+        stops.append(
+            dict(
+                at=integer(item.get("at"), 0, 31_536_000, "정지 시각"),
+                id=item["id"],
+                duration=integer(item.get("duration"), 1, 86_400, "수리 시간"),
+            )
+        )
+    return dict(
+        shift=number("shift", 28800, 1, 86400, "근무 시간"),
+        rest=number("rest", 0, 0, 604800, "휴무 시간"),
+        paid=paid,
+        quality=choice("quality", ("scrap", "rework", "hold")),
+        rework_time=number("rework_time", 20, 1, 3600, "재작업 시간"),
+        rework_cost=number("rework_cost", 0, 0, 10_000_000, "재작업 비용"),
+        success_pct=number("success_pct", 80, 0, 100, "재검사 통과율"),
+        transport=choice("transport", ("dedicated", "crossing", "shared")),
+        pm_every=number("pm_every", 0, 0, 10000, "예방정비 주기"),
+        pm_time=number("pm_time", 30, 1, 86400, "예방정비 시간"),
+        receipts=sorted(receipts, key=lambda r: r["at"]),
+        stops=sorted(stops, key=lambda r: r["at"]),
+    )
+
+
+def conflicts(left, right):
+    """Straight segments reserve interior crossings and shared stretches.
+
+    Adjacent segments touching only at their common dock have separate berths.
+    """
+    a, b = left.start, left.end
+    c, d = right.start, right.end
+
+    def cross(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    x, y = cross(a, b, c), cross(a, b, d)
+    if x == y == 0:
+        axis = 0 if a[0] != b[0] else 1
+        own, other = sorted((a[axis], b[axis])), sorted((c[axis], d[axis]))
+        return min(own[1], other[1]) > max(own[0], other[0])
+    return not ({a, b} & {c, d}) and x * y <= 0 and cross(c, d, a) * cross(c, d, b) <= 0
+
+
+class Operations:
+    def __init__(self, plant):
+        self.cfg = cfg = plant.config["ops"]
+        self.on_time = self.off_time = self.stock_wait = self.paid_time = 0
+        self.queue = deque()
+        self.stops = deque(cfg["stops"])
+        self.receipts = deque(cfg["receipts"])
+        self.down = [0] * len(plant.stations)
+        self.queued = [0] * len(plant.stations)
+        self.technician = self.preventive = self.failures = 0
+        self.period = cfg["shift"] + cfg["rest"]
+        self.blocked = set()
+        self.hold = self.reworking = None
+        self.failed = self.rechecks = self.saved = 0
+        self.reinspect_rng = random.Random(plant.config["seed"] ^ 0xD1B54A32)
+        self.reworked = []
+        self.scrapped = []
+        self.lots = [[] for _ in plant.materials]
+        self.shipments = []
+        for i, m in enumerate(plant.materials):
+            self.record_lot(i, m["stock"], 0)
+        self.shared = cfg["transport"] == "shared"
+        self.park = plant.links[0].start
+        self.empty = self.deadhead = self.trips = 0
+        self.locks = []
+        for i, own in enumerate(plant.links):
+            self.locks.append(
+                [
+                    other
+                    for j, other in enumerate(plant.links)
+                    if j != i
+                    and (self.shared or cfg["transport"] == "crossing" and conflicts(own, other))
+                ]
+            )
+
+    def reserve(self, i):
+        return not any(link.direction for link in self.locks[i])
+
+    def dispatch(self, link):
+        self.trips += 1
+        if self.shared:
+            # A negative position represents an empty move to the pickup point.
+            self.empty = math.dist(self.park, link.start)
+            link.position = -math.ceil(self.empty)
+
+    def arrive(self, link):
+        if self.shared:
+            self.deadhead += self.empty
+            self.park = link.end
+            self.empty = 0
+            link.position = link.direction = 0
+        else:
+            link.direction = -1
+
+    def transfers(self, plant):
+        data = []
+        distance = self.deadhead
+        for link in plant.links:
+            distance += link.elapsed * link.length / link.duration
+            if not link.direction or plant.status == "completed":
+                continue
+            item = link.snapshot(len(plant.stations) - 1)
+            if link.position < 0:
+                fraction = 1 + link.position / math.ceil(self.empty)
+                x, y = (a + (b - a) * fraction for a, b in zip(self.park, link.start))
+                item.update(x=x, y=y, progress=fraction, qty=0, reserved=1)
+                distance += fraction * self.empty
+            data.append(item)
+        if self.empty and all(link.position >= 0 for link in plant.links):
+            distance += self.empty
+        return data, distance
+
+    def off(self, tick):
+        return tick % self.period >= self.cfg["shift"]
+
+    def service(self, plant, index, duration, preventive=False):
+        self.queue.append([index, duration, preventive])
+        self.blocked.add(index)
+        self.failures += int(not preventive)
+        self.preventive += int(preventive)
+        reason = "예방정비" if preventive else "고장 수리"
+        phase = "시작" if len(self.queue) == 1 and not self.off(plant.tick) else "대기"
+        plant._log(f"{plant.stations[index]['name']} · {reason} {phase} {duration}초", "warning")
+
+    def cycle_end(self, plant, i):
+        every = self.cfg["pm_every"]
+        if every and plant.cycles[i] % every == 0:
+            self.service(plant, i, self.cfg["pm_time"], True)
+
+    def due(self, plant):
+        while self.stops and self.stops[0]["at"] <= plant.tick:
+            stop = self.stops.popleft()
+            i = next(i for i, s in enumerate(plant.stations) if s["id"] == stop["id"])
+            self.service(plant, i, stop["duration"])
+        while self.receipts and self.receipts[0]["at"] <= plant.tick:
+            item = self.receipts.popleft()
+            plant.receive(item["index"], item["qty"])
+
+    def limit(self, tick, seconds):
+        """Bound a jump by all events that change staff or material availability."""
+        pos = tick % self.period
+        if self.cfg["rest"]:
+            seconds = min(seconds, (self.period if self.off(tick) else self.cfg["shift"]) - pos)
+        if self.receipts:
+            seconds = min(seconds, self.receipts[0]["at"] - tick)
+        if self.stops:
+            seconds = min(seconds, self.stops[0]["at"] - tick)
+        if self.queue and not self.off(tick):
+            seconds = min(seconds, self.queue[0][1])
+        return seconds
+
+    def account(self, plant, dt, idle):
+        if self.off(plant.tick):
+            self.off_time += dt
+            return
+        self.on_time += dt
+        if idle:
+            self.stock_wait += dt
+        if not idle or self.cfg["paid"]:
+            self.paid_time += dt
+        if self.queue:
+            self.technician += dt
+            self.queue[0][1] -= dt
+            for i in self.blocked:
+                self.down[i] += dt
+                if i != self.queue[0][0]:
+                    self.queued[i] += dt
+
+    def boundary(self, plant):
+        """Finish work after production, before the next clock interval."""
+        if self.queue and not self.queue[0][1]:
+            i, _, _ = self.queue.popleft()
+            self.blocked = {job[0] for job in self.queue}
+            plant._log(f"{plant.stations[i]['name']} · 정비 완료", "normal")
+            if self.queue:
+                plant._log(f"{plant.stations[self.queue[0][0]]['name']} · 다음 정비 배정")
+        self.due(plant)
+
+    def inspect(self, plant):
+        if self.reworking:
+            serial = self.reworking
+            self.reworking = None
+            self.rechecks += 1
+            if self.reinspect_rng.random() * 100 < self.cfg["success_pct"]:
+                self.saved += 1
+                plant._log(f"#{serial} 재검사 통과", "normal")
+                return "pass"
+            self.scrap(plant, serial)
+            return "scrap"
+
+        plant.inspected += 1
+        if plant.seeded.random() * 100 >= plant.config["defect_pct"]:
+            return "pass"
+        self.failed += 1
+        serial = plant.inspected
+        decision = self.cfg["quality"]
+        if decision == "hold":
+            self.hold = serial
+            plant._log(f"#{serial} 검사 보류 · 처리 선택 필요", "warning")
+        elif decision == "rework":
+            self.rework(plant, serial)
+        else:
+            self.scrap(plant, serial)
+        return decision
+
+    def rework(self, plant, serial):
+        self.reworking = serial
+        self.reworked.append(serial)
+        plant._log(f"#{serial} 재작업 시작 · 동일 부품 재검사")
+
+    def scrap(self, plant, serial):
+        self.scrapped.append(serial)
+        plant.rejected += 1
+        plant._log(f"#{serial} 폐기 · 대체 생산", "critical")
+
+    def command(self, plant, command):
+        kind = command.get("kind")
+        if kind == "repair":
+            i = integer(command.get("index"), 0, len(plant.stations) - 1, "설비 번호")
+            if i in self.blocked:
+                raise ValueError("이미 정비 중입니다.")
+            self.service(plant, i, integer(command.get("duration"), 1, 86400, "수리 시간"))
+        elif kind == "resolve":
+            choice = command.get("decision")
+            if not self.hold or choice not in ("scrap", "rework"):
+                raise ValueError("보류된 부품과 처리 방법을 확인하세요.")
+            if choice == "scrap":
+                self.scrap(plant, self.hold)
+                plant.work[plant.gate] = None
+            else:
+                self.rework(plant, self.hold)
+                plant.work[plant.gate] = -self.cfg["rework_time"]
+            self.hold = None
+        elif kind == "wait":
+            if self.hold or plant.status != "waiting":
+                raise ValueError("자재 입고 대기 중에만 대기 시간을 추가할 수 있습니다.")
+            # Waiting for an unscheduled delivery is an explicit action, so
+            # merging consecutive advance commands is always replay-safe.
+            seconds = integer(command.get("seconds"), 1, 86400, "대기 시간")
+            while seconds:
+                chunk = self.limit(plant.tick, seconds)
+                self.account(plant, chunk, True)
+                plant.tick += chunk
+                self.boundary(plant)
+                seconds -= chunk
+        elif kind == "plan":
+            i = integer(command.get("index"), 0, len(plant.materials) - 1, "입고 자재")
+            qty = integer(command.get("qty"), 1, 100_000_000, "입고 수량")
+            delay = integer(command.get("delay"), 1, 31_536_000, "입고 대기 시간")
+            self.check_stock(plant, i, qty)
+            if len(self.receipts) >= 32:
+                raise ValueError("입고 예약은 최대 32건입니다.")
+            self.receipts.append(dict(at=plant.tick + delay, index=i, qty=qty))
+            self.receipts = deque(sorted(self.receipts, key=lambda r: r["at"]))
+            plant._log(f"{plant.materials[i]['name']} {qty}개 · {delay}초 뒤 입고 예약")
+        else:
+            raise ValueError("지원하지 않는 운영 요청입니다.")
+        plant._stock_status()
+
+    def snapshot(self, plant):
+        return dict(
+            hold=self.hold,
+            reworking=self.reworking,
+            failed=self.failed,
+            reworked=len(self.reworked),
+            rechecks=self.rechecks,
+            saved=self.saved,
+            on_time=self.on_time,
+            off_time=self.off_time,
+            stock_wait=self.stock_wait,
+            paid_time=self.paid_time,
+            off=self.off(plant.tick),
+            starved=plant.starved(),
+            technician=self.technician,
+            preventive=self.preventive,
+            failures=self.failures,
+            down=self.down.copy(),
+            queued=self.queued.copy(),
+            trips=self.trips,
+            repairs=[dict(index=i, seconds=s, preventive=p) for i, s, p in self.queue],
+            receipts=[r.copy() for r in self.receipts],
+            lot_count=sum(map(len, self.lots)),
+            shipment_count=len(self.shipments),
+            rework_cost=self.cfg["rework_cost"] * len(self.reworked),
+        )
+
+    def check_stock(self, plant, index, qty):
+        on_order = sum(r["qty"] for r in self.receipts if r["index"] == index)
+        integer(plant.stock[index] + qty + on_order, 0, 100_000_000, "입고 예정 재고")
+
+    def record_lot(self, index, qty, tick):
+        if qty:
+            self.lots[index].append((qty, tick))
+
+    def record_shipment(self, plant, qty):
+        # The serial line and in-place rework preserve release order.
+        self.shipments.append((qty, plant.tick))
+
+    def trace(self, plant):
+        """Derive exact FIFO allocations from cumulative component positions.
+
+        Lot and shipment spans avoid keeping a Python object per piece per
+        machine. A kit may use parts from more than one receipt of a material.
+        """
+        lots = []
+        open_lots = [deque() for _ in plant.materials]
+        for index, spec in enumerate(plant.materials):
+            offset, unit = 0, spec["per_unit"]
+            for n, (qty, tick) in enumerate(self.lots[index], 1):
+                used = min(qty, max(0, plant.started * unit - offset))
+                lots.append(
+                    dict(
+                        id=f"M{index + 1}-{n}",
+                        index=index,
+                        name=spec["name"],
+                        qty=qty,
+                        used=used,
+                        remaining=qty - used,
+                        received_at=tick,
+                        per_unit=unit,
+                        first=offset // unit + 1 if used else None,
+                        last=(offset + used - 1) // unit + 1 if used else None,
+                        offset=offset,
+                    )
+                )
+                if used:
+                    open_lots[index].append(lots[-1])
+                offset += qty
+        shipments, bad = [], self.scrapped
+        first, cursor = 1, 0
+        for n, (qty, tick) in enumerate(self.shipments, 1):
+            # Consume the next qty good serials, skipping discarded pieces.
+            while cursor < len(bad) and bad[cursor] == first:
+                cursor += 1
+                first += 1
+            last = first + qty - 1
+            while cursor < len(bad) and bad[cursor] <= last:
+                cursor += 1
+                last += 1
+            inputs = []
+            for lot in self.overlap(open_lots, first, last):
+                unit = lot["per_unit"]
+                start = max((first - 1) * unit, lot["offset"])
+                end = min(last * unit, lot["offset"] + lot["used"])
+                a, b = start // unit + 1, (end - 1) // unit + 1
+                i, j = bisect_left(bad, a), bisect_right(bad, b)
+                count = end - start - (j - i) * unit
+                if j > i and bad[i] == a:
+                    count += start - (a - 1) * unit
+                if j > i and bad[j - 1] == b:
+                    count += b * unit - end
+                if count:
+                    inputs.append(dict(id=lot["id"], qty=count))
+            shipments.append(dict(id=f"F{n}", tick=tick, qty=qty, first=first, last=last, inputs=inputs))
+            first = last + 1
+        stations = []
+        for i, spec in enumerate(plant.stations):
+            processed = plant.cycles[i]
+            scrap = plant.rejected if i == plant.gate else 0
+            rework = len(self.reworked) if i == plant.gate else 0
+            pending = int(bool(self.hold or self.reworking) and i == plant.gate)
+            stations.append(
+                dict(
+                    id=spec["id"],
+                    name=spec["name"],
+                    processed=processed,
+                    good=processed - scrap - pending,
+                    scrap=scrap,
+                    rework=rework,
+                )
+            )
+        for lot in lots:
+            del lot["offset"]
+        return dict(
+            lots=lots,
+            shipments=shipments,
+            stations=stations,
+            scrap=bad.copy(),
+            reworked=self.reworked.copy(),
+        )
+
+    @staticmethod
+    def overlap(open_lots, first, last):
+        # Both FIFO receipts and shipping groups are ordered by serial.
+        # Advance one cursor per material instead of scanning all receipts
+        # again for every delivery.
+        for receipts in open_lots:
+            while receipts and receipts[0]["last"] < first:
+                receipts.popleft()
+            for lot in receipts:
+                if lot["first"] > last:
+                    break
+                yield lot
