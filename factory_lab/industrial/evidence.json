@@ -1,0 +1,22 @@
+{
+  "studies": [
+    {
+      "name": "XJTU-SY · 가속 열화 시험대",
+      "result": "학습에서 운전 조건 하나씩 제외. 베어링 15개 중 7개에서 시험 종료 5~20분 전 경보, 단순 진동 기준은 2개",
+      "limit": "별도 진동 모델. 19회는 너무 이르고 2회는 늦었습니다. 평균 절대오차 341분으로 잔여 수명 표시는 보류합니다.",
+      "source": "https://biaowang.tech/xjtu-sy-bearing-datasets/"
+    },
+    {
+      "name": "MetroPT-3 · 열차 압축기",
+      "result": "누출 보고 4건 중 10~60분 전 경보 0건, 보고 후 감지 3건",
+      "limit": "사전 관측 44구간 중 43구간 유효. 보고 밖 경보 15건은 실제 원인 미확인.",
+      "source": "https://doi.org/10.24432/C5VW3R"
+    },
+    {
+      "name": "국내 생산라인 · 현장 미검증",
+      "result": "설비별 센서 품질과 확인된 고장·정비 기록이 필요합니다.",
+      "limit": "현장 도구는 기존 정비 권고 이력과 고장을 대조해 집계만 출력합니다.",
+      "source": "https://github.com/Pyeong-an/open-mes-korea/issues/3"
+    }
+  ]
+}

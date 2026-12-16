@@ -1,0 +1,769 @@
+{
+  "source": "https://biaowang.tech/xjtu-sy-bearing-datasets/",
+  "mirror": "https://huggingface.co/datasets/DavidNguyen/XJTU-SY_Bearing_Datasets/resolve/274226336036cd8deb2c40b4ba323af2d11a7290/XJTU-SY_Bearing_Datasets.zip",
+  "sha256": "3cc815649a315ac7da202980c489f33db44ca2db0317bbe3bcb9dcf415375e10",
+  "snapshots": {
+    "Bearing1_1": 123,
+    "Bearing1_2": 161,
+    "Bearing1_3": 158,
+    "Bearing1_4": 122,
+    "Bearing1_5": 52,
+    "Bearing2_1": 491,
+    "Bearing2_2": 161,
+    "Bearing2_3": 533,
+    "Bearing2_4": 42,
+    "Bearing2_5": 339,
+    "Bearing3_1": 2538,
+    "Bearing3_2": 2496,
+    "Bearing3_3": 371,
+    "Bearing3_4": 1515,
+    "Bearing3_5": 114
+  },
+  "minutes_before_end": [
+    5,
+    20
+  ],
+  "warmup_snapshots": 10,
+  "leave_bearing_out": {
+    "summary": {
+      "runs": 15,
+      "samples": 9066,
+      "mae": 279.3456,
+      "baseline_mae": 336.5164,
+      "covered": 0.6735,
+      "width": 1275.0326,
+      "knn": {
+        "hits": 7,
+        "episodes": 32,
+        "early": 22,
+        "late": 2
+      },
+      "rms_double": {
+        "hits": 2,
+        "episodes": 29,
+        "early": 27,
+        "late": 0
+      }
+    },
+    "conditions": {
+      "35Hz12kN": {
+        "runs": 5,
+        "samples": 566,
+        "mae": 158.339,
+        "baseline_mae": 126.8,
+        "covered": 0.5191,
+        "width": 1231.5408,
+        "knn": {
+          "hits": 2,
+          "episodes": 6,
+          "early": 4,
+          "late": 0
+        },
+        "rms_double": {
+          "hits": 1,
+          "episodes": 4,
+          "early": 3,
+          "late": 0
+        }
+      },
+      "37.5Hz11kN": {
+        "runs": 5,
+        "samples": 1516,
+        "mae": 106.3496,
+        "baseline_mae": 176.8635,
+        "covered": 0.7523,
+        "width": 1264.063,
+        "knn": {
+          "hits": 3,
+          "episodes": 14,
+          "early": 9,
+          "late": 1
+        },
+        "rms_double": {
+          "hits": 1,
+          "episodes": 5,
+          "early": 4,
+          "late": 0
+        }
+      },
+      "40Hz10kN": {
+        "runs": 5,
+        "samples": 6984,
+        "mae": 573.3481,
+        "baseline_mae": 705.8859,
+        "covered": 0.7492,
+        "width": 1329.4939,
+        "knn": {
+          "hits": 2,
+          "episodes": 12,
+          "early": 9,
+          "late": 1
+        },
+        "rms_double": {
+          "hits": 0,
+          "episodes": 20,
+          "early": 20,
+          "late": 0
+        }
+      }
+    },
+    "runs": {
+      "Bearing1_1": {
+        "samples": 113,
+        "mae": 89.1947,
+        "baseline_mae": 127.0,
+        "covered": 0.9115,
+        "width": 1307.8319,
+        "knn": {
+          "timely": null,
+          "early": 0,
+          "late": 0,
+          "episodes": 0
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing1_2": {
+        "samples": 151,
+        "mae": 54.5497,
+        "baseline_mae": 89.0,
+        "covered": 0.8609,
+        "width": 345.3377,
+        "knn": {
+          "timely": 9,
+          "early": 4,
+          "late": 0,
+          "episodes": 5
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing1_3": {
+        "samples": 148,
+        "mae": 143.7838,
+        "baseline_mae": 92.0,
+        "covered": 0.6622,
+        "width": 1113.9122,
+        "knn": {
+          "timely": 5,
+          "early": 0,
+          "late": 0,
+          "episodes": 1
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing1_4": {
+        "samples": 112,
+        "mae": 259.2143,
+        "baseline_mae": 128.0,
+        "covered": 0.1607,
+        "width": 2195.0982,
+        "knn": {
+          "timely": null,
+          "early": 0,
+          "late": 0,
+          "episodes": 0
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 0,
+          "late": 0,
+          "episodes": 0
+        }
+      },
+      "Bearing1_5": {
+        "samples": 42,
+        "mae": 244.9524,
+        "baseline_mae": 198.0,
+        "covered": 0.0,
+        "width": 1195.5238,
+        "knn": {
+          "timely": null,
+          "early": 0,
+          "late": 0,
+          "episodes": 0
+        },
+        "rms_double": {
+          "timely": 13,
+          "early": 0,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing2_1": {
+        "samples": 481,
+        "mae": 108.0728,
+        "baseline_mae": 217.1414,
+        "covered": 0.9397,
+        "width": 2058.1746,
+        "knn": {
+          "timely": 13,
+          "early": 0,
+          "late": 0,
+          "episodes": 2
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing2_2": {
+        "samples": 151,
+        "mae": 98.4371,
+        "baseline_mae": 89.0,
+        "covered": 0.8146,
+        "width": 516.2185,
+        "knn": {
+          "timely": 15,
+          "early": 4,
+          "late": 0,
+          "episodes": 5
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing2_3": {
+        "samples": 523,
+        "mae": 153.4264,
+        "baseline_mae": 240.0574,
+        "covered": 0.4532,
+        "width": 881.392,
+        "knn": {
+          "timely": null,
+          "early": 4,
+          "late": 0,
+          "episodes": 4
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing2_4": {
+        "samples": 32,
+        "mae": 106.125,
+        "baseline_mae": 208.0,
+        "covered": 0.5938,
+        "width": 1763.25,
+        "knn": {
+          "timely": null,
+          "early": 0,
+          "late": 1,
+          "episodes": 1
+        },
+        "rms_double": {
+          "timely": 8,
+          "early": 0,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing2_5": {
+        "samples": 329,
+        "mae": 65.6869,
+        "baseline_mae": 130.1185,
+        "covered": 0.9605,
+        "width": 1101.2796,
+        "knn": {
+          "timely": 6,
+          "early": 1,
+          "late": 0,
+          "episodes": 2
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing3_1": {
+        "samples": 2528,
+        "mae": 1025.8402,
+        "baseline_mae": 1259.9604,
+        "covered": 0.6191,
+        "width": 1457.574,
+        "knn": {
+          "timely": 16,
+          "early": 1,
+          "late": 0,
+          "episodes": 2
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing3_2": {
+        "samples": 2486,
+        "mae": 1081.6625,
+        "baseline_mae": 1238.8837,
+        "covered": 0.4288,
+        "width": 1137.1239,
+        "knn": {
+          "timely": null,
+          "early": 0,
+          "late": 0,
+          "episodes": 0
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 16,
+          "late": 0,
+          "episodes": 16
+        }
+      },
+      "Bearing3_3": {
+        "samples": 361,
+        "mae": 201.9806,
+        "baseline_mae": 149.2105,
+        "covered": 0.8006,
+        "width": 1899.385,
+        "knn": {
+          "timely": 14,
+          "early": 0,
+          "late": 1,
+          "episodes": 2
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing3_4": {
+        "samples": 1505,
+        "mae": 533.4591,
+        "baseline_mae": 745.3748,
+        "covered": 0.9841,
+        "width": 2062.9349,
+        "knn": {
+          "timely": null,
+          "early": 3,
+          "late": 0,
+          "episodes": 3
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing3_5": {
+        "samples": 104,
+        "mae": 23.7981,
+        "baseline_mae": 136.0,
+        "covered": 0.9135,
+        "width": 90.4519,
+        "knn": {
+          "timely": null,
+          "early": 5,
+          "late": 0,
+          "episodes": 5
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      }
+    }
+  },
+  "leave_condition_out": {
+    "summary": {
+      "runs": 15,
+      "samples": 9066,
+      "mae": 341.0859,
+      "baseline_mae": 379.1193,
+      "covered": 0.568,
+      "width": 964.6439,
+      "knn": {
+        "hits": 7,
+        "episodes": 30,
+        "early": 19,
+        "late": 2
+      },
+      "rms_double": {
+        "hits": 2,
+        "episodes": 29,
+        "early": 27,
+        "late": 0
+      }
+    },
+    "conditions": {
+      "35Hz12kN": {
+        "runs": 5,
+        "samples": 566,
+        "mae": 247.5781,
+        "baseline_mae": 307.8,
+        "covered": 0.4495,
+        "width": 1240.7861,
+        "knn": {
+          "hits": 2,
+          "episodes": 5,
+          "early": 3,
+          "late": 0
+        },
+        "rms_double": {
+          "hits": 1,
+          "episodes": 4,
+          "early": 3,
+          "late": 0
+        }
+      },
+      "37.5Hz11kN": {
+        "runs": 5,
+        "samples": 1516,
+        "mae": 179.9656,
+        "baseline_mae": 141.5806,
+        "covered": 0.7842,
+        "width": 1336.2223,
+        "knn": {
+          "hits": 2,
+          "episodes": 13,
+          "early": 8,
+          "late": 1
+        },
+        "rms_double": {
+          "hits": 1,
+          "episodes": 5,
+          "early": 4,
+          "late": 0
+        }
+      },
+      "40Hz10kN": {
+        "runs": 5,
+        "samples": 6984,
+        "mae": 595.714,
+        "baseline_mae": 687.9772,
+        "covered": 0.4702,
+        "width": 316.9234,
+        "knn": {
+          "hits": 3,
+          "episodes": 12,
+          "early": 8,
+          "late": 1
+        },
+        "rms_double": {
+          "hits": 0,
+          "episodes": 20,
+          "early": 20,
+          "late": 0
+        }
+      }
+    },
+    "runs": {
+      "Bearing1_1": {
+        "samples": 113,
+        "mae": 113.9735,
+        "baseline_mae": 308.0,
+        "covered": 0.9381,
+        "width": 1310.2301,
+        "knn": {
+          "timely": null,
+          "early": 0,
+          "late": 0,
+          "episodes": 0
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing1_2": {
+        "samples": 151,
+        "mae": 66.5364,
+        "baseline_mae": 270.0,
+        "covered": 0.8344,
+        "width": 338.0662,
+        "knn": {
+          "timely": 9,
+          "early": 3,
+          "late": 0,
+          "episodes": 4
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing1_3": {
+        "samples": 148,
+        "mae": 328.723,
+        "baseline_mae": 273.0,
+        "covered": 0.2635,
+        "width": 1102.1284,
+        "knn": {
+          "timely": 5,
+          "early": 0,
+          "late": 0,
+          "episodes": 1
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing1_4": {
+        "samples": 112,
+        "mae": 341.7768,
+        "baseline_mae": 309.0,
+        "covered": 0.1875,
+        "width": 2198.4821,
+        "knn": {
+          "timely": null,
+          "early": 0,
+          "late": 0,
+          "episodes": 0
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 0,
+          "late": 0,
+          "episodes": 0
+        }
+      },
+      "Bearing1_5": {
+        "samples": 42,
+        "mae": 386.881,
+        "baseline_mae": 379.0,
+        "covered": 0.0238,
+        "width": 1255.0238,
+        "knn": {
+          "timely": null,
+          "early": 0,
+          "late": 0,
+          "episodes": 0
+        },
+        "rms_double": {
+          "timely": 13,
+          "early": 0,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing2_1": {
+        "samples": 481,
+        "mae": 418.9958,
+        "baseline_mae": 217.6112,
+        "covered": 0.9584,
+        "width": 2068.7277,
+        "knn": {
+          "timely": 13,
+          "early": 0,
+          "late": 0,
+          "episodes": 2
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing2_2": {
+        "samples": 151,
+        "mae": 103.1656,
+        "baseline_mae": 1.4967,
+        "covered": 0.7351,
+        "width": 551.3444,
+        "knn": {
+          "timely": null,
+          "early": 3,
+          "late": 0,
+          "episodes": 3
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing2_3": {
+        "samples": 523,
+        "mae": 168.0229,
+        "baseline_mae": 240.4895,
+        "covered": 0.7667,
+        "width": 1213.3289,
+        "knn": {
+          "timely": null,
+          "early": 4,
+          "late": 0,
+          "episodes": 4
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing2_4": {
+        "samples": 32,
+        "mae": 69.5312,
+        "baseline_mae": 117.5,
+        "covered": 0.625,
+        "width": 1763.75,
+        "knn": {
+          "timely": null,
+          "early": 0,
+          "late": 1,
+          "episodes": 1
+        },
+        "rms_double": {
+          "timely": 8,
+          "early": 0,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing2_5": {
+        "samples": 329,
+        "mae": 140.1125,
+        "baseline_mae": 130.8055,
+        "covered": 0.8359,
+        "width": 1083.9605,
+        "knn": {
+          "timely": 17,
+          "early": 1,
+          "late": 0,
+          "episodes": 3
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing3_1": {
+        "samples": 2528,
+        "mae": 1127.1986,
+        "baseline_mae": 1260.0498,
+        "covered": 0.2021,
+        "width": 430.3813,
+        "knn": {
+          "timely": 16,
+          "early": 2,
+          "late": 0,
+          "episodes": 3
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing3_2": {
+        "samples": 2486,
+        "mae": 1140.1947,
+        "baseline_mae": 1238.9747,
+        "covered": 0.0756,
+        "width": 282.8946,
+        "knn": {
+          "timely": null,
+          "early": 0,
+          "late": 0,
+          "episodes": 0
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 16,
+          "late": 0,
+          "episodes": 16
+        }
+      },
+      "Bearing3_3": {
+        "samples": 361,
+        "mae": 136.795,
+        "baseline_mae": 149.8366,
+        "covered": 0.7867,
+        "width": 393.6704,
+        "knn": {
+          "timely": 16,
+          "early": 0,
+          "late": 1,
+          "episodes": 2
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing3_4": {
+        "samples": 1505,
+        "mae": 550.103,
+        "baseline_mae": 745.5249,
+        "covered": 0.3156,
+        "width": 376.8824,
+        "knn": {
+          "timely": 20,
+          "early": 4,
+          "late": 0,
+          "episodes": 5
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      },
+      "Bearing3_5": {
+        "samples": 104,
+        "mae": 24.2788,
+        "baseline_mae": 45.5,
+        "covered": 0.9712,
+        "width": 100.7885,
+        "knn": {
+          "timely": null,
+          "early": 2,
+          "late": 0,
+          "episodes": 2
+        },
+        "rms_double": {
+          "timely": null,
+          "early": 1,
+          "late": 0,
+          "episodes": 1
+        }
+      }
+    }
+  }
+}
