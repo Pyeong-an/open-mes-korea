@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Factory Lab · 가상 조립 라인</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/scene.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<header><div class="wrap row">
+  <div class="row branding">
+    <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+      <path fill="#0b3346" d="M2 9.5 18 1l16 8.5v17L18 35 2 26.5z"/>
+      <path fill="#3bdac0" d="m8 12 10-5.2L28 12l-10 5.3z"/>
+      <path fill="white" d="M8 15.2 16.4 20v8.2L8 23.8z"/>
+      <path fill="#04ae9c" d="M19.6 20 28 15.2v4l-8.4 4.7z"/>
+    </svg>
+    <strong>Factory Lab</strong><span class="subbrand">Open MES Korea</span>
+  </div>
+  <div class="row menu">
+    <button id="mes" aria-haspopup="dialog"><i class="dot"></i><span id="mesText">MES 확인 중</span><i data-icon="chevron"></i></button>
+    <a href="/data.csv" class="btn" download aria-label="최근 측정값 CSV 다운로드"><i data-icon="download"></i><span>CSV 내보내기</span></a>
+  </div>
+</div></header>
+<main class="wrap">
+  <div class="row titlebar">
+    <div class="row title"><h1>조립 라인 모니터</h1><span class="tag">시뮬레이션</span></div>
+    <div class="row controls">
+      <span class="timer" title="시뮬레이션 경과 시간"><i data-icon="clock"></i><b id="time">00:00:00</b></span>
+      <div class="speeds" role="group" aria-label="재생 속도">
+        <button data-speed="1" aria-pressed="true">1×</button>
+        <button data-speed="2" aria-pressed="false">2×</button>
+        <button data-speed="4" aria-pressed="false">4×</button>
+      </div>
+      <button class="btn" id="pause"><i data-icon="pause"></i>일시정지</button>
+      <button class="btn square" id="reset" title="시뮬레이션 초기화" aria-label="시뮬레이션 초기화"><i data-icon="reset"></i></button>
+    </div>
+  </div>
+  <div id="error" role="alert" hidden></div>
+  <div class="layout">
+    <section class="card floor" aria-label="가상 공장">
+      <div class="row floorbar">
+        <div class="row"><span class="line-id">LINE 01</span><span class="run" id="line"><i class="dot"></i><span id="running">가동 중</span></span></div>
+        <div class="row counts"><span>공정 대기 <b id="wip">–</b>개</span><span>포장 완료 <b id="produced">–</b>개</span></div>
+      </div>
+      <div id="scene"></div>
+      <div class="row toolbar">
+        <span class="row"><i data-icon="drag"></i>드래그로 회전 · 설비를 눌러 선택</span>
+        <div class="row">
+          <button id="minus" title="축소" aria-label="축소"><i data-icon="minus"></i></button>
+          <button id="plus" title="확대" aria-label="확대"><i data-icon="plus"></i></button>
+          <button id="home" title="기본 시점" aria-label="기본 시점"><i data-icon="fit"></i></button>
+        </div>
+      </div>
+    </section>
+    <section class="card inspector" id="inspector" data-state="normal">
+      <div class="row">
+        <div><span class="eyebrow" id="sid">PRESS-02</span>
+          <h2 id="stationName">압입 조립</h2></div>
+        <span id="status" class="badge"><i class="dot"></i><span id="statusText">정상</span></span>
+      </div>
+      <div class="scoreBox">
+        <div class="row scoreTitle">
+          <button class="row" id="ai" aria-haspopup="dialog">AI 이상 점수<i data-icon="info"></i></button>
+          <span><strong id="score">–</strong> / 100</span>
+        </div>
+        <div id="meter" role="meter" aria-label="AI 이상 점수" aria-valuemin="0" aria-valuemax="100">
+          <span></span>
+        </div>
+        <div class="scale"><span>0</span><span>주의 50</span><span>위험 80</span></div>
+      </div>
+      <div id="readings" aria-label="센서별 추이 선택"></div>
+      <div class="diagnosis">
+        <div id="reason"></div>
+        <div id="advice"></div>
+      </div>
+      <button id="fault" class="btn primary"></button>
+    </section>
+    <section class="card trends">
+      <div class="row panelHead">
+        <h2>측정 추이</h2>
+        <select id="metric" aria-label="추이 항목">
+          <option value="score">AI 이상 점수</option>
+          <option value="temp">온도 (°C)</option>
+          <option value="vibration">진동 (mm/s)</option>
+          <option value="noise">소음 (dBA)</option>
+          <option value="power">전력 (kW)</option>
+        </select>
+      </div>
+      <div class="row legends"><div id="legend" class="row"></div><small>최근 120초</small></div>
+      <div class="chart"><canvas id="plot" role="img" aria-label="설비별 센서 추이"></canvas><div id="tooltip" hidden></div></div>
+    </section>
+    <section class="card log">
+      <div class="row panelHead"><h2>이벤트 기록</h2><div class="row">
+        <button id="report" aria-haspopup="dialog">실험 결과</button>
+        <button id="all" aria-haspopup="dialog">전체 보기<i data-icon="right"></i></button>
+      </div></div>
+      <ol id="events"></ol>
+    </section>
+  </div>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="row panelHead">
+  <h2 id="modalTitle"></h2><button id="close" aria-label="닫기"><i data-icon="close"></i></button>
+</div><div id="content"></div></dialog>
+</body></html>

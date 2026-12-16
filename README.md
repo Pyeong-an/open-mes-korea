@@ -1,3 +1,7 @@
+> **개인 포크 · [Factory Lab 실행 안내](factory_lab/README.md)**
+>
+> 가상 조립 라인에서 베어링 마모를 재현하고 이상 감지와 Open MES Korea의 데이터 수집을 시험할 수 있습니다. 이 브랜치에서 독립적으로 진행 중인 실험입니다.
+
 <div align="center">
 
 # Open MES Korea

@@ -1,0 +1,53 @@
+name: open-mes-factory-lab
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: lab
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: lab-local-only
+    volumes:
+      - lab-data:/var/lib/postgresql/data
+    configs:
+      - source: verify
+        target: /verify.sql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "lab", "-d", "lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mes:
+    build:
+      context: ../..
+      dockerfile: factory_lab/mes/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ecto://lab:lab-local-only@db:5432/lab
+      PHX_HOST: localhost
+      PORT: "4000"
+      INGEST_ENABLED: "true"
+      INGEST_DEVICE_TOKENS: ${INGEST_DEVICE_TOKENS:-dev-device-token}
+    ports:
+      - "127.0.0.1:4100:4000"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS --max-time 3
+          -H "Authorization: Bearer $${INGEST_DEVICE_TOKENS%%,*}"
+          http://127.0.0.1:4000/ingest/health | grep -q '"enabled":true'
+      interval: 3s
+      timeout: 5s
+      start_period: 15s
+      retries: 30
+
+volumes:
+  lab-data:
+
+configs:
+  verify:
+    file: ./verify.sql

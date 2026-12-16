@@ -1,0 +1,12 @@
+**
+!open_mes/mix.exs
+!open_mes/mix.lock
+!open_mes/config/config.exs
+!open_mes/config/runtime.exs
+!open_mes/lib/**
+!open_mes/priv/**
+!open_mes_extension_api/mix.exs
+!open_mes_extension_api/lib/**
+!open_mes_ext_demo/mix.exs
+!open_mes_ext_demo/lib/**
+!factory_lab/mes/lab.exs
