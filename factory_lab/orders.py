@@ -1,0 +1,119 @@
+"""One final inspection per finished piece. Only accepted pieces fill the order."""
+
+import http.client
+import json
+from decimal import Decimal, InvalidOperation
+from uuid import UUID
+
+
+class ReceiptError(Exception):
+    """The lab cannot yet confirm the remote state. Retry with the same run ID."""
+
+
+class OrderGateway:
+    """Use the loopback client configuration shared with the telemetry sender."""
+
+    def __init__(self, client):
+        self.client = client
+
+    def request(self, path, body=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.client.port, timeout=4)
+        try:
+            if body is None:
+                conn.request("GET", path, headers=self.client.headers)
+            else:
+                conn.request("POST", path, json.dumps(body), self.client.headers)
+            response = conn.getresponse()
+            if response.status != 200:
+                raise ReceiptError(f"MES 응답 오류 · HTTP {response.status}")
+            data = json.loads(response.read(65536))
+            if not isinstance(data, dict):
+                raise ValueError()
+            return data
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            raise ReceiptError("MES 응답을 확인할 수 없습니다.") from exc
+        finally:
+            conn.close()
+
+    def sync(self, order):
+        # Never infer completion from a network acknowledgement alone. Check
+        # the production result AND the ordinary core work-order endpoint.
+        path = "/lab/orders/" + order.run_id
+        closing = order.phase == "closing"
+        if closing:
+            self.request(path + "/complete", dict(good=order.good, rejected=order.rejected))
+        else:
+            self.request("/lab/orders", dict(run_id=order.run_id, target=order.target))
+        row = self.request(path)
+        expected = "completed" if closing else "in_progress"
+        try:
+            work_id = str(UUID(str(row["work_order_id"])))
+            operation_id = str(UUID(str(row["operation_id"])))
+            result_id = str(UUID(str(row["result_id"]))) if closing else None
+            core = self.request("/api/work_orders/" + work_id)["data"]
+            if (row["run_id"] != order.run_id or row["status"] != expected
+                    or row["target"] != order.target or row["result_id"] != result_id
+                    or row["good"] != order.good or row["rejected"] != order.rejected
+                    or core["status"] != expected or core["id"] != work_id
+                    or row["work_order_no"] != "LAB-" + order.run_id
+                    or core["work_order_no"] != row["work_order_no"]
+                    or Decimal(str(core["planned_quantity"])) != order.target
+                    or (closing and (work_id != order.receipt["work_order_id"]
+                                     or operation_id != order.receipt["operation_id"]))):
+                raise ValueError()
+        except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
+            raise ReceiptError("MES 작업지시와 검사 수량을 대조하지 못했습니다.") from exc
+        return dict(work_order_id=work_id, work_order_no=row["work_order_no"],
+                    operation_id=operation_id, result_id=result_id, status=expected,
+                    good=row["good"], rejected=row["rejected"])
+
+
+class Order:
+    target = 100
+
+    def __init__(self, run_id, gateway=None):
+        self.run_id = run_id
+        self.gateway = gateway
+        self.phase = "opening"
+        self.receipt = None
+        self.error = ""
+        self.pieces = []
+        self.defects = []
+
+    @property
+    def rejected(self):
+        return len(self.defects)
+
+    @property
+    def good(self):
+        return len(self.pieces) - self.rejected
+
+    def sync(self):
+        if self.phase not in ("opening", "closing"):
+            raise ValueError("not waiting for a receipt")
+        if self.gateway:
+            try:
+                self.receipt = self.gateway.sync(self)
+            except ReceiptError as error:
+                self.error = str(error)
+                return
+        self.phase = "running" if self.phase == "opening" else "completed"
+        self.error = ""
+
+    def record(self, piece, tick):
+        if (self.phase != "running" or piece["index"] != len(self.pieces) + 1
+                or type(piece["rejected"]) is not bool):
+            raise ValueError("out-of-sequence inspection")
+        self.pieces.append(dict(piece, tick=tick))
+        if piece["rejected"]:
+            self.defects.append(piece["index"])
+        if self.good == self.target:
+            self.phase = "closing"
+
+    def snapshot(self):
+        checked = len(self.pieces)
+        latest = {k: v for k, v in self.pieces[-1].items() if k != "image"} if checked else None
+        return dict(target=self.target, phase=self.phase, checked=checked, good=self.good,
+                    rejected=self.rejected, extra=max(0, checked - self.target),
+                    defects=self.defects.copy(), latest=latest, error=self.error,
+                    connected=self.gateway is not None, receipt=self.receipt)
