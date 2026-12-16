@@ -1,6 +1,6 @@
 > **개인 포크 · [Factory Lab 실행 안내](factory_lab/README.md)**
 >
-> 가상 조립 라인에서 베어링 마모를 재현하고 이상 감지와 Open MES Korea의 데이터 수집을 시험할 수 있습니다. 이 브랜치에서 독립적으로 진행 중인 실험입니다.
+> 양품 100개 작업지시를 받아 가상 조립 라인을 가동합니다. 와셔의 균열을 찾아 분리하고 부족분을 생산한 뒤 Open MES Korea에서 실적을 확인합니다. [완료 화면](factory_lab/inspection.png)도 볼 수 있습니다.
 
 <div align="center">
 
