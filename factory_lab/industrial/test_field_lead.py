@@ -49,9 +49,35 @@ class FieldTests(unittest.TestCase):
         self.assertEqual(result["eligible_normal_s"], 2)
         self.assertEqual(result["false_alarms"], 1)
         self.assertEqual(result["false_per_100h"], 180000)
+        self.assertEqual(result["eligible_alarm_s"], 2)
+        self.assertEqual(result["eligible_alarm_fraction"], 1)
         for state in ("repair", "running", "idle", "unknown"):
             rows[4] = row(5, state=state)
             self.assertEqual(self.audit(rows)["eligible_normal_s"], 0)
+
+    def test_always_on_is_visible_even_without_new_starts(self):
+        result = self.audit([row(i, 1) for i in range(1, 11)] + [row(11, state="failure")])
+        self.assertEqual((result["false_alarms"], result["timely"]), (0, 0))
+        self.assertEqual(result["carried_into_window"], 1)
+        self.assertEqual(result["eligible_alarm_s"], 5)
+        self.assertEqual(result["eligible_alarm_fraction"], 1)
+
+    def test_repeated_starts_count_once_for_failure_but_retain_burden(self):
+        result = self.audit([row(i, i % 2) for i in range(1, 10)] + [row(10, state="failure")],
+                            horizon=8, minimum=6)
+        self.assertEqual((result["timely"], result["additional_starts"]), (1, 3))
+        self.assertEqual(result["median_lead_s"], 7)
+        self.assertEqual(result["carried_into_window"], 0)
+        self.assertIsNone(result["eligible_alarm_fraction"])
+
+    def test_single_tick_boundary_and_recovery_after_gap(self):
+        rows = [row(1, 0), row(4, 1), row(5, 1), row(6, state="failure"),
+                row(7), row(8, 1), row(9, state="failure")]
+        result = self.audit(rows, horizon=1, minimum=1)
+        self.assertEqual(result["scored_failures"], 2)
+        self.assertEqual(result["carried_into_window"], 1)
+        self.assertEqual(result["timely"], 1)
+        self.assertEqual(result["median_lead_s"], 1)
 
     def test_streams_remain_separate_and_repair_allows_fresh_warning(self):
         rows = []
