@@ -400,7 +400,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(resource("industrial/results.json"))
             except (FileNotFoundError, KeyError):
                 data = {}
-            for study in ("metro", "washers"):
+            for study in ("metro", "washers", "multilight"):
                 try:
                     data[study] = json.loads(resource(f"industrial/{study}.json"))
                 except (FileNotFoundError, KeyError):

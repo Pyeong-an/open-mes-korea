@@ -627,6 +627,7 @@ async function init() {
     if(plant?.status==="completed")saveRow();
     if(session.restored&&plant?.status!=="completed")note("마지막 저장 지점에서 복원했습니다. 수량을 확인한 뒤 생산을 이어 가세요.");
     render(true);
+    if(location.hash==="#study")$("study").click();
   }catch(e){note(e.message,true);}
 }
 init();

@@ -37,14 +37,16 @@ class LitePackageTests(unittest.TestCase):
         expected = {
             "__main__.py", "LICENSE", "industrial/results.json", "engine.py", "orders.py",
             "plant.py", "server.py", "studio.py", "telemetry.py", "vision.py", "journal.py", "plant_ops.py",
-            "planner.py", "replay.py", "camera.py", "industrial/metro.json",
+            "planner.py", "replay.py", "camera.py", "industrial/metro.json", "industrial/washers.json",
+            "industrial/multilight.json",
         }
         expected.update(f"static/{name}" for name, mime in FILES.values())
         with zipfile.ZipFile(self.bundle) as archive:
             self.assertEqual(archive.namelist(), sorted(expected))
             for name in expected - {"__main__.py"}:
                 source = ROOT.parent / name if name == "LICENSE" else ROOT / name
-                self.assertEqual(archive.read(name), source.read_bytes(), name)
+                self.assertEqual(archive.read(name), source.read_bytes().replace(b"\r\n", b"\n"), name)
+                self.assertNotIn(b"\r\n", archive.read(name), name)
 
     def test_help_without_checkout_or_site_packages(self):
         result = self.run_python(self.bundle, "--help")
@@ -62,6 +64,20 @@ for name, mime in FILES.values():
     assert resource('static/' + name)
 assert json.loads(resource('industrial/results.json'))['models']
 assert json.loads(resource('industrial/metro.json'))['summary']['events']==4
+washers = json.loads(resource('industrial/washers.json'))
+lights = json.loads(resource('industrial/multilight.json'))
+assert lights['md5']==washers['md5']
+assert lights['stats']['Test']['parts']==washers['defective_parts']
+assert lights['stats']['Train']['parts']==washers['supplement']['defective_parts']
+assert set(lights['macro'])=={'single_501','multi_108'}
+assert lights['sensitivity']['train_parts']==30
+assert lights['sensitivity']['excluded_train']==['062','067']
+assert washers['images']==1944 and washers['supplement']['images']==3456
+for group in (washers, washers['supplement']):
+    assert len(group['max_score_per_light']) == 108
+    assert sum(group['rejected_parts_per_light'].values()) == group['rejected_images']
+    for k, high in group['max_score_per_light'].items():
+        assert (high >= 50) == (group['rejected_parts_per_light'][k] > 0)
 lab = Lab()
 lab.control(dict(action='start_order', run_id=lab.run_id))
 for _ in range(410):

@@ -1,0 +1,63 @@
+{
+  "source": "https://doi.org/10.5281/zenodo.7410513",
+  "md5": "fb7149e17d4a7f723bc34858fef683bc",
+  "license": "CC BY-NC-ND 4.0",
+  "side": 128,
+  "stats": {
+    "Train": {
+      "parts": 32,
+      "roi_pixels": 5702784,
+      "positive_pixels": 110785,
+      "excluded_positive_pixels": 64
+    },
+    "Test": {
+      "parts": 18,
+      "roi_pixels": 3207816,
+      "positive_pixels": 72394,
+      "excluded_positive_pixels": 145
+    }
+  },
+  "macro": {
+    "single_501": {
+      "ap": 0.078156,
+      "recall": 0.083685,
+      "precision": 0.128761,
+      "area": 0.010049,
+      "prevalence": 0.022568
+    },
+    "multi_108": {
+      "ap": 0.216413,
+      "recall": 0.197324,
+      "precision": 0.299378,
+      "area": 0.010045,
+      "prevalence": 0.022568
+    }
+  },
+  "multi_ap_wins": 18,
+  "multi_ap_ties": 0,
+  "sensitivity": {
+    "excluded_train": [
+      "062",
+      "067"
+    ],
+    "train_parts": 30,
+    "macro": {
+      "single_501": {
+        "ap": 0.0781,
+        "recall": 0.081973,
+        "precision": 0.130652,
+        "area": 0.010047,
+        "prevalence": 0.022568
+      },
+      "multi_108": {
+        "ap": 0.216358,
+        "recall": 0.198931,
+        "precision": 0.299177,
+        "area": 0.01005,
+        "prevalence": 0.022568
+      }
+    },
+    "multi_ap_wins": 18,
+    "multi_ap_ties": 0
+  }
+}
