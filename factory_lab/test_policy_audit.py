@@ -2,7 +2,9 @@
 
 import json
 import unittest
+from unittest.mock import patch
 
+import policy_audit as audit
 from evaluate_policy import ROOT, audit_summary
 from maintenance import Experiment, compare
 from policy_audit import (
@@ -32,6 +34,42 @@ def desk_outcome(seed, mode, delay):
 
 
 class AuditTests(unittest.TestCase):
+    def test_policy_shortcuts_match_each_independent_replay(self):
+        for mode in ("quality", "drift", "pair", "repeat", "blind"):
+            with self.subTest(mode=mode):
+                expected = {}
+                for delay in DELAYS:
+                    for method in ("level", "logistic"):
+                        expected[f"{method}_{delay}"] = forecast(42, mode, method, delay)
+                    if delay:
+                        expected[f"without_recheck_{delay}"] = forecast(42, mode, "logistic", delay, recheck=False)
+                self.assertEqual(dict(audit._forecasts(42, mode)), expected)
+
+    def test_load_sharing_matches_independent_periodic_clocks(self):
+        seeds = SELECTION[:3]
+        with patch.object(audit, "SELECTION", seeds), patch.object(audit, "INTERVALS", (16, 44)):
+            candidates_used = audit.select()
+        for entry in candidates_used:
+            rows = [periodic(s, "blind", entry["interval"], entry["stations"]) for s in seeds]
+            self.assertEqual(entry["on_time"], sum(map(on_time, rows)))
+            self.assertEqual(entry["unshipped"], sum(r["incomplete"] for r in rows))
+            for key in ("service_s", "delay_s"):
+                self.assertEqual(entry[key], sum(r[key] for r in rows))
+
+    def test_streaming_keeps_order_pairing_and_constant_columns(self):
+        a = dict(incomplete=0, shipped_s=DUE + 1, delay_s=1)
+        b = dict(incomplete=0, shipped_s=DUE + 5, delay_s=5)
+        first, second = audit._Group(), audit._Group()
+        for row in (a, b, b):
+            first.add(row)
+        for row in (b, a, b):
+            second.add(row)
+        result = paired(first, second)
+        self.assertEqual(result, paired([a, b, b], [b, a, b]))
+        self.assertIsNone(result["on_time_pp_95"])
+        self.assertEqual(result["delay_s_95"], [-4.0, 4.0])
+        self.assertEqual(first.summary()["mean_delay_s"], 3.6667)
+
     def test_original_benchmarks_unchanged(self):
         for mode in ("guide", "pair", "quality", "repeat", "blind", "drift"):
             actual = periodic(42, mode, 24, IDS)

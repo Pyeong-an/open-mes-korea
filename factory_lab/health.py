@@ -51,12 +51,15 @@ def _point(profile, row):
     return level, t, p < nominal_kw / 2, rv, rn
 
 
-def _features(points):
-    # One isolated spike must not drive a maintenance proposal. Reject the extrema
-    # from both the level and spread, and take medians before differencing.
-    values = sorted(x[0] for x in points)
-    level = sum(values[1:-1]) / (WINDOW - 2)
-    spread = values[-2] - values[1]
+def _window(points):
+    # The baseline and model use the same trimmed mean and discard both extrema.
+    values = [x[0] for x in points]
+    values.sort()
+    return sum(values[1:-1]) / (WINDOW - 2), values[-2] - values[1]
+
+
+def _features(points, window=None):
+    level, spread = window or _window(points)
     a, b, c, _, _, _, x, y, z = points
     slope = _median(x[0], y[0], z[0]) - _median(a[0], b[0], c[0])
     heat = _median(x[1], y[1], z[1]) - _median(a[1], b[1], c[1])
@@ -108,20 +111,17 @@ class Health:
         obj.points.extend(_point(obj.profile, row) for row in rows)
         return obj
 
-    def _hold(self, quality, clear=True):
-        if clear:
+    def _hold(self, quality):
+        if quality != "warmup":
             self.rows.clear()
             self.points.clear()
         self.duration = 0
         self.high = False
-        advice = ("측정값을 더 기다리세요." if quality == "warmup"
-                  else "데이터 수집 경로와 센서를 먼저 확인하세요.")
-        return dict(status="hold", risk="unknown", quality=quality, anomaly=False,
-                    recommend=False, score=None, horizon_s=HORIZON, duration_s=0,
-                    driver=None, reason=HOLDS[quality], advice=advice, model=VERSION)
+        return quality
 
-    def observe(self, tick, row, units=UNITS):
-        from health_model import ANOMALY_LIMIT, COEFFICIENTS, RISK_LIMIT
+    def _update(self, tick, row, units, level_only):
+        """Advance one stream, returning its trimmed level or a hold reason."""
+        import health_model as model
 
         if type(tick) is not int or tick < 1:
             return self._hold("time")
@@ -135,19 +135,45 @@ class Health:
         row = tuple(row)
         self.rows.append(row)
         self.points.append(_point(self.profile, row))
-        if len(self.rows) >= 6 and any(
-            all(self.rows[-j][i] == x for j in range(2, 7)) for i, x in enumerate(row)
-        ):
-            return self._hold("stuck")
+        if len(self.rows) >= 6:
+            prev = self.rows[-2]
+            for i, x in enumerate(row):
+                if prev[i] == x and all(self.rows[-j][i] == x for j in range(3, 7)):
+                    return self._hold("stuck")
         if len(self.rows) < WINDOW:
-            return self._hold("warmup", clear=False)
+            return self._hold("warmup")
 
-        features = _features(self.points)
-        level = features[0]
-        anomaly = _gate(level, ANOMALY_LIMIT, self.duration)
+        window = _window(self.points)
+        level = window[0]
+        anomaly = _gate(level, model.ANOMALY_LIMIT, self.duration)
         self.duration = self.duration + 1 if anomaly else 0
-        self.high = anomaly and _gate(_probability(COEFFICIENTS, features), RISK_LIMIT, self.high)
-        score = round(100 * max(0, level) / (ANOMALY_LIMIT + max(0, level)), 1)
+        if level_only:
+            self.high = _gate(level, model.BASELINE_LIMITS["level"], self.high)
+        elif anomaly:
+            prob = _probability(model.COEFFICIENTS, _features(self.points, window))
+            self.high = _gate(prob, model.RISK_LIMIT, self.high)
+        else:
+            self.high = False
+        return level
+
+    def alarm(self, tick, row, units=UNITS, *, level_only=False):
+        """Policy replay only. Use one dedicated monitor per station and rule."""
+        self._update(tick, row, units, level_only)
+        return self.high
+
+    def observe(self, tick, row, units=UNITS):
+        from health_model import ANOMALY_LIMIT
+
+        level = self._update(tick, row, units, False)
+        if isinstance(level, str):
+            advice = ("측정값을 더 기다리세요." if level == "warmup"
+                      else "데이터 수집 경로와 센서를 먼저 확인하세요.")
+            return dict(status="hold", risk="unknown", quality=level, anomaly=False,
+                        recommend=False, score=None, horizon_s=HORIZON, duration_s=0,
+                        driver=None, reason=HOLDS[level], advice=advice, model=VERSION)
+        anomaly = self.duration > 0
+        level = max(0, level)
+        score = round(100 * level / (ANOMALY_LIMIT + level), 1)
         driver = None
         reason, advice = "부하 대비 정상 범위", "추이를 계속 관찰하세요."
         if anomaly:

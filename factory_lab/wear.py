@@ -36,7 +36,7 @@ class Machine:
         self.wear = 0.0
         self.failed = False
 
-    def step(self, running=True, isolated=False):
+    def step(self, running=True, isolated=False, metered=True, loads=None):
         self.tick += 1
         if not isolated and self.onset and self.cleared < self.onset <= self.tick and not self.failed:
             if self.kind == "sudden":
@@ -50,4 +50,7 @@ class Machine:
                     factor *= 0.16 if pos < self.period else 1.84
                 self.wear += self.rate * factor
             self.failed = self.wear >= LIMIT
-        return self.drive.measure(self.tick, running and not self.failed, self.wear)
+        if metered:
+            return self.drive.measure(self.tick, running and not self.failed, self.wear)
+        load = loads[self.tick-1] if loads is not None else self.drive.load(self.tick)
+        self.drive.heat += ((load if running and not self.failed else 0.08) - self.drive.heat) / 25

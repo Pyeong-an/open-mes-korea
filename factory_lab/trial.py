@@ -56,7 +56,10 @@ def packet(tick, values, mode):
 class OrderLine:
     """Simulate mechanics only. No model, recommendation or approval policy."""
 
-    def __init__(self, seed, mode):
+    def __init__(self, seed, mode, *, metered=True, loads=None):
+        if metered and loads is not None:
+            raise ValueError("Shared load draws are for unmetered replay only")
+        self.metered, self.loads = metered, loads
         self.seed, self.mode = seed, mode
         assignment = scenario(seed, mode)
         self.machines = {s: Machine(seed, s, assignment.get(s, "normal")) for s in IDS}
@@ -120,7 +123,7 @@ class OrderLine:
             active["left"] -= 1
             self.stats["service_s"] += 1
         self.stats["queue_s"] += len(self.queue) - bool(active)
-        held = {job["sid"] for job in self.queue}
+        held = {job["sid"] for job in self.queue} if self.queue else ()
         for i in (2, 1, 0):
             sid = IDS[i]
             m = self.machines[sid]
@@ -141,7 +144,8 @@ class OrderLine:
                 state = "starved"
             else:
                 state = "running"
-            row = m.step(state == "running", isolated=sid in held)
+            row = m.step(state == "running", sid in held, self.metered,
+                         self.loads[sid] if self.loads is not None else None)
             if m.failed and not failed:
                 state = "failed"
                 changes.append((sid, "failed"))
@@ -161,11 +165,13 @@ class OrderLine:
                         self.buffers[i-1] -= 1
                     if i < 2:
                         self.buffers[i] += 1
-            self.measurements[sid] = packet(tick, row, self.mode if i == 1 else "")
+            if self.metered:
+                self.measurements[sid] = packet(tick, row, self.mode if i == 1 else "")
             self.states[sid] = state
         if active and not active["left"]:
             sid = self.queue.pop(0)["sid"]
             self.machines[sid].repair()
             changes.append((sid, "recovered"))
-        self.timeline.extend((tick, sid, status, None) for sid, status in changes)
+        for sid, status in changes:
+            self.timeline.append((tick, sid, status, None))
         return changes

@@ -510,7 +510,7 @@ class Handler(BaseHTTPRequestHandler):
             data, etag = asset(filename, compressed, stamp)
             self.reply(data, mime, compressed=compressed, etag=etag)
         elif path == "/api/maintenance":
-            self.maintenance(self.server.desk.load())
+            self.maintenance(self.server.desk.load(history=url.query != "history=0"))
         elif path == "/api/studio-care":
             self.reply(self.server.cycle_care())
         elif path == "/api/evidence":

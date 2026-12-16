@@ -39,12 +39,23 @@ class _Drive:
         self.phase = self.rng.uniform(0, math.tau)
         self.heat = 0.65
 
+    def load(self, tick, metered=False):
+        """Running load draw, independent of the chosen intervention policy."""
+        rand = self.rng.gauss
+        load = 0.65 + 0.22 * math.sin(tick / 12 + self.phase) + rand(0, 0.052)
+        if not metered:
+            # Keep the random stream aligned with the four unsampled channels.
+            for _ in range(4):
+                rand(0, 1)
+        return max(0.25, min(load, 1.0))
+
     def measure(self, tick, running, wear=0.0):
         t, v, n, p = self.nominal
         rand = self.rng.gauss
         # A blocked or starved station keeps its motor idling.
-        load = 0.65 + 0.22 * math.sin(tick / 12 + self.phase) + rand(0, 0.052)
-        load = max(0.25, min(load, 1.0)) if running else 0.08
+        load = self.load(tick, True)
+        if not running:
+            load = 0.08
         self.heat += (load - self.heat) / 25
         return (
             round(t + 5 * (self.heat - 0.65) + rand(0, 0.12) + 2.6 * wear**2, 2),

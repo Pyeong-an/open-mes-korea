@@ -2,11 +2,11 @@
 
 import random
 import threading
+from collections import deque
 from uuid import uuid4
 
 from advisory import PENDING, change, decide, propose
-from health import Health, VERSION, _features
-from health_model import BASELINE_LIMITS
+from health import Health, VERSION
 from trial import DUE, END, IDS, OrderLine, PREVENT, REPAIR, TARGET
 
 
@@ -14,8 +14,9 @@ def compare(seed, mode, policy):
     """Counterfactual only. Assumes immediate operator consent in each policy."""
     if policy not in ("reactive", "periodic", "level", "predictive"):
         raise ValueError("unknown policy")
-    line = OrderLine(seed, mode)
-    monitors = {s: Health(s) for s in IDS} if policy in ("level", "predictive") else {}
+    level_only = policy == "level"
+    line = OrderLine(seed, mode, metered=level_only or policy == "predictive")
+    monitors = {s: Health(s) for s in IDS} if line.metered else {}
     next_pm = [24] * 3
     while not line.done:
         for s, status in line.step():
@@ -29,14 +30,7 @@ def compare(seed, mode, policy):
                 continue
             request = state == "failed"
             if not request and monitors:
-                monitor = monitors[sid]
-                reading = monitor.observe(*line.measurements[sid])
-                if policy == "level":
-                    # Immediate intervention resets the monitor on every rising edge.
-                    request = (reading["quality"] == "ok" and
-                               _features(monitor.points)[0] >= BASELINE_LIMITS["level"])
-                else:
-                    request = reading["recommend"]
+                request = monitors[sid].alarm(*line.measurements[sid], level_only=level_only)
             if policy == "periodic":
                 request |= line.cycles[i] >= next_pm[i]
             if request:
@@ -58,7 +52,7 @@ class Experiment:
         self.line = OrderLine(seed, mode)
         self.run_id = run_id
         self.monitors = {s: Health(s) for s in IDS}
-        self.trace = {s: [] for s in IDS}
+        self.trace = {s: deque(maxlen=90) for s in IDS}
         self.latest = {}
         self.events = []
         self.active = {}
@@ -182,7 +176,7 @@ class Experiment:
             packet = line.measurements.get(sid)
             stations.append(dict(id=sid, cycles=line.cycles[i], values=packet[1] if packet else None,
                                  units=packet[2] if packet else None,
-                                 state=line.states.get(sid, "ready"), trace=self.trace[sid][-90:],
+                                 state=line.states.get(sid, "ready"), trace=list(self.trace[sid]),
                                  result=self.latest.get(sid)))
         return dict(run_id=self.run_id, tick=line.tick, mode=line.mode, done=line.done,
                     first=self.first.copy(), stations=stations, buffers=line.buffers.copy(),
@@ -220,22 +214,26 @@ class Desk:
                 raise ValueError("저장된 정비 이력을 재현할 수 없습니다.")
             self.exp = exp
 
-    def _snapshot(self):
-        return dict(version=self.version, experiment=self.exp.snapshot() if self.exp else None,
-                    history=self.store.history(limit=40), delivery=self.store.status())
+    def _snapshot(self, history):
+        view = dict(version=self.version, experiment=self.exp.snapshot() if self.exp else None,
+                    delivery=self.store.status())
+        if history:
+            view["history"] = self.store.history(limit=40)
+        return view
 
-    def load(self):
+    def load(self, *, history=True):
         with self.lock:
-            return self._snapshot()
+            return self._snapshot(history)
 
     def control(self, command):
         with self.lock:
             if type(command.get("version")) is not int or command["version"] != self.version:
                 raise ValueError("다른 탭에서 진행했습니다. 새로고침해 주세요.")
             action = command.get("action")
+            history = command.get("history") is not False
             if action == "reveal" and self.exp:
                 self.exp.reveal()
-                return self._snapshot()
+                return self._snapshot(history)
             old_count = len(self.exp.events) if self.exp else 0
             old_events = []
             try:
@@ -272,7 +270,7 @@ class Desk:
             except Exception:
                 self.restore()
                 raise
-            return self._snapshot()
+            return self._snapshot(history)
 
 
 def _canonical(events):

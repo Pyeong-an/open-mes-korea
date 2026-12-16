@@ -1,14 +1,14 @@
 """Matched, offline sensitivity study of intervention policies on the 1 Hz synthetic line."""
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from itertools import combinations
 import json
+from operator import itemgetter
 from pathlib import Path
 import random
 
-from health import Health, VERSION, _features, _gate
-from health_model import BASELINE_LIMITS
+from health import Health, VERSION
 from maintenance import compare
 from trial import DUE, END, IDS, OrderLine, PREVENT, REPAIR, TARGET, scenario
 
@@ -22,9 +22,9 @@ DELAYS = (0, 10, 20, 30)
 DRAWS, DRAW_SEED = 2000, 74321
 
 
-def periodic(seed, mode, interval, stations):
+def periodic(seed, mode, interval, stations, *, loads=None):
     """All stations still receive corrective service. Preventive clocks reset at service."""
-    line = OrderLine(seed, mode)
+    line = OrderLine(seed, mode, metered=False, loads=loads)
     due = dict.fromkeys(stations, interval)
     while not line.done:
         line.step()
@@ -45,16 +45,21 @@ def forecast(seed, mode, method, delay, *, recheck=True):
     """A recommendation stays pending as in the desk. A stop supersedes it immediately."""
     if method not in ("level", "logistic") or type(delay) is not int or delay < 0:
         raise ValueError("invalid forecast policy")
+    return _replay(seed, mode, method, delay, recheck)[0]
+
+
+def _replay(seed, mode, method, delay, recheck):
+    """Return outcome and whether any forecast decision could affect this run."""
     line = OrderLine(seed, mode)
     monitors = {s: Health(s) for s in IDS}
     pending = {}
-    high = dict.fromkeys(IDS, False)
+    level_only = method == "level"
+    proposed = False
     preempted = cleared = 0
     while not line.done:
         for sid, status in line.step():
             if status == "recovered":
                 monitors[sid] = Health(sid)
-                high[sid] = False
         if line.done:
             break
         for sid in IDS:
@@ -65,14 +70,11 @@ def forecast(seed, mode, method, delay, *, recheck=True):
                 preempted += int(sid in pending)
             else:
                 monitor = monitors[sid]
-                reading = monitor.observe(*line.measurements[sid])
-                alarm = reading["recommend"]
-                if method == "level":
-                    alarm = reading["quality"] == "ok" and _gate(
-                        _features(monitor.points)[0], BASELINE_LIMITS["level"], high[sid])
-                if alarm and not high[sid] and sid not in pending:
+                was_high = monitor.high
+                alarm = monitor.alarm(*line.measurements[sid], level_only=level_only)
+                if alarm and not was_high and sid not in pending:
+                    proposed = True
                     pending[sid] = line.tick + delay
-                high[sid] = alarm
                 if pending.get(sid) != line.tick:
                     continue
                 if recheck and not alarm:
@@ -82,28 +84,59 @@ def forecast(seed, mode, method, delay, *, recheck=True):
             pending.pop(sid, None)
             line.request(sid)
     return dict(line.summary(), failed_before_approval=preempted,
-                withdrawn=cleared, pending_at_end=len(pending))
+                withdrawn=cleared, pending_at_end=len(pending)), proposed
+
+
+def _forecasts(seed, mode):
+    """Share only identical trajectories, without using the simulated fault labels."""
+    immediate = {m: _replay(seed, mode, m, 0, True) for m in ("level", "logistic")}
+    for delay in DELAYS:
+        for method, (initial, proposed) in immediate.items():
+            # With no proposal, the approval delay cannot change any decision.
+            row = forecast(seed, mode, method, delay) if proposed and delay else initial
+            yield f"{method}_{delay}", row
+            if delay and method == "logistic":
+                # Until a withdrawal, the unchecked policy takes exactly the same actions.
+                if row["withdrawn"]:
+                    row = forecast(seed, mode, method, delay, recheck=False)
+                yield f"without_recheck_{delay}", row
 
 
 def on_time(row):
     return int(not row["incomplete"] and row["shipped_s"] <= DUE)
 
 
-def summarize(rows):
-    def total(key):
-        return sum(row[key] for row in rows)
+class _Group:
+    """Keep only the paired observations and totals, never the order timelines."""
 
-    def average(key):
-        return round(total(key) / len(rows), 4)
+    def __init__(self):
+        self.hits, self.delays = [], []
+        self.totals = Counter()
 
-    result = dict(on_time=sum(map(on_time, rows)), unshipped=total("incomplete"),
-                  failures=total("failures"), healthy_service=total("healthy_service"),
-                  mean_delay_s=average("delay_s"), mean_service_s=average("service_s"),
-                  mean_queue_s=average("queue_s"))
-    if "failed_before_approval" in rows[0]:
-        result.update(failed_before_approval=total("failed_before_approval"), withdrawn=total("withdrawn"),
-                      pending_at_end=total("pending_at_end"))
-    return result
+    def add(self, row):
+        self.hits.append(on_time(row))
+        self.delays.append(row["delay_s"])
+        for key in ("incomplete", "failures", "healthy_service", "service_s", "queue_s",
+                    "failed_before_approval", "withdrawn", "pending_at_end"):
+            if key in row:
+                self.totals[key] += row[key]
+
+    def summary(self):
+        t, n = self.totals, len(self.hits)
+        result = dict(on_time=sum(self.hits), unshipped=t["incomplete"],
+                      failures=t["failures"], healthy_service=t["healthy_service"],
+                      mean_delay_s=round(sum(self.delays) / n, 4), mean_service_s=round(t["service_s"] / n, 4),
+                      mean_queue_s=round(t["queue_s"] / n, 4))
+        if "failed_before_approval" in t:
+            result.update(failed_before_approval=t["failed_before_approval"], withdrawn=t["withdrawn"],
+                          pending_at_end=t["pending_at_end"])
+        return result
+
+
+def _outcomes(rows):
+    if isinstance(rows, _Group):
+        return zip(rows.hits, rows.delays, strict=True)
+    return ((on_time(r), r["delay_s"]) for r in rows)
 
 
 def candidates():
@@ -119,28 +152,41 @@ def rank(row):
 
 
 def select():
-    grid = []
-    for interval, stations in candidates():
-        rows = [periodic(seed, "blind", interval, stations) for seed in SELECTION]
-        grid.append(dict(interval=interval, stations=list(stations), on_time=sum(map(on_time, rows)),
-                         unshipped=sum(r["incomplete"] for r in rows),
-                         delay_s=sum(r["delay_s"] for r in rows),
-                         service_s=sum(r["service_s"] for r in rows)))
+    grid = [dict(interval=interval, stations=list(stations), on_time=0, unshipped=0, delay_s=0, service_s=0)
+            for interval, stations in candidates()]
+    for seed in SELECTION:
+        # Only the random load draws are common. Every candidate still simulates
+        # its own production, idle time, heat, wear and technician availability.
+        machines = OrderLine(seed, "blind", metered=False).machines
+        loads = {sid: [m.drive.load(t) for t in range(1, END + 1)] for sid, m in machines.items()}
+        for item in grid:
+            row = periodic(seed, "blind", item["interval"], item["stations"], loads=loads)
+            item["on_time"] += on_time(row)
+            item["unshipped"] += row["incomplete"]
+            item["delay_s"] += row["delay_s"]
+            item["service_s"] += row["service_s"]
     return sorted(grid, key=rank)
 
 
 def paired(rows, ref):
     """Resample whole matched orders. Never split a single order's observations."""
-    pairs = list(zip(rows, ref, strict=True))
-    wins = [on_time(r) - on_time(b) for r, b in pairs]
-    delays = [r["delay_s"] - b["delay_s"] for r, b in pairs]
-    size = len(pairs)
+    wins, delays = [], []
+    for (w, d), (bw, bd) in zip(_outcomes(rows), _outcomes(ref), strict=True):
+        wins.append(w - bw)
+        delays.append(d - bd)
+    size = len(wins)
     rng = random.Random(DRAW_SEED)
     win_draws, delay_draws = [], []
-    for _ in range(DRAWS):
-        indices = rng.choices(range(size), k=size)
-        win_draws.append(sum(wins[i] for i in indices))
-        delay_draws.append(sum(delays[i] for i in indices))
+    variable_wins = min(wins) != max(wins)
+    variable_delays = min(delays) != max(delays)
+    if variable_wins or variable_delays:
+        population = list(range(size))
+        for _ in range(DRAWS):
+            pick = itemgetter(*rng.choices(population, k=size))
+            if variable_wins:
+                win_draws.append(sum(pick(wins)))
+            if variable_delays:
+                delay_draws.append(sum(pick(delays)))
 
     def interval(values, draws, scale):
         if min(values) == max(values):
@@ -156,25 +202,24 @@ def paired(rows, ref):
 
 
 def evaluate(seeds, mode, chosen):
-    groups = {
-        "reactive": [compare(s, mode, "reactive") for s in seeds],
-        "original_periodic": [compare(s, mode, "periodic") for s in seeds],
-        "selected_periodic": [periodic(s, mode, chosen["interval"], chosen["stations"]) for s in seeds],
-    }
+    groups = defaultdict(_Group)
+    for seed in seeds:
+        groups["reactive"].add(compare(seed, mode, "reactive"))
+        groups["original_periodic"].add(compare(seed, mode, "periodic"))
+        groups["selected_periodic"].add(periodic(seed, mode, chosen["interval"], chosen["stations"]))
+        for key, row in _forecasts(seed, mode):
+            groups[key].add(row)
     comparisons = {}
     for delay in DELAYS:
         level, ai = f"level_{delay}", f"logistic_{delay}"
-        groups[level] = [forecast(s, mode, "level", delay) for s in seeds]
-        groups[ai] = [forecast(s, mode, "logistic", delay) for s in seeds]
         references = ["reactive", "selected_periodic", level]
         if delay:
             references.append("logistic_0")
             stale = f"without_recheck_{delay}"
-            groups[stale] = [forecast(s, mode, "logistic", delay, recheck=False) for s in seeds]
             references.append(stale)
         comparisons[ai] = {ref: paired(groups[ai], groups[ref]) for ref in references}
     return dict(orders=len(seeds), first_seed=seeds.start,
-                summary={key: summarize(rows) for key, rows in groups.items()}, paired=comparisons)
+                summary={key: group.summary() for key, group in groups.items()}, paired=comparisons)
 
 
 def study():

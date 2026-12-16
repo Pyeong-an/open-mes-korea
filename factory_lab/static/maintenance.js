@@ -152,7 +152,10 @@
     window.scrollTo(0,0);
     $("alert").hidden=true;
     try{
-      data=await api("maintenance");
+      const screen=tab;
+      const view=await api(tab==="history"?"maintenance":"maintenance?history=0");
+      if(screen!==tab) return;
+      data=view;
       if(data.experiment) $("mode").value=data.experiment.mode;
       render();
       if(tab==="cycle"){
@@ -183,7 +186,8 @@
         renderCycle();
       }else{
         const old=data.experiment;
-        data=await api("maintenance",{...body,version:data.version});
+        data=await api("maintenance",{...body,version:data.version,history:false});
+        if(tab!=="live") return openTab();
         const x=data.experiment;
         if(x.done || x.active.some(e=>e.status==="open"&&!old?.active.some(v=>v.event_id===e.event_id&&v.revision===e.revision))) pause();
         render();
