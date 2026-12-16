@@ -42,8 +42,10 @@ def render_washer(seed, cracked=False, *, _scan_only=False):
     pixels = bytearray(SIZE * SIZE)
     draw, hypot = rng.random, math.hypot
     columns = [(x, lx * x, ux * x, uy * x) for x in (j - dx for j in range(SIZE))]
-    # The shadow is displaced (1, 3), so nothing beyond outer + 4 can fall in it.
-    shadow_radius = outer + 4.0
+    # The shadow centre is offset by (1, 3). By the triangle inequality,
+    # only pixels within sqrt(10) of a rim can cross it. The opposite rim
+    # is always too far away, so only one bound needs to be tested.
+    shadow_inner, shadow_outer = inner - 3.17, outer + 3.17
     rows = _SCAN_ROWS if _scan_only else _FULL_ROWS
     for row, indices in enumerate(rows):
         if not indices:
@@ -59,17 +61,24 @@ def render_washer(seed, cracked=False, *, _scan_only=False):
         for col in indices:
             x, lx_x, ux_x, uy_x = columns[col]
             r = hypot(x, y)
-            # Every sample radius (20..33) stays between both edges even
-            # with the maximum camera shift and pixel rounding.
-            if _scan_only or inner <= r <= outer:
+            if r < inner:
+                grey = background - r * 0.25
+                if r > shadow_inner and hypot(x - 1.0, y - 3.0) >= inner:
+                    grey *= 0.45
+            elif r > outer:
+                grey = background - r * 0.25
+                if r < shadow_outer and hypot(x - 1.0, y - 3.0) <= outer:
+                    grey *= 0.45
+            else:
                 light = (lx_x + ly_y) / r
                 # Only the nearest 2.8 pixels of either rim need special shading.
                 rim = outer - r if r > 27 else r - inner
                 if rim < 2.2:
                     grey = 130.0 + 90.0 * (light if r > 27 else -light)
                 else:
-                    sheen = 2.0 * light ** 2.0 - 1.0
-                    grey = 155.0 + 32.0 * sheen + 37.0 * sheen ** 4.0 + 18.0 * light + rings[int(2.0 * r)]
+                    sheen = 2.0 * (light * light) - 1.0
+                    square = sheen * sheen
+                    grey = 155.0 + 32.0 * sheen + 37.0 * (square * square) + 18.0 * light + rings[int(2.0 * r)]
                     if rim < 2.8:
                         grey += 39.0
                 if cracked and ux_x + uy_y > 0.0:
@@ -78,13 +87,9 @@ def render_washer(seed, cracked=False, *, _scan_only=False):
                         grey *= 0.14
                     elif width < offset < width + 1.0:
                         grey += 45.0
-            else:
-                grey = background - r / 4.0
-                if r < shadow_radius and inner <= hypot(x - 1.0, y - 3.0) <= outer:
-                    grey *= 0.45
             noise = draws[col] if _scan_only else draw()
             value = int(grey * exposure + (-6.0 + 12.0 * noise))
-            pixels[base + col] = value if 0 <= value <= 255 else (255 if value > 255 else 0)
+            pixels[base + col] = 255 if value > 255 else (0 if value < 0 else value)
     return bytes(pixels)
 
 

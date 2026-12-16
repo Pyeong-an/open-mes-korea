@@ -13,6 +13,14 @@ else:
 
 
 class CameraEquivalenceTests(unittest.TestCase):
+    def test_complete_order_matches_every_reference_pixel(self):
+        # Raw 96x96 grayscale frames from 9397623, before the rim optimization.
+        digest = sha256()
+        for index in range(1, 104):
+            digest.update(vision.render_washer(f"line/{index}", index in (17, 52, 88)))
+        self.assertEqual(digest.hexdigest(),
+                         "aaf4c98221d3a31c6881eb36df4b1e68b808f4640eecf85b989e717c9bd3aabd")
+
     def test_reference_frames_and_decisions(self):
         # SHA-256 of the original e4ddc41 grayscale bytes and canonical decisions.
         # Exclude compressed output, since zlib versions can encode a PNG differently.
