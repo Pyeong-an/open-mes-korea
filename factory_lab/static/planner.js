@@ -15,7 +15,8 @@
   const field = (label,key,value,min,max) =>
     `<label>${label}<input type="number" min="${min}" max="${max}" step="1" required data-plan="${key}" value="${value}"></label>`;
   let recipes, orders, setup=15, workers=0, capacity={}, study={runs:100,seed:0,due:175};
-  let mode, sequence=0, latest;
+  let mode, sequence=0, latest, previousLine;
+  const reasons={stock:"자재 부족 · 입고 필요",inspection:"검사 판정 대기",limit:"모의 시간 한도 도달"};
   const imported=[];
 
   function example(){
@@ -23,24 +24,32 @@
     return [0,2,3,1].map((recipe,i)=>({recipe, quantity:quantities[i], release:0, due:dates[i]}));
   }
   function entry(row,i){
+    const config=recipes[row.recipe];
+    const deliveries=config.ops?.receipts||[];
+    const receiptFields=deliveries.map((item,k)=>`<label>${escapeHtml(config.materials[item.index].name)} ${num(item.qty)}개 입고(초)
+      <input data-receipt="${k}" type="number" min="1" max="31536000" step="1" required value="${row.arrivals?.[k]??item.at}"></label>`);
     const options=recipes.map((p,k)=>
       `<option value="${k}" ${k===row.recipe?"selected":""}>${k>presets.length?"파일 · ":k?"예제 · ":"설계 · "}${escapeHtml(p.name)}</option>`);
     return `<div class="plOrder" role="group" aria-label="주문 ${letters[i]}">
       ${badge(i)}<label>제품<select data-plan="recipe">${options.join("")}</select></label>
       ${field("수량(개)","quantity",row.quantity,1,10000)}
-      ${field("입고(초)","release",row.release,0,31536000)}
+      ${field("시작(초)","release",row.release,0,31536000)}
       ${field("납기(초)","due",row.due,1,31536000)}
       <button type="button" data-delete="${i}" aria-label="주문 ${letters[i]} 삭제" ${orders.length===1?"disabled":""}>×</button>
+      ${deliveries.length?`<div class="plDelivery">${receiptFields.join("")}</div>`:""}
     </div>`;
   }
   function scheduleFields(){
-    return `<p>제품별 공정을 주문 수량만큼 일괄 처리합니다. 입고와 납기는 계획 시작부터 경과한 초입니다.</p>
+    return `<p>시작과 납기는 계획 기준 시각부터, 예약 입고는 주문 시작부터 센 초입니다. 주문마다 배정된 재고와 운영 설정을 사용합니다.</p>
+      <div class="plShortcuts">
+        <button type="button" id="plCurrent" class="btn">현재 설계 한 건</button>
+        <button type="button" id="plExample">예제 복원</button>
+      </div>
       <div id="plOrders">${orders.map(entry).join("")}</div>
       <div class="plControls">
         <button type="button" id="plAdd" class="btn" ${orders.length===15?"disabled":""}>＋ 주문 추가</button>
         <button type="button" id="plLoad" class="btn" ${orders.length===15||imported.length>=12?"disabled":""}>설계 불러오기</button>
         <input type="file" hidden id="plFile" accept=".json,application/json">
-        <button type="button" id="plExample">예제 복원</button>
         ${field("품목 교체(초)","setup",setup,0,86400)}
         <label>공용 작업자<select data-plan="workers">
           ${Array.from({length:16},(_,n)=>`<option value="${n}" ${n===workers?"selected":""}>${n?n+"명":"제한 없음"}</option>`).join("")}
@@ -48,7 +57,7 @@
       </div>
       <details id="plMachines"><summary>공용 설비 대수 · 작업자 배정 방식</summary>
         <div class="plGrid">${Object.keys(kinds).map(k=>field(kinds[k],k,capacity[k]??1,1,4)).join("")}</div>
-        <p>같은 유형의 설비를 공유하며 주문 전체를 한 묶음으로 옮깁니다. 공용 작업자 수를 지정하면 한 사람이 품목 교체부터 해당 공정의 가공 종료까지 설비 한 대를 맡습니다. 모든 작업자가 모든 설비를 다룰 수 있다고 가정합니다. 불량·자재 소진·근무표·운반차 대기는 이 계획에서 제외합니다.</p>
+        <p>작업자 제한 없이 주문 한 건을 계산하면 현재 설계의 개별 부품 흐름을 그대로 재현합니다. 여러 주문이나 공용 작업자 수를 지정하면 공정마다 한 묶음씩 처리합니다. 한 사람이 품목 교체부터 가공 종료까지 한 설비를 맡습니다. 모든 작업자가 모든 설비를 다룰 수 있다고 가정합니다.</p>
       </details>`;
   }
   function comparisonFields(){
@@ -62,7 +71,9 @@
   function sync(){
     const read = node=>Object.fromEntries([...node.querySelectorAll("[data-plan]")].map(x=>[x.dataset.plan,Number(x.value)]));
     if(mode==="schedule"){
-      orders=[...dialog.querySelectorAll(".plOrder")].map(read);
+      orders=[...dialog.querySelectorAll(".plOrder")].map(node=>({
+        ...read(node),arrivals:[...node.querySelectorAll("[data-receipt]")].map(x=>Number(x.value))
+      }));
       ({setup,workers}=read(el("plForm")));
       capacity=read(el("plMachines"));
     } else study=read(el("plForm"));
@@ -111,7 +122,7 @@
       const duration=step.end-step.start;
       const label=letters[step.order];
       const setupTime=step.processing-step.start;
-      const title=`${label} · ${step.name} · ${machine}${worker?" · "+worker:""} · ${seconds(step.start)}~ ${seconds(step.end)} · 준비 ${seconds(setupTime)} · 가공 ${seconds(duration-setupTime)} · 대기 ${seconds(step.start-step.ready)}`;
+      const title=`${label} · ${step.name} · ${machine}${worker?" · "+worker:""} · ${seconds(step.start)}~ ${seconds(step.end)} · 교체 ${seconds(step.change)} · 가공 ${seconds(step.work)} · 배정 대기 ${seconds(step.start-step.ready)} · 예방정비 ${seconds(step.preventive)} · 휴무·수리 ${seconds(step.interrupted)}`;
       descriptions.push(title);
       lanes.get(key).push(`<button class="plBar" type="button" data-step="${i}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"
           style="left:${pos(step.start)};width:${pos(duration)};background:${color(step.order)}">
@@ -126,31 +137,64 @@
       if(target)el("plTiming").textContent=descriptions[target.dataset.step];
     };
     el("plChart").onfocusin=el("plChart").onclick=el("plChart").onpointerover=describe;
-    el("plTiming").textContent="막대를 선택해 대기와 가공 시간을 확인하세요. 사선 구간은 품목 교체입니다.";
+    el("plTiming").textContent="막대는 휴무와 정비를 포함한 예약 구간입니다. 사선은 품목 교체가 끝날 때까지입니다. 막대를 선택해 세부 시간을 보세요.";
+  }
+  function lineReport(job){
+    const t=job.trial;
+    const key=JSON.stringify([orders[0].recipe,job.name,job.quantity,job.release,job.due]);
+    const prior=previousLine?.key===key?previousLine.job:null;
+    previousLine={key,job};
+    const change=prior?.completion!=null&&job.completion!=null?job.completion-prior.completion:null;
+    const delta=change===null?"":`<p>이전 출하 ${seconds(prior.completion)} → 이번 출하 ${seconds(job.completion)} · <b>${change?seconds(Math.abs(change))+(change>0?" 늦어짐":" 빨라짐"):"변동 없음"}</b></p>`;
+    const result=job.reason?`출하 미확정 · ${reasons[job.reason]}`:
+      `${seconds(job.completion)} 출하 · ${job.delay?seconds(job.delay)+" 지연":"납기 준수"}`;
+    const box=(title,value)=>`<div><span>${title}</span><strong>${value}</strong></div>`;
+    el("planResult").innerHTML=`<div class="plLine">
+      <p class="${job.reason?"plPending":"plFinding"}">${escapeHtml(job.name)} ${num(job.quantity)}개 · 납기 ${seconds(job.due)}
+        <strong class="${job.delay?"plLate":""}">${result}</strong></p>
+      ${delta}
+      <div class="plStats">
+        ${box("경과 시간",seconds(t.elapsed))}${box("재고 소진 대기",seconds(t.stock_wait))}
+        ${box("휴무",seconds(t.off))}${box("정비 작업",seconds(t.service))}
+      </div>
+      <p>예약 입고 ${t.receipts}건 · 자재 투입 ${num(t.started)}세트 · 재검사 ${t.rechecks}건 · 폐기 ${t.rejected}개 · 고장 ${t.failures}건 · 예방정비 ${t.preventive}건</p>
+      <p>단독 주문은 설계의 개별 부품 흐름으로 계산합니다. 공용 설비 대수는 적용하지 않습니다. 정비 중에도 다른 공정이 가동될 수 있어 각 시간을 더한 값과 경과 시간은 다릅니다.</p>
+    </div>`;
   }
   function scheduleReport(data){
     const {baseline:a,optimized:b,priority,candidates}=data;
+    if(data.mode==="line")return lineReport(b.jobs[0]);
+    const pending=b.unconfirmed?`<p class="plPending">출하 미확정 ${b.unconfirmed}건 · 미확정 주문은 자원 배정과 납기 평가에서 제외합니다.</p>`:"";
+    const details=b.jobs.filter(j=>!j.reason).map(j=>
+      `<li>${letters[j.order]} · 투입 ${num(j.trial.started)}세트 · 폐기 ${j.trial.rejected}개 · 전체 자재 확보 ${seconds(j.material_ready)} · 단독 출하 ${seconds(j.trial.completion)} · 단독 휴무 ${seconds(j.trial.off)} · 정비 ${seconds(j.trial.service)}</li>`);
     const rows=b.jobs.map((job,i)=>{
       const earlier=a.jobs[i];
       return `<tr class="plRowJob"><td>${badge(i)} ${escapeHtml(job.name)}</td>
         <td>${seconds(job.due)}</td><td>${seconds(earlier.completion)}</td>
         <td>${seconds(job.completion)}</td>
-        <td class="${job.delay?"plLate":"plOk"}">${job.delay?seconds(job.delay)+" 지연":"준수"}</td></tr>`;
+        <td class="${job.reason||job.delay?"plLate":"plOk"}">${reasons[job.reason]||(job.delay?seconds(job.delay)+" 지연":"준수")}</td></tr>`;
     });
+    const table=`<div class="plScroll"><table><thead><tr><th>주문</th><th>납기</th><th>선착순 출하</th><th>추천 출하</th><th>추천 결과</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+    if(!b.timeline.length){
+      el("planResult").innerHTML=pending+table;
+      return;
+    }
     const summary=priority?"선택한 우선순위 "+priority.map(i=>letters[i]).join(" → "):"선착순 유지";
-    el("planResult").innerHTML=`<div class="plStats">
+    el("planResult").innerHTML=`${pending}<div class="plStats">
         ${metric("지연 주문",a.late+"건",b.late+"건")}
         ${metric("누적 지연",seconds(a.tardiness),seconds(b.tardiness))}
-        ${metric("전체 출하",seconds(a.makespan),seconds(b.makespan))}
+        ${metric(b.unconfirmed?"배정분 출하":"전체 출하",seconds(a.makespan),seconds(b.makespan))}
         ${metric("교체 시간 합계",seconds(a.setup),seconds(b.setup))}
       </div>
       <p><b>${summary}</b> · ${num(candidates)}가지 규칙 중 지연 건수, 총 지연, 전체 출하 시간, 교체 시간 순서로 평가합니다. 가능한 작업은 바로 시작하므로 우선순위와 실제 시작 순서는 다를 수 있습니다.</p>
+      ${details.length?`<details class="plConditions"><summary>일괄 처리에 반영한 현장 운영 · ${details.length}건</summary><ul>${details.join("")}</ul>
+        <p>설계마다 한 번씩 단독 실행해 소요 자재와 가공 시간을 확인합니다. 한 묶음의 자재가 모두 준비된 뒤 공용 설비에 배정하며 근무 시간과 수리 예약을 반영합니다. 운반차와 창고를 주문 간에 공유하지 않습니다.</p></details>`:""}
       <div class="plViews">
         <div id="plSwitch"><button id="plBase" aria-pressed="false">선착순</button><button id="plBest" aria-pressed="true">추천 일정</button></div>
         ${data.workers?`<div><button id="plByMachine" aria-pressed="true">설비별</button><button id="plByWorker" aria-pressed="false">작업자별 · ${data.workers}명</button></div>`:""}
       </div>
       <div id="plChart"></div><p id="plTiming" aria-live="polite"></p>
-      <div class="plScroll"><table><thead><tr><th>주문</th><th>납기</th><th>선착순 출하</th><th>추천 출하</th><th>추천 결과</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+      ${table}`;
     let byWorker=false, useBest=true;
     function choose(){
       el("plBase").setAttribute("aria-pressed",!useBest);
@@ -209,9 +253,9 @@
     sync();
     invalidate();
     const ticket=sequence;
-    const command=mode==="schedule"?{action:mode,setup,workers,capacity,orders:orders.map(({recipe,...fields})=>{
-      const config={...recipes[recipe]};
-      delete config.ops;
+    const command=mode==="schedule"?{action:mode,setup,workers,capacity,orders:orders.map(({recipe,arrivals,...fields})=>{
+      const config=clone(recipes[recipe]);
+      config.ops?.receipts?.forEach((item,k)=>{item.at=arrivals[k]??item.at;});
       return {...fields,config};
     })}:
       {action:mode,config:recipes[0],...study};
@@ -237,6 +281,14 @@
   }
   async function importDesign(event){
     invalidate();
+    if(event.target.dataset.plan==="recipe"){
+      const index=[...dialog.querySelectorAll(".plOrder")].indexOf(event.target.closest(".plOrder"));
+      sync();
+      orders[index].arrivals=[];
+      renderForm();
+      dialog.querySelectorAll(".plOrder select")[index].focus();
+      return;
+    }
     if(event.target.id!=="plFile")return;
     const file=event.target.files[0];
     event.target.value="";
@@ -259,6 +311,10 @@
   }
   function open(){
     if(!cfg||!presets)return note("설계를 불러온 뒤 다시 시도해 주세요.",true);
+    if(orders&&JSON.stringify(cfg)!==JSON.stringify(recipes[0])){
+      for(const row of orders)if(row.recipe===0)row.arrivals=[];
+    }
+    previousLine=null;
     recipes=clone([cfg,...presets,...imported]);
     if(!orders)orders=example();
     mode="schedule";
@@ -289,6 +345,15 @@
       if(btn.id==="plLoad"){el("plFile").click();return;}
       sync();
       const expanded=el("plMachines").open;
+      if(btn.id==="plCurrent"){
+        orders=[{recipe:0,quantity:recipes[0].target,release:0,due:900}];
+        workers=0;
+        capacity={};
+        setup=15;
+        renderForm();
+        calculate();
+        return;
+      }
       if(btn.id==="plExample"){orders=example();setup=15;workers=0;capacity={};}
       else if(btn.id==="plAdd")orders.push({recipe:0,quantity:recipes[0].target,release:0,due:600});
       else if(btn.dataset.delete!==undefined)orders.splice(Number(btn.dataset.delete),1);

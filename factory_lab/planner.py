@@ -5,6 +5,8 @@ The layout experiment uses the regular single-piece simulation, including its
 inventory limits. Neither calculation sends measurements or orders to MES.
 """
 
+from bisect import bisect_right
+from collections import Counter
 from dataclasses import dataclass
 from itertools import combinations, permutations
 import math
@@ -26,11 +28,56 @@ def _integer(value, low, high, label):
 
 
 @dataclass(frozen=True)
+class _Calendar:
+    """One work calendar anchored to the release time of the design."""
+
+    origin: int
+    shift: int = 28800
+    rest: int = 0
+
+    def opened(self, tick):
+        if not self.rest:
+            return tick
+        period = self.shift + self.rest
+        phase = (tick - self.origin) % period
+        return tick if phase < self.shift else tick + period - phase
+
+    def worked(self, tick):
+        if not self.rest:
+            return tick - self.origin
+        cycles, phase = divmod(tick - self.origin, self.shift + self.rest)
+        return cycles * self.shift + min(self.shift, phase)
+
+    def finish(self, start, duration, breaks=()):
+        """Skip shift changes arithmetically and count overlapping closures once."""
+        if not self.rest and not breaks:
+            return start + duration
+        if breaks:
+            # Each tuple is (reopened_at, closed_at), disjoint and increasing.
+            first = bisect_right(breaks, (start, math.inf))
+            for i in range(first, len(breaks)):
+                reopen, closed = breaks[i]
+                if closed > start:
+                    available = self.worked(closed) - self.worked(start)
+                    if duration and duration <= available:
+                        break
+                    if not duration and self.opened(start) < closed:
+                        break
+                    duration -= available
+                start = reopen
+        if not duration:
+            return self.opened(start)
+        total = self.worked(start) + duration
+        return self.origin + total + (total - 1) // self.shift * self.rest
+
+
+@dataclass(frozen=True)
 class _Step:
     kind: str
     name: str
     duration: int
     travel: int
+    upkeep: int
 
 
 @dataclass(frozen=True)
@@ -42,6 +89,12 @@ class _Order:
     due: int
     steps: tuple
     shipment: int
+    calendar: _Calendar
+    pickup: int
+    ready: int
+    stops: tuple
+    reason: str | None
+    trial: dict
 
     @property
     def family(self):
@@ -52,22 +105,87 @@ class _Order:
         return self.shipment + sum(s.duration + s.travel for s in self.steps)
 
 
-def _read_order(row):
-    if not isinstance(row, dict):
+def _trial(config, release, budget):
+    """Probe each design once, never once per optimizer candidate."""
+    ops = config["ops"]
+    plant = Plant(config)
+    limit = MAX_SECONDS
+    if ops["rest"]:
+        limit = min(limit, budget * (ops["shift"] + ops["rest"]))
+    if ops["pickup"]:
+        limit = min(limit, budget * ops["pickup"])
+    plant.advance(limit)
+    if plant.status == "completed":
+        reason = None
+    elif plant.status == "waiting":
+        reason = "inspection" if plant.ops.hold else "stock"
+    else:
+        reason = "limit"
+    summary = dict(
+        completion=release + plant.tick if reason is None else None,
+        elapsed=plant.tick,
+        started=plant.started,
+        rejected=plant.rejected,
+        stock_wait=plant.ops.stock_wait,
+        off=plant.ops.off_time,
+        service=plant.ops.technician,
+        failures=plant.ops.failures,
+        preventive=plant.ops.preventive,
+        rechecks=plant.ops.rechecks,
+        receipts=len(ops["receipts"]) - len(plant.ops.receipts),
+    )
+    return plant, summary, reason
+
+
+def _read_order(row, budget):
+    if not isinstance(row, dict) or not isinstance(row.get("config"), dict):
         raise ValueError("주문 항목을 확인하세요.")
-    config = validate(row.get("config"))
+    # Even a basic design needs the actual replacement cycles up to its
+    # inspection gate. Use the same simulation for stock, work and shipment.
+    config = validate({"ops": {}, **row["config"]})
     qty = _integer(row.get("quantity", config["target"]), 1, 10_000, "주문 수량")
-    release = _integer(row.get("release", 0), 0, MAX_SECONDS, "입고 가능 시각")
+    release = _integer(row.get("release", 0), 0, MAX_SECONDS, "시작 가능 시각")
     due = _integer(row.get("due"), 1, MAX_SECONDS, "납기")
+    ops = config["ops"]
+    calendar = _Calendar(release, ops["shift"], ops["rest"])
+    if ops["camera"]:
+        budget["camera"] -= qty
+    budget["work"] -= qty * len(config["stations"])
+    if min(budget.values()) < 0:
+        raise ValueError(
+            "전체 주문의 수량 × 공정 수 합은 30,000, 카메라 수량 합은 100까지입니다."
+        )
+    plant, trial, reason = _trial(dict(config, target=qty), release, budget["periods"])
+
+    # The batch model needs its entire kit, including the trial's replacements.
+    # Each input design carries stock allocated to this order only.
+    needed = max(qty, plant.started)
+    shortage = [m["per_unit"] * needed - m["stock"] for m in config["materials"]]
+    ready = release
+    for receipt in ops["receipts"]:
+        i = receipt["index"]
+        if shortage[i] > 0:
+            ready = release + receipt["at"]
+            shortage[i] -= receipt["qty"]
+    if max(shortage) > 0 and not reason:
+        reason = "stock"
+
     prior = INBOUND
     steps = []
-    for station in config["stations"]:
+    kinds = {}
+    every = ops["pm_every"]
+    for i, station in enumerate(config["stations"]):
         position = station["x"], station["y"]
+        kinds[station["id"]] = station["kind"]
         travel = math.ceil(math.dist(prior, position))
-        steps.append(
-            _Step(station["kind"], station["name"], qty * station["cycle"], travel)
-        )
+        upkeep = plant.cycles[i] // every * ops["pm_time"] if every else 0
+        work = plant.busy[i]
+        steps.append(_Step(station["kind"], station["name"], work, travel, upkeep))
         prior = position
+    stops = tuple(
+        (release + s["at"], kinds[s["id"]], s.get("lane", 1) - 1, s["duration"])
+        for s in ops["stops"]
+    )
     return _Order(
         config["product"],
         config["name"],
@@ -76,47 +194,112 @@ def _read_order(row):
         due,
         tuple(steps),
         math.ceil(math.dist(prior, OUTBOUND)),
+        calendar,
+        ops["pickup"],
+        ready,
+        stops,
+        reason,
+        trial,
     )
 
 
-def _dispatch(orders, capacity, setup, workers, priority=None, *, report=False):
-    """Start when a batch, a machine and (optionally) an operator are ready.
+def _outages(orders):
+    """A shared outage repeated within a design requires repeated service."""
+    jobs = {}
+    for order in orders:
+        # Count occurrence 1, 2, ... independently per design. Matching
+        # occurrences in other orders refer to the same physical repair.
+        seen = Counter()
+        for stop in order.stops:
+            seen[stop] += 1
+            jobs.setdefault((stop, seen[stop]), order.calendar)
+    intervals = {}
+    crew = 0
+    for stop, occurrence in sorted(jobs, key=lambda key: key[0][0]):
+        start, kind, slot, duration = stop
+        crew = jobs[stop, occurrence].finish(max(crew, start), duration)
+        blocks = intervals.setdefault((kind, slot), [])
+        if blocks and blocks[-1][0] >= start:
+            start = blocks.pop()[1]
+        blocks.append((crew, start))
+    return intervals
 
-    A batch occupies one physical slot for setup and processing. On finishing
-    the entire batch, its next step becomes eligible after transport. Machines
-    of each kind are interchangeable. No deliberate idling to await new jobs.
-    """
+
+def _report(orders, completions, timeline, setup, report):
+    delays = [
+        None if t is None else max(0, t - o.due) for t, o in zip(completions, orders)
+    ]
+    late = sum(bool(delay) for delay in delays)
+    total = sum(delay or 0 for delay in delays)
+    finish = max((t for t in completions if t is not None), default=None)
+    if not report:
+        return late, total, finish, setup
+    return dict(
+        late=late,
+        tardiness=total,
+        makespan=finish,
+        setup=setup,
+        unconfirmed=completions.count(None),
+        jobs=[
+            dict(
+                order=i,
+                product=o.product,
+                name=o.name,
+                quantity=o.quantity,
+                due=o.due,
+                release=o.release,
+                material_ready=None if o.reason else o.ready,
+                completion=completions[i],
+                delay=delays[i],
+                reason=o.reason,
+                trial=o.trial,
+            )
+            for i, o in enumerate(orders)
+        ],
+        timeline=timeline,
+    )
+
+
+def _dispatch(
+    orders, capacity, setup, workers, outages, priority=None, *, report=False
+):
+    """Reserve each machine and its worker through the entire batch, including interruptions."""
     slots = {kind: [[0, None] for _ in range(n)] for kind, n in capacity.items()}
     staff = [0] * workers
-    pending = {i: (0, order.release) for i, order in enumerate(orders)}
+    pending = {
+        i: (0, order.ready) for i, order in enumerate(orders) if not order.reason
+    }
     rank = {i: j for j, i in enumerate(priority or ())}
-    completions = [0] * len(orders)
+    completions = [None] * len(orders)
     timeline = []
     setup_total = 0
 
     while pending:
-        # Operators can run any machine. Their earliest availability is
-        # therefore common to all candidates, even across machine types.
         worker = min(range(workers), key=staff.__getitem__) if staff else None
         staffed_at = staff[worker] if staff else 0
         selected = None
         for i, (step_index, previous) in pending.items():
             order = orders[i]
             step = order.steps[step_index]
-            ready = previous + step.travel
+            ready = order.calendar.finish(previous, step.travel)
             # FCFS is per operation arrival, with input row breaking ties.
             precedence = ready if priority is None else rank[i]
             for slot, (free_at, last) in enumerate(slots[step.kind]):
                 change = setup if last is not None and last != order.family else 0
-                key = (max(ready, free_at, staffed_at), precedence, i, change, slot)
+                breaks = outages.get((step.kind, slot), ())
+                start = order.calendar.finish(
+                    max(ready, free_at, staffed_at), 0, breaks
+                )
+                key = (start, precedence, i, change, slot, ready)
                 if selected is None or key < selected:
                     selected = key
 
-        start, _, i, change, slot = selected
-        index, previous = pending[i]
+        start, _, i, change, slot, ready = selected
+        index, _ = pending[i]
         order = orders[i]
         step = order.steps[index]
-        end = start + change + step.duration
+        breaks = outages.get((step.kind, slot), ())
+        end = order.calendar.finish(start, change + step.duration + step.upkeep, breaks)
         slots[step.kind][slot] = [end, order.family]
         if worker is not None:
             staff[worker] = end
@@ -130,53 +313,38 @@ def _dispatch(orders, capacity, setup, workers, priority=None, *, report=False):
                     kind=step.kind,
                     slot=slot,
                     worker=worker,
-                    ready=previous + step.travel,
+                    ready=ready,
                     start=start,
-                    processing=start + change,
+                    processing=order.calendar.finish(start, change, breaks),
                     end=end,
+                    change=change,
+                    work=step.duration,
+                    preventive=step.upkeep,
+                    interrupted=end - start - change - step.duration - step.upkeep,
                 )
             )
         if index + 1 == len(order.steps):
-            completions[i] = end + order.shipment
+            finish = order.calendar.finish(end, order.shipment)
+            if order.pickup:
+                finish += (order.release - finish) % order.pickup
+            # A batch cannot promise earlier shipping than a dedicated line
+            # struggling with the same transport or warehouse bottleneck.
+            completions[i] = max(finish, order.trial["completion"])
             del pending[i]
         else:
             pending[i] = index + 1, end
-
-    delays = [max(0, finish - order.due) for order, finish in zip(orders, completions)]
-    late = sum(bool(delay) for delay in delays)
-    if not report:
-        return late, sum(delays), max(completions), setup_total
-    return dict(
-        late=late,
-        tardiness=sum(delays),
-        makespan=max(completions),
-        setup=setup_total,
-        jobs=[
-            dict(
-                order=i,
-                product=o.product,
-                name=o.name,
-                quantity=o.quantity,
-                due=o.due,
-                release=o.release,
-                completion=completions[i],
-                delay=delays[i],
-            )
-            for i, o in enumerate(orders)
-        ],
-        timeline=timeline,
-    )
+    return _report(orders, completions, timeline, setup_total, report)
 
 
 def _priorities(orders):
     """All fixed priority permutations for small cases, bounded search otherwise."""
-    indices = range(len(orders))
-    if len(orders) <= 6:
+    indices = [i for i, o in enumerate(orders) if not o.reason]
+    if len(indices) <= 6:
         yield from permutations(indices)
         return
     keys = (
         lambda o: o.due,
-        lambda o: o.due - o.release - o.lead,
+        lambda o: o.due - o.ready - o.lead,
         lambda o: o.lead,
         lambda o: (o.family, o.due),
     )
@@ -188,7 +356,6 @@ def _schedule(command):
     raw = command.get("orders")
     if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_ORDERS:
         raise ValueError(f"주문은 1~{MAX_ORDERS}건까지 계산할 수 있습니다.")
-    orders = [_read_order(row) for row in raw]
     setup = _integer(command.get("setup", 0), 0, 86_400, "품목 교체 시간")
     workers = _integer(command.get("workers", 0), 0, MAX_ORDERS, "공용 작업자 수")
     cap = command.get("capacity", {})
@@ -196,7 +363,29 @@ def _schedule(command):
         raise ValueError("설비 유형별 대수를 확인하세요.")
     capacity = {kind: _integer(cap.get(kind, 1), 1, 4, "설비 대수") for kind in KINDS}
 
-    best = _dispatch(orders, capacity, setup, workers)
+    budget = dict(camera=100, work=30_000, periods=60_000 // len(raw))
+    dedicated = len(raw) == 1 and not workers
+    orders = [_read_order(row, budget) for row in raw]
+    if dedicated:
+        # A dedicated design has no dispatch conflicts and retains its real
+        # piece-by-piece flow. Do not fabricate a batch Gantt for it.
+        line = _report(orders, [orders[0].trial["completion"]], [], 0, True)
+        return dict(
+            mode="line",
+            baseline=line,
+            optimized=line,
+            priority=None,
+            candidates=1,
+            capacity=capacity,
+            workers=workers,
+            changeover=setup,
+        )
+    outages = _outages(orders)
+    if any(slot >= capacity[kind] for kind, slot in outages):
+        raise ValueError("고장이 예약된 설비 번호에 맞게 공용 설비 대수를 늘려 주세요.")
+    active = sum(not o.reason for o in orders)
+    resources = orders, capacity, setup, workers, outages
+    best = _dispatch(*resources)
     chosen = None
     seen = set()
 
@@ -204,23 +393,25 @@ def _schedule(command):
         nonlocal chosen, best
         if priority not in seen:
             seen.add(priority)
-            value = _dispatch(orders, capacity, setup, workers, priority)
+            value = _dispatch(*resources, priority)
             if value < best:
                 best, chosen = value, priority
 
-    for priority in _priorities(orders):
-        consider(priority)
-    if len(orders) > 6:
+    if active > 1:
+        for priority in _priorities(orders):
+            consider(priority)
+    if active > 6:
         # Search around the best dispatch rule, or earliest due dates if none improved.
         base = chosen or next(_priorities(orders))
-        for i, j in combinations(range(len(orders)), 2):
+        for i, j in combinations(range(active), 2):
             trial = list(base)
             trial[i], trial[j] = trial[j], trial[i]
             consider(tuple(trial))
 
     return dict(
-        baseline=_dispatch(orders, capacity, setup, workers, report=True),
-        optimized=_dispatch(orders, capacity, setup, workers, chosen, report=True),
+        mode="batch",
+        baseline=_dispatch(*resources, report=True),
+        optimized=_dispatch(*resources, chosen, report=True),
         priority=list(chosen) if chosen else None,
         candidates=1 + len(seen),
         capacity=capacity,

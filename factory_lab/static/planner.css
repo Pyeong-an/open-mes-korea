@@ -10,6 +10,17 @@
 #plFields label{min-width:0;font-size:12px;color:var(--muted)}
 #plFields select,#plFields input{margin-top:4px;font-size:13px;height:32px;width:100%;padding:0 8px;background:white}
 #plFields input{text-align:right;font-variant-numeric:tabular-nums}
+.plShortcuts,.plDelivery{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.plDelivery{grid-column:2/-2;padding:7px 10px;background:#eaf5f3;border-radius:8px}
+#plFields .plDelivery label{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:#19685f}
+#plFields .plDelivery input{margin:0;width:106px}
+#planResult .plPending{background:#fff4e3;color:#8e4517;padding:10px 14px;border-radius:8px}
+.plLine strong{display:block;font-size:17px;line-height:1.5}
+.plLine .plFinding{margin-bottom:10px}
+.plLine .plStats small{font-size:12px}
+.plConditions{margin:12px 0;color:#31576a;background:#eef7f6;padding:10px 12px;border-radius:8px;font-size:12px;line-height:1.6}
+.plConditions summary{font-weight:600;cursor:pointer}
+.plConditions ul{padding-left:18px}
 .plOrder{display:grid;align-items:end;gap:10px;grid-template-columns:24px minmax(160px,2.4fr) repeat(3,minmax(70px,1fr)) 28px;margin-top:8px}
 .plBadge{display:inline-block;width:22px;line-height:22px;border-radius:6px;color:white;text-align:center;font-size:12px}
 .plOrder .plBadge{margin:0 0 5px}
