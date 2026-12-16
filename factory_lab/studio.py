@@ -47,10 +47,7 @@ class Studio:
                 seconds = command.get("seconds")
                 if type(seconds) is not int or not 1 <= seconds <= 3600:
                     raise ValueError("진행 시간은 1초부터 3600초까지입니다.")
-                for _ in range(seconds):
-                    if self.plant.status != "running":
-                        break
-                    self.plant.step()
+                self.plant.advance(seconds)
             elif action == "receive":
                 self.plant.receive(command.get("index"), command.get("qty"))
             elif action == "ship":

@@ -1,6 +1,5 @@
-# Local order and ingest target. Compile the upstream Phoenix app and both
-# path dependencies without building the website, assets or a release.
-FROM elixir:1.18.4
+# Local order and ingest target. Keep build tools and sources out of the runner.
+FROM elixir:1.18.4 AS builder
 ENV MIX_ENV=prod
 WORKDIR /work/open_mes
 RUN mix local.hex --force && mix local.rebar --force
@@ -22,4 +21,18 @@ COPY factory_lab/mes/extension.ex /work/open_mes_ext_demo/lib/factory_lab_extens
 COPY factory_lab/mes/orders.ex factory_lab/mes/order_controller.ex ./lib/factory_lab/
 RUN mix deps.compile open_mes_ext_demo --force && mix compile && mix phx.routes | grep -F '/lab/orders'
 COPY open_mes/config/runtime.exs ./config/
-CMD ["sh", "-ec", "SECRET_KEY_BASE=$(openssl rand -hex 64); export SECRET_KEY_BASE; mix ecto.migrate; exec mix phx.server"]
+RUN mix release
+
+# Match the builder's Debian generation for ERTS, OpenSSL and native libraries.
+FROM debian:trixie-slim
+RUN --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl libncurses6 libstdc++6 openssl
+WORKDIR /app
+COPY --from=builder --chown=nobody:nogroup /work/open_mes/_build/prod/rel/open_mes ./
+# Load modules on demand and keep the small local workload on two schedulers.
+# The settings are defaults and can be overridden at runtime.
+ENV LANG=C.UTF-8 RELEASE_MODE=interactive RELEASE_DISTRIBUTION=none POOL_SIZE=3 \
+    ERL_FLAGS="+S 2:2 +SDcpu 1 +SDio 2 +sbwt none +sbwtdcpu none +sbwtdio none"
+USER nobody
+CMD ["sh", "-ec", "SECRET_KEY_BASE=$(openssl rand -hex 64); export SECRET_KEY_BASE; bin/open_mes eval 'OpenMes.Release.migrate()'; export PHX_SERVER=true; exec bin/open_mes start"]

@@ -131,18 +131,6 @@ class _Shuttle:
         self.position = self.direction = 0
         self.elapsed = 0
 
-    def advance(self):
-        if not self.direction:
-            return False
-        self.elapsed += 1
-        self.position += self.direction
-        if self.position == self.duration:
-            self.direction = -1
-            return True
-        if not self.position:
-            self.direction = 0
-        return False
-
     def snapshot(self, last):
         p = self.position / self.duration
         x, y = (a + (b - a) * p for a, b in zip(self.start, self.end))
@@ -161,8 +149,8 @@ class Plant:
         self.stations = cfg["stations"]
         self.materials = cfg["materials"]
         self.tick = self.started = self.inspected = self.rejected = self.good = self.shipped = 0
-        self.stock = [m["stock"] for m in self.materials]
         self.received = [0] * len(self.materials)
+        self._supply = self._total_kits()
         count = len(self.stations)
         self.queue = [0] * count
         self.work = [None] * count
@@ -180,12 +168,20 @@ class Plant:
     def _log(self, message, kind="system"):
         self.events.appendleft(dict(tick=self.tick, message=message, kind=kind))
 
-    def _enough(self):
-        return all(n >= m["per_unit"] for n, m in zip(self.stock, self.materials))
+    def _total_kits(self):
+        # Every start consumes one fixed BOM. The total number of kits this
+        # run can use changes only on receipt, not on each plant tick.
+        return min((m["stock"] + n) // m["per_unit"]
+                   for m, n in zip(self.materials, self.received))
+
+    @property
+    def stock(self):
+        return [m["stock"] + n - self.started * m["per_unit"]
+                for m, n in zip(self.materials, self.received)]
 
     def _stock_status(self):
         # Drain the whole line before freezing. In-flight parts might be rejected.
-        if self.started == self.good + self.rejected and not self._enough():
+        if self.started == self.good + self.rejected and self.started == self._supply:
             if self.status != "waiting":
                 self._log("자재 부족 · 입고 대기", "warning")
             self.status = "waiting"
@@ -201,7 +197,7 @@ class Plant:
         if self.stock[index] + qty > 100_000_000:
             raise ValueError("자재 재고 한도를 초과합니다.")
         self.received[index] += qty
-        self.stock[index] += qty
+        self._supply = self._total_kits()
         self._log(f'{self.materials[index]["name"]} {qty}개 입고')
         self._stock_status()
 
@@ -219,11 +215,9 @@ class Plant:
 
     def _feed(self):
         # Each reject opens exactly one replacement slot, never a whole new lot.
-        if (self.started - self.rejected >= self.target or self.links[0].direction
-                or self.queue[0] >= self.stations[0]["buffer"] or not self._enough()):
-            return
-        for i, material in enumerate(self.materials):
-            self.stock[i] -= material["per_unit"]
+        if (self.links[0].direction or self.started - self.rejected >= self.target
+                or self.started >= self._supply or self.queue[0] >= self.stations[0]["buffer"]):
+            return False
         self.started += 1
         self.links[0].direction = 1
         if self.started == 1:
@@ -231,55 +225,96 @@ class Plant:
         elif self.started > self.target:
             self._log(f"불량 보충 생산 · {self.started - self.target}번째 추가 투입")
 
-    def _process(self):
-        for i, station in enumerate(self.stations):
-            if self.work[i] is None or self.work[i] == station["cycle"]:
-                continue
-            self.busy[i] += 1
-            self.work[i] += 1
-            if self.work[i] == station["cycle"]:
-                self.cycles[i] += 1
-                if i == self.gate:
-                    self.inspected += 1
-                    # One seeded quality decision per piece, independent of timing.
-                    if self.seeded.random() * 100 < self.config["defect_pct"]:
-                        self.rejected += 1
-                        self.work[i] = None
-                        self._log(f"검사 #{self.inspected} · 불량 분리", "critical")
+        return True
 
-    def _hand_off(self):
-        # Downstream machines can empty a buffer before upstream dispatch.
-        for i in reversed(range(len(self.stations))):
-            link = self.links[i + 1]
-            if (self.work[i] == self.stations[i]["cycle"] and not link.direction
-                    and (i + 1 == len(self.stations)
-                         or self.queue[i + 1] < self.stations[i + 1]["buffer"])):
-                link.direction = 1
-                self.work[i] = None
-            if self.work[i] is None and self.queue[i]:
-                self.queue[i] -= 1
-                self.work[i] = 0
+    def _reject(self):
+        # One seeded quality decision per piece, independent of timing.
+        self.inspected += 1
+        if self.seeded.random() * 100 >= self.config["defect_pct"]:
+            return False
+        self.rejected += 1
+        self._log(f"검사 #{self.inspected} · 불량 분리", "critical")
+        return True
 
     def step(self):
         """Advance exactly one simulated second, with no wall-clock dependencies."""
-        if self.status != "running":
-            return
-        self._feed()
-        self.tick += 1
-        self._process()
-        for dest, link in enumerate(self.links):
-            if link.advance():
-                if dest < len(self.stations):
-                    self.queue[dest] += 1
-                else:
-                    self.good += 1
-                    if self.good == 1:
-                        self._log("첫 완제품 입고", "normal")
-        if self.good == self.target:
-            self.ship()
-            return
-        self._hand_off()
-        self._stock_status()
+        self.advance(1)
+
+    def advance(self, seconds):
+        """Run until the time budget, stockout, or shipment.
+
+        Between machine completions and shuttle arrivals/returns no transfer
+        or inspection decision can change. Jump only that far, updating all
+        active counters by exactly the number of elapsed seconds.
+        """
+        if type(seconds) is not int or seconds < 0:
+            raise ValueError("진행 시간은 0 이상인 정수여야 합니다.")
+        work, queue, links, stations = self.work, self.queue, self.links, self.stations
+        count = len(work)
+        downstream_first = range(count - 1, -1, -1)
+        dt = 1
+        while seconds and self.status == "running":
+            # A newly dispatched raw kit may arrive before the next known event.
+            if self._feed() and links[0].duration < dt:
+                dt = links[0].duration
+            self.tick += dt
+            seconds -= dt
+            next_dt = seconds
+            delivered = False
+            for dest, link in enumerate(links):
+                if not link.direction:
+                    continue
+                link.elapsed += dt
+                link.position += link.direction * dt
+                if link.position == link.duration:
+                    link.direction = -1
+                    if dest < count:
+                        queue[dest] += 1
+                    else:
+                        delivered = True
+                elif not link.position:
+                    link.direction = 0
+                    continue
+                eta = link.duration - link.position if link.direction > 0 else link.position
+                if eta < next_dt:
+                    next_dt = eta
+
+            # Downstream machines free buffer slots before upstream dispatch.
+            # New work starts at zero so it cannot finish in this same tick.
+            for i in downstream_first:
+                cycle = stations[i]["cycle"]
+                value = work[i]
+                if value is not None and value < cycle:
+                    self.busy[i] += dt
+                    value += dt
+                    if value == cycle:
+                        self.cycles[i] += 1
+                        if i == self.gate and self._reject():
+                            value = None
+                outgoing = links[i + 1]
+                if (value == cycle and not outgoing.direction
+                        and (i + 1 == count or queue[i + 1] < stations[i + 1]["buffer"])):
+                    outgoing.direction = 1
+                    value = None
+                    if outgoing.duration < next_dt:
+                        next_dt = outgoing.duration
+                if value is None and queue[i]:
+                    queue[i] -= 1
+                    value = 0
+                if value is not None and 0 < cycle - value < next_dt:
+                    next_dt = cycle - value
+                work[i] = value
+
+            # Keep simultaneous event logs in their original order.
+            if delivered:
+                self.good += 1
+                if self.good == 1:
+                    self._log("첫 완제품 입고", "normal")
+                if self.good == self.target:
+                    self.ship()
+                    return
+            self._stock_status()
+            dt = next_dt
 
     def _economics(self):
         cfg = self.config
@@ -315,10 +350,11 @@ class Plant:
 
     def snapshot(self):
         # "needed" is a lower bound. Later rejects may require further receipts.
+        stock = self.stock
         unstarted = self.target + self.rejected - self.started
         materials = [
-            dict(m, stock=self.stock[i], received=self.received[i], used=self.started * m["per_unit"],
-                 needed=max(0, unstarted * m["per_unit"] - self.stock[i]))
+            dict(m, stock=stock[i], received=self.received[i], used=self.started * m["per_unit"],
+                 needed=max(0, unstarted * m["per_unit"] - stock[i]))
             for i, m in enumerate(self.materials)
         ]
         stations = [self._station(i, s) for i, s in enumerate(self.stations)]
