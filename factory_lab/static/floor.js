@@ -572,6 +572,17 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     ctx.restore();
     ctx=display;
   }
+  function movingBounds(){
+    // The front-left and back-right cells bound the whole lattice, including
+    // shuttles at either dock. Allow 1 cell below and 2.5 above for machinery.
+    const rear=screen(9,0)[1],front=screen(0,5)[1];
+    const leads=max(26,rear-2.08*scale*Q-12-3*27);
+    const top=min(rear-2.5*scale,leads,screen(10.12,5.33)[1]-16);
+    const bottom=max(front+scale,screen(-1.07,5.55)[1]+16);
+    // Include both dock badges and the largest sideways label displacement.
+    const span=max(6.6*scale+20,(4.5*C+2.5*S)*scale+86);
+    return [(originX-span)*dpr,(top-4)*dpr,(originX+span)*dpr,(bottom+4)*dpr];
+  }
   function draw(now){
     const moving=drag?.changed&&drag.index>=0, layout=moving?stations.slice():stations;
     if(moving)layout[drag.index]={...layout[drag.index],...drag.cell};
@@ -580,9 +591,10 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     // A rounded-up fractional DPR leaves a partially painted edge pixel.
     // Preserve the live canvas's compositing there rather than copying a fresh pixel.
     const partialEdge=canvas.width>width*dpr||canvas.height>height*dpr;
-    const key=editable||drag||partialEdge?null:[dpr,width,height,originX,originY,scale,selected,hover,
+    const idle=state?.paused||state?.status!=="running";
+    const key=idle||editable||drag||partialEdge?null:[dpr,width,height,originX,originY,scale,selected,hover,
       cartons,...layout.map(s=>s.id+":"+s.x+":"+s.y)].join(",");
-    backdrop.paint(key,surface=>drawFloor(surface,layout,moving,cartons));
+    backdrop.paint(key,surface=>drawFloor(surface,layout,moving,cartons),movingBounds);
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.save();ctx.translate(...screen(0,0));ctx.scale(scale,scale);
     const objects=[];
@@ -648,6 +660,7 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     const next=window.labPower?.dpr??min(devicePixelRatio||1,2);
     const w=el.clientWidth,h=el.clientHeight;
     if(next===dpr&&w===width&&h===height)return;
+    backdrop.clear();
     dpr=next;width=w;height=h;
     const pixelWidth=Math.round(width*dpr),pixelHeight=Math.round(height*dpr);
     if(canvas.width!==pixelWidth)canvas.width=pixelWidth;

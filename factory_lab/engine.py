@@ -7,6 +7,7 @@ on held-out synthetic streams. Neither a diagnosis nor a remaining-life model.
 import json
 import math
 import random
+from array import array
 from bisect import insort
 from collections import deque
 from functools import lru_cache
@@ -58,15 +59,20 @@ def _healthy(nominal, seed, size):
     drive = _Drive(nominal, seed)
     # Include planned idle cycles. A healthy motor can cool while a neighbour
     # bottlenecks the line; that should not by itself be flagged as wear.
-    return [drive.measure(t, t % 128 < 64 or t % 9 < 3) for t in range(size)]
+    for t in range(size):
+        yield drive.measure(t, t % 128 < 64 or t % 9 < 3)
 
 
 def _index(points, indices):
     """Split on the widest normalized axis. Leaves store training indices only."""
-    bounds = tuple((min(col), max(col)) for col in zip(*(points[i] for i in indices)))
+    x, y, z, w = zip(*(points[i] for i in indices))
+    bounds = min(x), max(x), min(y), max(y), min(z), max(z), min(w), max(w)
+    del x, y, z, w
     if len(indices) <= 16:
-        return bounds, tuple(indices), None, None, None
-    axis = max(range(len(bounds)), key=lambda i: bounds[i][1] - bounds[i][0])
+        # The 512 original sample IDs fit in unsigned shorts. Keep stable
+        # tie ordering without retaining one Python int for each larger ID.
+        return bounds, array("H", indices) if len(points) <= 65536 else tuple(indices)
+    axis = max(range(4), key=lambda i: bounds[2 * i + 1] - bounds[2 * i])
     indices.sort(key=lambda i: points[i][axis])
     mid = len(indices) // 2
     return (bounds, axis, points[indices[mid]][axis],
@@ -75,17 +81,18 @@ def _index(points, indices):
 
 def _search(node, points, point, best):
     """Exact 5-NN with stable ties, including points on a split boundary."""
-    _, axis, split, left, right = node
-    if split is None:
-        indices = axis  # leaves contain point indices in place of the axis
+    if len(node) == 2:
+        indices = node[1]
+        distance = math.dist
         limit = best[-1][0]
         for index in indices:
-            d = math.dist(point, points[index])
+            d = distance(point, points[index])
             if d <= limit:
                 insort(best, (d, index))
                 best.pop()
                 limit = best[-1][0]
         return
+    _, axis, split, left, right = node
     if point[axis] >= split:
         left, right = right, left
     _search(left, points, point, best)
@@ -95,7 +102,7 @@ def _search(node, points, point, best):
     # The nearest possible point in the other box is a lower bound on
     # every training distance in that box. Keep ties in training order.
     x, y, z, w = point
-    (a, b), (c, d), (e, f), (g, h) = right[0]
+    a, b, c, d, e, f, g, h = right[0]
     closest = (a if x < a else b if x > b else x,
                c if y < c else d if y > d else y,
                e if z < e else f if z > f else z,
@@ -104,32 +111,45 @@ def _search(node, points, point, best):
         _search(right, points, point, best)
 
 
+def _normalized_column(values, center, scale):
+    # Sensor rounding repeats many coordinates. Keep a single exact float
+    # for each reading, discarding the interning table after this column.
+    unique = {}
+    return tuple(unique.setdefault(x, (x - center) / scale) for x in values)
+
+
 class _NormalProfile:
     """One-class 5-NN. Fit and calibrate once on separate healthy streams."""
 
     def __init__(self, nominal):
-        train = _healthy(nominal, 71001, 512)
-        self.centers = tuple(map(fmean, zip(*train)))
-        self.scales = tuple(map(pstdev, zip(*train)))
-        self.points = tuple(map(self.normalize, train))
-        self.index = _index(self.points, list(range(len(train))))
+        columns = list(zip(*_healthy(nominal, 71001, 512)))
+        self.centers = tuple(map(fmean, columns))
+        self.scales = tuple(map(pstdev, columns))
+        for i, (center, scale) in enumerate(zip(self.centers, self.scales)):
+            columns[i] = _normalized_column(columns[i], center, scale)
+        self.points = tuple(zip(*columns))
+        del columns
+        self.index = _index(self.points, list(range(len(self.points))))
         calibration = _healthy(nominal, 71002, 256)
         distances = sorted(self._nearest(self.normalize(row))[0] for row in calibration)
         self.limit = distances[math.ceil(0.99 * len(distances)) - 1]
 
     def normalize(self, row):
-        return tuple((x - m) / s for x, m, s in zip(row, self.centers, self.scales))
+        x, y, z, w = row
+        a, b, c, d = self.centers
+        sx, sy, sz, sw = self.scales
+        return (x - a) / sx, (y - b) / sy, (z - c) / sz, (w - d) / sw
 
     def _nearest(self, point):
         best = [(math.inf, -1)] * 5
         _search(self.index, self.points, point, best)
-        return fmean(d for d, _ in best), best
+        return math.fsum(d for d, _ in best) / len(best), best
 
     def distance(self, row):
         point = self.normalize(row)
         distance, best = self._nearest(point)
         nearest = [self.points[i] for _, i in best]
-        residuals = [x - fmean(values) for x, values in zip(point, zip(*nearest))]
+        residuals = [x - math.fsum(values) / len(best) for x, values in zip(point, zip(*nearest))]
         driver = max(range(len(row)), key=lambda i: abs(residuals[i]))
         return distance, driver, residuals[driver] * self.scales[driver]
 

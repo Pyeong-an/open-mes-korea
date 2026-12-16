@@ -418,6 +418,15 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     if(good>=2) carton(7.35,.18,1.64);
     if(good>=3) carton(6.92,.845,1.64);
   }
+  function movingBounds() {
+    // Project the moving line, shadows and pallet (|x| <= 9, |z| <= 3,
+    // height <= 4) and include the 22px label leaders and their dots.
+    const reach=(9*abs(sy)+3*cy)*sp;
+    const span=(9*cy+3*abs(sy))*scale+4;
+    // Label leaders can start at the clamped screen edge after a pan.
+    return [min(width-62,ox-span)*dpr,(oy-scale*(reach+4*cp)-26)*dpr,
+            max(62,ox+span)*dpr,(oy+scale*reach+4)*dpr];
+  }
   function draw() {
     const mini=width<530;
     cy=cos(yaw); sy=sin(yaw); sp=sin(pitch); cp=cos(pitch);
@@ -427,9 +436,9 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     const pad = mini ? 40 : 47;
     scale=min((width-16)/floorWidth,(height-pad-12)/(top+bottom))*zoom;
     ox=width/2+panX; oy=(height+pad-8+(top-bottom)*scale)/2+panY;
-    const key=drag?null:[dpr,width,height,ox,oy,scale,yaw,pitch,!!state.order,
+    const key=drag||state.paused||!visible||document.hidden?null:[dpr,width,height,ox,oy,scale,yaw,pitch,!!state.order,
       ...state.stations.map(s=>(s.id===selected?"*":"")+s.status)].join(",");
-    backdrop.paint(key,drawBase);
+    backdrop.paint(key,drawBase,movingBounds);
     g.setTransform(dpr,0,0,dpr,0,0);
     g.translate(ox,oy); g.scale(scale,scale);
     drawLine();
@@ -486,7 +495,10 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     if (!raf) raf=requestAnimationFrame(frame);
   }
   function resize() {
-    width=layer.clientWidth; height=layer.clientHeight;
+    const w=layer.clientWidth,h=layer.clientHeight;
+    if(width===w&&height===h&&dpr===window.labPower.dpr)return;
+    backdrop.clear();
+    width=w; height=h;
     dpr=window.labPower.dpr;
     canvas.width=width*dpr; canvas.height=height*dpr;
     // Resizing clears the bitmap. Paint once even if the user is scrolled

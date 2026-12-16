@@ -46,6 +46,10 @@ def render_washer(seed, cracked=False, *, _scan_only=False):
     shadow_radius = outer + 4.0
     rows = _SCAN_ROWS if _scan_only else _FULL_ROWS
     for row, indices in enumerate(rows):
+        if not indices:
+            for _ in range(SIZE):
+                draw()
+            continue
         y = row - dy
         ly_y, ux_y, uy_y = ly * y, ux * y, uy * y
         background = 48.0 + row % 3 * 2
@@ -55,7 +59,9 @@ def render_washer(seed, cracked=False, *, _scan_only=False):
         for col in indices:
             x, lx_x, ux_x, uy_x = columns[col]
             r = hypot(x, y)
-            if inner <= r <= outer:
+            # Every sample radius (20..33) stays between both edges even
+            # with the maximum camera shift and pixel rounding.
+            if _scan_only or inner <= r <= outer:
                 light = (lx_x + ly_y) / r
                 # Only the nearest 2.8 pixels of either rim need special shading.
                 rim = outer - r if r > 27 else r - inner
@@ -89,40 +95,71 @@ def _point(angle, radius):
 
 # The 144 radial scan lines stay inside the face, away from both bevels.
 _ANGLES = tuple(i * math.tau / 144 for i in range(144))
-# Store the exact sample indices once, and use itemgetter to gather seven
-# pixel values at a time without slices or per-pixel Python generators.
-_RAYS = tuple(tuple(y * SIZE + x for x, y in (_point(a, r) for r in range(20, 34)))
-              for a in _ANGLES)
-_STRIPS = tuple((itemgetter(*ray[:7]), itemgetter(*ray[7:])) for ray in _RAYS)
 _FULL_ROWS = (range(SIZE),) * SIZE
 
 
-def _scan_rows():
-    rows = [set() for _ in range(SIZE)]
-    for ray in _RAYS:
+class _Rays:
+    """Regenerate radial coordinates on demand, without a second index table."""
+
+    __slots__ = ()
+
+    def __len__(self):
+        return len(_ANGLES)
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return tuple(self)[i]
+        angle = _ANGLES[i]
+        return tuple(y * SIZE + x for x, y in (_point(angle, r) for r in range(20, 34)))
+
+
+_RAYS = _Rays()
+
+
+def _scan_tables():
+    # A 180-degree rotation of row-major pixels is a byte reversal. Keep
+    # getters for half the circle, plus exact exceptions for rounding ties.
+    reverse = range(SIZE * SIZE - 1, -1, -1)
+    half = len(_RAYS) // 2
+    strips, corrections = [], []
+    rows = [bytearray(SIZE) for _ in range(SIZE)]
+    for i, ray in enumerate(_RAYS):
         for index in ray:
             row, col = divmod(index, SIZE)
-            rows[row].add(col)
-    return tuple(bytes(sorted(row)) for row in rows)
+            rows[row][col] = 1
+        if i < half:
+            strips.append((itemgetter(*ray[:7]), itemgetter(*ray[7:])))
+        else:
+            inner, outer = strips[i - half]
+            if inner(reverse) + outer(reverse) != ray:
+                corrections.append((i, itemgetter(*ray[:7]), itemgetter(*ray[7:])))
+    columns = tuple(bytes(i for i, present in enumerate(row) if present) for row in rows)
+    return columns, tuple(strips), tuple(corrections)
 
 
-_SCAN_ROWS = _scan_rows()
+_SCAN_ROWS, _STRIPS, _CORRECTIONS = _scan_tables()
 
 
 def _features(pixels):
     """Locate a dark radial trace by comparing it to neighbouring surface strips."""
     if len(pixels) != SIZE * SIZE:
         raise ValueError("expected a 96 x 96 grayscale frame")
-    means = [(sum(inner(pixels)) / 7, sum(outer(pixels)) / 7) for inner, outer in _STRIPS]
+    means = [(sum(inner(frame)) / 7, sum(outer(frame)) / 7)
+             for frame in (pixels, pixels[::-1]) for inner, outer in _STRIPS]
+    for i, inner, outer in _CORRECTIONS:
+        means[i] = (sum(inner(pixels)) / 7, sum(outer(pixels)) / 7)
     # A continuous crack is darker on both the inner and outer tracks.
     best = (-math.inf, -math.inf, 0.0)
+    count = len(means)
     for i, angle in enumerate(_ANGLES):
-        left, right = means[i - 4], means[(i + 4) % len(means)]
+        left, right = means[i - 4], means[i + 4 - count]
         a = (left[0] + right[0]) / 2 - means[i][0]
         b = (left[1] + right[1]) / 2 - means[i][1]
-        candidate = ((a + b) / 2, min(a, b), angle)
-        if candidate > best:
-            best = candidate
+        strength = (a + b) / 2
+        if strength >= best[0]:
+            candidate = (strength, min(a, b), angle)
+            if candidate > best:
+                best = candidate
     strength, continuity, angle = best
     return (strength, continuity), angle
 

@@ -16,36 +16,48 @@
     button.title = "절전 모드 " + (eco ? "켜짐" : "꺼짐") + " · 화면 해상도와 갱신 빈도를 낮춥니다.";
     for(const listener of listeners) listener();
   }
-  // Keep one opaque, unscaled background only after a view repeats. Larger
-  // displays and camera gestures draw the original vectors directly.
+  // The first frame repaints the entire display. While its key is unchanged,
+  // only retain the region that moving objects or their labels can overwrite.
   function backdrop(target) {
-    let bitmap, surface, previous=null, stored=null;
+    let bitmap, surface, previous=null, stored=null, left=0, top=0;
     function clear() {
       if(bitmap)bitmap.width=bitmap.height=0;
       bitmap=surface=null;
       previous=stored=null;
     }
-    function paint(key, draw) {
+    function paint(key, draw, bounds) {
       const {width,height}=target.canvas;
-      if(bitmap&&(bitmap.width!==width||bitmap.height!==height))clear();
-      if(key===null||key!==previous||width*height>1000000){
+      if(key===null||width*height>1000000){
+        clear();
+        draw(target);
+        return;
+      }
+      if(key!==previous){
         previous=key;
         draw(target);
         return;
       }
-      if(!bitmap){
-        bitmap=document.createElement("canvas");
-        bitmap.width=width;
-        bitmap.height=height;
-        surface=bitmap.getContext("2d",{alpha:false});
-      }
-      if(!surface){draw(target);return;}
       if(key!==stored){
-        draw(surface);
+        // Copy at integer offsets after rasterizing on the full display.
+        // Clipping the vector draw itself can change antialiased edges.
+        draw(target);
+        const [x0,y0,x1,y1]=bounds();
+        left=Math.max(0,Math.floor(x0));
+        top=Math.max(0,Math.floor(y0));
+        const w=Math.min(width,Math.ceil(x1))-left;
+        const h=Math.min(height,Math.ceil(y1))-top;
+        if(w<=0||h<=0){clear();return;}
+        if(!bitmap)bitmap=document.createElement("canvas");
+        if(bitmap.width!==w)bitmap.width=w;
+        if(bitmap.height!==h)bitmap.height=h;
+        if(!surface)surface=bitmap.getContext("2d",{alpha:false});
+        if(!surface){clear();return;}
+        surface.drawImage(target.canvas,-left,-top);
         stored=key;
+        return;
       }
       target.setTransform(1,0,0,1,0,0);
-      target.drawImage(bitmap,0,0);
+      target.drawImage(bitmap,left,top);
     }
     return {paint,clear};
   }
