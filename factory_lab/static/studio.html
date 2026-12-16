@@ -7,9 +7,15 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/ops.css">
+  <link rel="stylesheet" href="/planner.css">
+  <link rel="stylesheet" href="/replay.css">
   <script defer src="/performance.js"></script>
   <script defer src="/floor.js"></script>
   <script defer src="/studio.js"></script>
+  <script defer src="/ops.js"></script>
+  <script defer src="/planner.js"></script>
+  <script defer src="/replay.js"></script>
 </head>
 <body>
 <header><div class="wrap row">
@@ -41,6 +47,12 @@
       <button class="btn" id="skip" hidden>빠른 진행</button>
       <button class="btn green" id="play" disabled>생산 시작</button>
     </div>
+  </div>
+  <div class="labTools" aria-label="생산 실험 도구">
+    <button id="ops" disabled>현장 운영<span>교대 · 정비 · LOT</span></button>
+    <button id="planner" disabled>생산계획<span>혼류 · 납기 비교</span></button>
+    <button id="replay" disabled>기록 재생<span>공정 로그 분석</span></button>
+    <span id="persistence" role="status"></span>
   </div>
   <div id="notice" class="row" role="status" hidden><span id="note"></span><button id="dismiss" aria-label="닫기">×</button></div>
   <div class="card metrics" aria-live="off">

@@ -13,7 +13,7 @@ defmodule FactoryLab.Orders do
   @prefix "LAB-STUDIO-"
   @process_code "LAB-INSPECTION"
 
-  def execute(run_id, command) do
+  def execute(run_id, command, trace \\ nil) do
     Repo.transaction(fn ->
       # Serialize this small lab's commands, including simultaneous first-run
       # seeding and POST retries. The lock lives only until commit or rollback.
@@ -30,6 +30,10 @@ defmodule FactoryLab.Orders do
         end
 
       data = read_back(order, run_id)
+      case command do
+        {:studio, _, _, ng} -> FactoryLab.Trace.save(data, trace, ng)
+        _ -> :ok
+      end
       apply_command(data, command)
     end)
   end
@@ -108,10 +112,11 @@ defmodule FactoryLab.Orders do
   defp read_back(order, run_id) do
     with %{item_code: code, name: name} <- MasterData.get_item(order.item_id),
          true <- code == @item_code or code == studio_code(name),
-         [op] <- Production.list_operations(order.id),
+         [op | extra] <- Production.list_operations(order.id),
          %{process_code: @process_code} <- MasterData.get_process(op.process_id) do
       data = %{
         item_code: code,
+        trace: FactoryLab.Trace.summary(run_id, extra),
         product_name: name,
         defect_code: if(code == @item_code, do: "VISION_NG", else: "SIM_NG"),
         run_id: run_id,

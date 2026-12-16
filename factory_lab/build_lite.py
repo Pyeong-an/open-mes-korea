@@ -9,6 +9,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SOURCES = (
     "server.py", "studio.py", "vision.py", "telemetry.py", "plant.py", "engine.py", "orders.py",
+    "journal.py", "plant_ops.py", "planner.py", "replay.py",
+    "static/ops.js", "static/ops.css", "static/planner.js", "static/planner.css",
+    "static/replay.js", "static/replay.css",
     "static/index.html", "static/app.js", "static/scene.js", "static/styles.css",
     "static/order.js", "static/order.css", "static/studio.html", "static/studio.js",
     "static/studio.css", "static/floor.js", "static/performance.js", "industrial/results.json",

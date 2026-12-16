@@ -1,6 +1,7 @@
 """Bounded, non-blocking delivery to Open MES Korea's EXT-1 HTTP API."""
 
 import http.client
+import hashlib
 import json
 import queue
 import threading
@@ -35,6 +36,26 @@ class MesClient:
             raise ValueError("Use http://127.0.0.1:<port> for the isolated lab.")
         self.port = parts.port
         self.headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+
+    def confirm(self, run, tick, body):
+        """Idempotent, synchronous Factory Lab route. EXT-1's 202 is not a commit."""
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=4)
+        try:
+            digest = hashlib.sha256(body).hexdigest()
+            conn.request("POST", "/lab/measurements", json.dumps({"batch": body.decode()}), self.headers)
+            response = conn.getresponse()
+            if response.status != 200:
+                return f"HTTP {response.status} · 저장 대기"
+            receipt = json.loads(response.read(2048))
+            if (not isinstance(receipt, dict) or receipt.get("run_id") != run
+                    or receipt.get("tick") != tick or receipt.get("stored") != 15
+                    or receipt.get("sha256") != digest):
+                return "저장 영수증 불일치"
+            return ""
+        except (OSError, ValueError, http.client.HTTPException):
+            return "저장 확인 실패 · 자동 재시도"
+        finally:
+            conn.close()
 
     def send(self, rows):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)

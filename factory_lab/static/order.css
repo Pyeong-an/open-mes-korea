@@ -1,5 +1,6 @@
 [hidden]{display:none!important}
 .studioLink{color:#007e73;font-size:13px;white-space:nowrap;margin-left:8px;font-weight:650}
+#recoveryNote{padding:11px 14px;margin-bottom:12px;border-radius:9px;background:#dff5ed;color:#125a4e;font-size:13px}
 @media(max-width:540px){.studioLink{margin-left:0;font-size:11px}.branding strong{font-size:16px}.menu{gap:6px}}
 @media(max-width:460px){header .branding svg{display:none}header .menu{font-size:12px}#mes{gap:4px}}
 @media(max-width:385px){header .branding{flex-direction:column;align-items:flex-start;gap:0}}

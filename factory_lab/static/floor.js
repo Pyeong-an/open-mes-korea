@@ -16,8 +16,10 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
   const mobileMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const light="#f6fbfc", steel="#acbfce", gray="#7891a4", navy="#29445a",
         ink="#1c3348", teal="#12b6a4", sand="#dfa56a", gold="#ffb332";
-  const signals={busy:"#08b39b",blocked:"#f4952b",starved:"#8394a8",idle:"#8496ab",done:"#3c79da"};
-  const status={busy:"가동",blocked:"적체",starved:"투입 대기",idle:"대기",done:"완료"};
+  const signals={busy:"#08b39b",blocked:"#f4952b",starved:"#8394a8",idle:"#8496ab",done:"#3c79da",
+                 down:"#cb4736",off:"#657186",hold:"#b86622",rework:"#8757bc"};
+  const status={busy:"가동",blocked:"적체",starved:"투입 대기",idle:"대기",done:"완료",
+                down:"정비 중",off:"비근무",hold:"품질 보류",rework:"재작업"};
   const raw = {x:-1,y:3}, shipping = {x:10,y:3};
   // Orthographic projection. The camera looks across the front left corner.
   const C=cos(.33), S=sin(.33), P=sin(.74), Q=cos(.74);

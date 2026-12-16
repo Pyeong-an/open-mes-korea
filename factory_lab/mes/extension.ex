@@ -21,6 +21,7 @@ defmodule FactoryLab.Extension do
       scope: "/lab",
       pipeline: [:api, :require_device_token],
       routes: [
+        {:post, "/measurements", FactoryLab.MeasurementController, :create},
         {:post, "/orders", FactoryLab.OrderController, :create},
         {:get, "/orders/:run_id", FactoryLab.OrderController, :show},
         {:post, "/orders/:run_id/complete", FactoryLab.OrderController, :complete}

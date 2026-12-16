@@ -89,9 +89,11 @@ $("report").onclick=()=>{
 };
 $("mes").onclick=()=>{
   const m=state.mes;
-  showModal("Open MES Korea · EXT-1", (m.enabled?
-    '<p>HTTP 접수 <b>'+m.accepted.toLocaleString()+'건</b> · 전송 대기 '+m.pending+'건 · 미확인 '+m.unconfirmed+'건</p>'+
-    "<p>매초 가상 설비 3대의 센서 4종과 이상 점수를 전송합니다. HTTP 202는 수집 큐에 들어갔다는 뜻입니다. 저장 결과는 PostgreSQL에서 별도로 검증합니다.</p>"+
+  showModal("Open MES Korea · 수집 상태", (m.enabled?
+    '<p>'+(m.durable?'DB 저장 확인':'HTTP 접수')+' <b>'+m.accepted.toLocaleString()+'건</b> · 전송 대기 '+m.pending+'건 · 미확인 '+m.unconfirmed+'건</p>'+
+    (m.durable?
+     "<p>측정값 15건을 한 번에 저장합니다. 영수증이 확인될 때까지 로컬에 보관하고 다시 보냅니다. 이전 실행을 포함한 보관 건수는 "+m.backlog.toLocaleString()+"건입니다.</p>":
+     "<p>임시 모드에서는 HTTP 202로 수집 큐의 접수만 확인합니다. 저장 결과는 PostgreSQL에서 별도로 검증합니다.</p>")+
     (m.error?"<p>최근 전송 오류 · "+m.error+"</p>":""):
     "<p>현재 가상공장만 실행 중입니다. 측정값은 외부로 전송되지 않습니다.</p>"+
     "<p>로컬 MES를 시작한 뒤 <code>python factory_lab/server.py --mes</code>로 서버를 다시 실행하세요.</p>")+
@@ -246,6 +248,10 @@ async function refresh(command) {
     revision=response.headers.get("X-Lab-Revision")||"";
     $("error").hidden=true;
     state=data;
+    const restored=$("recoveryNote");
+    restored.textContent=data.storage_error||(data.restored?
+      (data.order?.phase==="completed"?"완료된 작업 기록을 복원했습니다.":"마지막 저장 지점에서 복원했습니다. 작업 상태를 확인한 뒤 이어서 진행하세요."):"");
+    restored.hidden=!restored.textContent;
     render();
   } catch(error) {
     if(ticket!==requestId) return;

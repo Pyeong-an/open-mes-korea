@@ -1,0 +1,186 @@
+"use strict";
+
+(() => {
+  const dialog=document.createElement("dialog");
+  dialog.id="replayViewer";
+  dialog.setAttribute("aria-labelledby","rpTitle");
+  dialog.innerHTML=`
+    <header class="row"><h2 id="rpTitle">공정 기록 재생</h2>
+      <button type="button" id="rpClose" aria-label="재생 창 닫기">×</button></header>
+    <div class="rpTools">
+      <button id="rpOpen" class="btn">CSV 열기</button>
+      <input type="file" accept=".csv,text/csv" hidden id="rpFile">
+      <button id="rpDemo" class="btn">합성 예시</button><span id="rpSource"></span>
+    </div>
+    <p class="rpInfo">DASCEN-LF 원본 형식 · UTF-8, 640 KiB 이하. 이 PC에서만 분석하며 MES와 설계 실험에는 반영하지 않습니다.</p>
+    <div id="rpNotice" role="status"></div>
+    <section id="rpView" hidden>
+      <div class="rpPanel">
+        <div class="row"><b id="rpTime"></b><span id="rpCount"></span></div>
+        <input type="range" id="rpSlider" aria-label="이벤트 위치" min="1" step="1" value="1">
+        <div class="rpTools">
+          <button class="btn green" id="rpPlay">재생</button>
+          <button class="btn" id="rpNext">한 건씩</button>
+          <select id="rpRate" aria-label="기록 재생 배속">
+            <option value="1">1×</option><option value="8" selected>8×</option>
+            <option value="64">64×</option><option value="256">256×</option>
+          </select>
+          <label><input type="checkbox" id="rpCompress" checked> 긴 간격 10초로 줄이기</label>
+        </div>
+        <div class="rpTotals">
+          <div>생성<b id="rpGeneration"></b></div><div>진입<b id="rpEntry"></b></div>
+          <div>이탈<b id="rpExit"></b></div><div>검토 대상<b id="rpReview"></b></div>
+        </div>
+      </div>
+      <div class="rpTools">
+        <b>최근 기록</b><select id="rpFilter" aria-label="검토할 이벤트"></select>
+        <button id="rpFind" class="btn">다음 찾기</button>
+      </div>
+      <div class="rpGrid"><table><thead><tr><th>원본 행</th><th>주문</th><th>부품</th><th>지점</th><th>이벤트</th><th>검토 사유</th></tr></thead>
+        <tbody id="rpRows"></tbody></table></div>
+      <p class="rpInfo" id="rpDetail"></p>
+      <details><summary id="rpQuality"></summary><p id="rpFlags"></p>
+        <p>시각 역행은 파일 정렬 순서의 영향일 수 있습니다. 주문·부품·태그·지점이 같은 진입과 이탈을 대조합니다. 생성 직후의 이탈도 진입 짝이 없을 수 있어 사람이 확인해야 합니다. 원본 행을 삭제하거나 보충하지 않습니다.</p>
+      </details>
+    </section>
+    <details><summary>공개 기록 가져오기</summary>
+      <p>전체 소스가 있는 저장소 루트에서 아래 명령을 실행하고 다운로드한 CSV 한 개를 엽니다. 마지막 버퍼 이후의 시간은 실제 출하 시간으로 해석할 수 없습니다.</p>
+      <code>python factory_lab/replay.py --download ../dascen-lf</code>
+      <p><a href="https://doi.org/10.5281/zenodo.23282222" target="_blank" rel="noreferrer">TUM · Jordan 외, DASCEN-LF</a> · CC BY 4.0</p>
+    </details>`;
+  document.body.append(dialog);
+  const $=key=>dialog.querySelector("#rp"+key);
+  const kinds={Generation:"생성",Entry:"진입",Exit:"이탈"};
+  const flags={reversed:"시각 역행",duplicate:"동일 행",test:"시험 표기",zero:"수량 0",unexpected:"주문 범위 밖",
+               repeat:"연속 진입",noEntry:"진입 짝 없음",noExit:"이탈 짝 없음"};
+  const fmt=new Intl.NumberFormat("ko-KR").format;
+  let events=[],pos=-1,timer=0,run=0,due=0,counts,loading=false;
+  function draw(index) {
+    if(index<pos||pos<0){
+      pos=-1;
+      counts={Generation:0,Entry:0,Exit:0,Review:0};
+    }
+    for(;pos<index;){
+      const row=events[++pos];
+      counts[row.kind]++;
+      if(row.flags.length)counts.Review++;
+    }
+    for(const [key,value] of Object.entries(counts))$(key).textContent=fmt(value);
+    const current=events[pos];
+    $("Time").textContent=current.timestamp;
+    $("Count").textContent=fmt(pos+1)+" / "+fmt(events.length)+"건";
+    $("Slider").value=String(pos+1);
+    $("Next").disabled=pos===events.length-1;
+    $("Detail").textContent="태그 "+current.tag+" · 수량 "+fmt(current.qty)+" · 시간순으로 정렬한 이벤트 건수입니다.";
+    const body=document.createDocumentFragment();
+    for(let i=pos;i>=0&&i>pos-6;i--){
+      const r=events[i], tr=document.createElement("tr");
+      for(const value of [r.source,r.order,r.part,r.station,kinds[r.kind],r.flags.map(f=>flags[f]).join(" · ")||"—"]){
+        const td=document.createElement("td");
+        td.textContent=value;
+        tr.append(td);
+      }
+      if(r.flags.length)tr.className="rpCheck";
+      body.append(tr);
+    }
+    $("Rows").replaceChildren(body);
+    $("Play").textContent=timer?"일시정지":pos===events.length-1?"다시 재생":"재생";
+    $("Play").disabled=events.length<2;
+  }
+  function stop(){
+    clearTimeout(timer);
+    timer=0;
+    $("Play").textContent=pos===events.length-1?"다시 재생":"재생";
+  }
+  function delay(index){
+    const gap=events[index+1].ms-events[index].ms;
+    return Math.min(gap,$("Compress").checked?10000:Infinity)/Number($("Rate").value);
+  }
+  function pulse(){
+    const now=performance.now();
+    let next=pos;
+    while(next+1<events.length&&due<=now){
+      if(++next+1<events.length)due+=delay(next);
+    }
+    if(next!==pos)draw(next);
+    if(pos===events.length-1)return stop();
+    timer=setTimeout(pulse,Math.max(35,Math.min(60000,due-now)));
+  }
+  function start(){
+    if(events.length<2||document.hidden)return;
+    if(pos===events.length-1)draw(0);
+    $("Play").textContent="일시정지";
+    due=performance.now()+delay(pos);
+    pulse();
+  }
+  function jump(index){
+    stop();
+    draw(index);
+  }
+  $("Play").onclick=()=>timer?stop():start();
+  $("Next").onclick=()=>jump(Math.min(events.length-1,pos+1));
+  $("Slider").oninput=()=>jump(Number($("Slider").value)-1);
+  $("Rate").onchange=$("Compress").onchange=()=>{if(timer){stop();start();}};
+  $("Find").onclick=()=>{
+    const flag=$("Filter").value;
+    for(let step=1;step<=events.length;step++){
+      const index=(pos+step)%events.length, reasons=events[index].flags;
+      if(flag?reasons.includes(flag):reasons.length){jump(index);break;}
+    }
+  };
+  function display(data,source){
+    events=data.events;
+    pos=-1;
+    const s=data.summary;
+    $("Source").textContent=data.scenario?"DASCEN-LF · 시나리오 "+data.scenario.slice(0,2)+" · 원본 일치":source;
+    $("Slider").max=String(events.length);
+    $("Quality").textContent=`전체 ${fmt(s.rows)}건 · 주문 표기 ${fmt(s.orders)}종 · 검토 대상 ${fmt(s.review)}건`;
+    const entries=Object.entries(s.flags);
+    $("Filter").replaceChildren(new Option("모든 검토 대상",""));
+    for(const [flag,n] of entries)$("Filter").add(new Option(flags[flag]+" "+fmt(n),flag));
+    $("Find").disabled=$("Filter").disabled=!s.review;
+    $("Flags").textContent=entries.map(([k,v])=>flags[k]+" "+fmt(v)+"건").join(" · ")||"표시할 항목이 없습니다.";
+    draw(0);
+    $("View").hidden=false;
+  }
+  async function load(file){
+    const request=++run;
+    stop();
+    loading=true;
+    $("View").hidden=true;
+    $("Notice").textContent="기록을 확인하고 있습니다.";
+    $("Source").textContent="";
+    try{
+      if(file&&file.size>640*1024)throw Error("640 KiB 이하의 파일을 선택하세요.");
+      const command=file?{action:"parse",csv:new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer())}:{action:"sample"};
+      if(run!==request)return;
+      const response=await fetch("/api/replay",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)});
+      const data=await response.json();
+      if(run!==request)return;
+      if(!response.ok)throw Error(data.error||"기록 형식을 확인하세요.");
+      $("Notice").textContent="";
+      display(data,file?file.name:"합성 예시 · 40건");
+    }catch(error){
+      if(run===request)$("Notice").textContent=error instanceof TypeError?"UTF-8 파일과 로컬 서버 상태를 확인하세요.":error.message;
+    }finally{if(run===request)loading=false;}
+  }
+  document.getElementById("replay").addEventListener("click",()=>{
+    dialog.showModal();
+    if(!loading)load();
+  });
+  $("Open").onclick=()=>$("File").click();
+  $("File").onchange=event=>{
+    const file=event.target.files[0];
+    event.target.value="";
+    if(file)load(file);
+  };
+  $("Demo").onclick=()=>load();
+  $("Close").onclick=()=>dialog.close();
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
+  dialog.onclose=()=>{
+    run++;stop();loading=false;events=[];pos=-1;
+    $("Rows").replaceChildren();
+    $("Source").textContent=$("Detail").textContent=$("Time").textContent="";
+    $("View").hidden=true;
+  };
+})();

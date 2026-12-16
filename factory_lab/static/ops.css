@@ -1,0 +1,40 @@
+/* Operations dialog. Keep its controls independent of the factory editor. */
+#modal:has(#opsPanel)>.row:first-child{position:sticky;top:0;z-index:1;background:#fff;box-shadow:0 -24px 0 #fff,0 7px 0 #fff}
+#modal:has(#opsPanel){scroll-padding-top:58px}
+#opsPanel{margin-top:16px;line-height:1.5;font-size:13px;overflow-wrap:anywhere}
+#opsPanel .opBanner,#opsPanel .opHold{background:#eef6f7;padding:12px 14px;border-radius:10px;margin-bottom:12px}
+#opsPanel .opBanner b{display:block;color:#00685d;font-size:14px}
+#opsPanel .opBanner span{display:block;margin-top:4px;font-size:12px;color:#3b586c}
+#opsPanel h3{font-size:14px;display:flex;align-items:center;gap:8px;padding:14px 0 0;margin:14px 0 8px;border-top:1px solid #dfebef}
+#opsPanel h3:first-of-type{border:0;padding-top:0}
+#opsPanel h3 span{font:600 12px var(--mono);color:#008778;letter-spacing:.02em}
+#opsPanel p,#opPolicy{font-size:12px;color:#536b80;line-height:1.6;margin:8px 0}
+#opsPanel label{display:block;color:#425d72;font-size:12px;font-weight:500;min-width:0}
+#opsPanel input,#opsPanel select{margin-top:4px;height:35px;width:100%;font-size:13px;padding:0 8px;display:block}
+#opsPanel .opCheck{display:flex;align-items:center;gap:7px;margin:10px 0;cursor:pointer}
+#opsPanel .opCheck input{appearance:auto;flex:none;width:16px;height:16px;margin:0;accent-color:var(--accent)}
+#opsPanel .opGrid,#opsPanel .opButtons,#opsPanel .opBooking{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:end;gap:8px;margin:8px 0}
+#opsPanel .opBooking{grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr)) 26px}
+#opsPanel .opBooking button{font-size:20px;color:#995334;min-height:34px}
+#opsPanel .opButtons{padding-top:10px;border-top:1px solid var(--line);margin:14px 0 0}
+#opsPanel .btn{margin:3px 0;font-size:13px;height:auto;min-height:36px;line-height:1.4;white-space:normal;padding:6px 8px}
+#opsPanel .opGrid .btn{margin:0}
+#opsPanel #opDiscard{color:#b0382b;border-color:#e9bdaf}
+#opsPanel .opHold{background:#fff6e8;color:#824816}
+#opsPanel .opHold .opButtons{margin-top:4px;border:none;padding-top:0}
+#opsPanel details{padding:11px 0 5px;border-bottom:1px solid var(--line)}
+#opsPanel summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);padding:0 0 6px}
+#opsPanel .opFacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+#opsPanel .opFacts span{color:var(--muted);font-size:12px}
+#opsPanel .opFacts b{display:block;font:600 15px var(--mono);margin-top:2px}
+#opsPanel .opTable{overflow:auto;max-height:215px;margin:8px 0}
+#opsPanel table{margin:0}
+#opsError{margin:12px 0;background:#fff1e0;color:#903a17;padding:10px 12px;border-radius:8px}
+@media(max-width:420px){
+  #opsPanel .opGrid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row}
+  #opsPanel .opGrid label:only-child{grid-column:1/-1}
+  #opsPanel .opBooking{gap:5px;grid-template-columns:minmax(0,1.1fr) repeat(2,minmax(0,1fr)) 22px}
+  #opsPanel input,#opsPanel select{padding:0 5px;font-size:12px}
+  #opsPanel .opFacts b{font-size:14px}
+  #opsPanel .opFacts{gap:10px 6px}
+}

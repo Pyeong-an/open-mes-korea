@@ -4,26 +4,44 @@ One process owns one experiment. Only the playing browser advances the
 clock. Two tabs cannot accidentally double-consume materials on a retry.
 """
 
+import sqlite3
 import threading
 from uuid import uuid4
 
+from journal import encode, fingerprint
 from plant import Plant, presets, validate
 
 
 class Studio:
-    def __init__(self, gateway=None):
+    def __init__(self, gateway=None, journal=None):
         self.gateway = gateway
         self.lock = threading.Lock()
+        self.journal = journal
+        self.restore()
+
+    def restore(self):
         self.rev = uuid4().hex
         self.run_id = None
         self.plant = None
         self.receipt = None
+        saved = self.journal.read_studio() if self.journal else None
+        self.restored = bool(saved)
+        if saved:
+            run, expected, actions = saved
+            for command in actions:
+                if command["action"] == "publish":
+                    self.receipt = command["receipt"]
+                else:
+                    self.apply(command)
+            self.run_id = run
+            if fingerprint(self.plant) != expected:
+                raise ValueError("복구 확인에 실패했습니다. 원본 저장 파일과 실행 버전을 확인하세요.")
 
     def snapshot(self):
         return dict(rev=self.rev, run_id=self.run_id, mes=bool(self.gateway),
                     config=self.plant.config if self.plant else None,
                     plant=self.plant.snapshot() if self.plant else None,
-                    receipt=self.receipt)
+                    durable=bool(self.journal), restored=self.restored, receipt=self.receipt)
 
     def load(self):
         with self.lock:
@@ -36,28 +54,47 @@ class Studio:
         with self.lock:
             if self.rev != command.get("rev"):
                 raise ValueError("다른 탭에서 실험이 갱신되었습니다. 새로고침해 주세요.")
-            if action == "start" and self.plant is None:
-                self.plant = Plant(command.get("config"))
-                self.run_id = uuid4().hex
-            elif action == "edit":
-                self.plant = self.receipt = self.run_id = None
-            elif not self.plant:
-                raise ValueError("생산 실험을 먼저 시작하세요.")
-            elif action == "advance":
-                seconds = command.get("seconds")
-                if type(seconds) is not int or not 1 <= seconds <= 3600:
-                    raise ValueError("진행 시간은 1초부터 3600초까지입니다.")
-                self.plant.advance(seconds)
-            elif action == "receive":
-                self.plant.receive(command.get("index"), command.get("qty"))
-            elif action == "ship":
-                self.plant.ship(command.get("qty"))
-            elif action == "publish" and self.gateway and self.plant.status == "completed":
-                result = self.plant.snapshot()
-                if not self.receipt:
-                    self.receipt = self.gateway.save_experiment(
-                        self.run_id, self.plant.config["name"], result["target"], result["rejected"])
-            else:
-                raise ValueError("현재 생산 상태에서 사용할 수 없는 작업입니다.")
+            if action == "trace" and self.plant:
+                return dict(trace=self.plant.lot_report())
+            if self.journal:
+                # Fail before changing state for non-finite numbers and invalid Unicode.
+                encode(command).encode("utf-8")
+            self.apply(command)
+            if self.journal:
+                try:
+                    self.journal.save_studio(self, command)
+                except sqlite3.Error:
+                    self.restore()
+                    raise
+            self.restored = False
             self.rev = uuid4().hex
             return self.snapshot()
+
+    def apply(self, command):
+        action = command.get("action")
+        if action == "start" and self.plant is None:
+            self.plant = Plant(command.get("config"))
+            self.run_id = uuid4().hex
+        elif action == "edit":
+            self.plant = self.receipt = self.run_id = None
+        elif not self.plant:
+            raise ValueError("생산 실험을 먼저 시작하세요.")
+        elif action == "advance":
+            seconds = command.get("seconds")
+            if type(seconds) is not int or not 1 <= seconds <= 3600:
+                raise ValueError("진행 시간은 1초부터 3600초까지입니다.")
+            self.plant.advance(seconds)
+        elif action == "receive":
+            self.plant.receive(command.get("index"), command.get("qty"))
+        elif action == "ship":
+            self.plant.ship(command.get("qty"))
+        elif action == "ops" and hasattr(self.plant, "operate"):
+            self.plant.operate(command)
+        elif action == "publish" and self.gateway and self.plant.status == "completed":
+            if not self.receipt:
+                trace = self.plant.lot_report()
+                self.receipt = self.gateway.save_experiment(
+                    self.run_id, self.plant.config["name"], self.plant.target, self.plant.rejected,
+                    **({"trace": trace} if trace is not None else {}))
+        else:
+            raise ValueError("현재 생산 상태에서 사용할 수 없는 작업입니다.")

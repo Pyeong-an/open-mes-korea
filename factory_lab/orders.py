@@ -2,6 +2,7 @@
 
 import http.client
 import json
+from hashlib import sha256
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
@@ -35,9 +36,14 @@ class OrderGateway:
         finally:
             conn.close()
 
-    def save_experiment(self, run_id, name, target, rejected):
+    def save_experiment(self, run_id, name, target, rejected, trace=None):
         """Post only a finished local experiment, then verify the stored quantities."""
         body = dict(run_id=run_id, product_name=name, target=target, rejected=rejected)
+        if trace is not None:
+            body["trace"] = json.dumps(trace, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            if (len(body["trace"]) > 1_000_000 or len(trace["lots"]) > 512
+                    or len(trace["shipments"]) > 512):
+                raise ReceiptError("이력 저장 한도를 넘었습니다. LOT·출하 각 512건, 이력 1MB까지 지원합니다.")
         self.request("/lab/orders", body)
         row = self.request("/lab/orders/" + run_id)
         try:
@@ -53,8 +59,15 @@ class OrderGateway:
                 raise ValueError()
         except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
             raise ReceiptError("설계 실험과 MES 실적이 일치하지 않습니다.") from exc
-        return dict(work_order_no=core["work_order_no"], result_id=result_id,
-                    product_name=name, good=target, rejected=rejected)
+        receipt = dict(work_order_no=core["work_order_no"], result_id=result_id,
+                       product_name=name, good=target, rejected=rejected)
+        if trace is not None:
+            summary = dict(sha256=sha256(body["trace"].encode()).hexdigest(), lots=len(trace["lots"]),
+                           shipments=len(trace["shipments"]), stations=len(trace["stations"]))
+            if row.get("trace") != summary:
+                raise ReceiptError("MES의 LOT 이력 영수증과 출하 기록이 다릅니다.")
+            receipt["trace"] = summary
+        return receipt
 
     def sync(self, order):
         # Never infer completion from a network acknowledgement alone. Check

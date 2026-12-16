@@ -13,3 +13,6 @@
 !factory_lab/mes/extension.ex
 !factory_lab/mes/order_controller.ex
 !factory_lab/mes/orders.ex
+!factory_lab/mes/measurement_controller.ex
+!factory_lab/mes/trace.ex
+!factory_lab/mes/20261216000000_create_lab_records.exs

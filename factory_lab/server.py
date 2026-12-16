@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import sqlite3
 import struct
 import subprocess
 import threading
@@ -21,6 +22,7 @@ from urllib.parse import parse_qs, urlsplit
 from zipfile import ZipFile
 
 from engine import Factory, METRICS, STATIONS
+from journal import Journal, ReliableSender
 from orders import Order, OrderGateway, ReceiptError
 from studio import Studio
 from telemetry import MesClient, Sender
@@ -35,6 +37,12 @@ FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/c
          "/order.js": ("order.js", "text/javascript"), "/order.css": ("order.css", "text/css"),
          "/scene.js": ("scene.js", "text/javascript"), "/app.js": ("app.js", "text/javascript")}
 SAMPLES = (*METRICS, "score")
+for tool in ("planner", "replay", "ops"):
+    for ext, content_type in (("js","text/javascript"), ("css","text/css")):
+        asset_name = f"{tool}.{ext}"
+        FILES["/" + asset_name] = (asset_name, content_type)
+
+LIMITS = {"/api/studio": 65536, "/api/control": 512, "/api/plan": 65536, "/api/replay": 1048576}
 STATES = {"normal": "정상 범위 복귀", "warning": "이상 징후 감지", "critical": "위험 기준 도달"}
 STATUS_NAMES = tuple(STATES)
 STATUS_CODE = {name: i for i, name in enumerate(STATUS_NAMES)}
@@ -71,17 +79,35 @@ def compact_plant(result):
 class Lab:
     """One shared line per process. Clock advances only while a viewer is active."""
 
-    def __init__(self, sender=None, seed=42, gateway=None, studio=None):
+    def __init__(self, sender=None, seed=42, gateway=None, studio=None, journal=None):
         self.sender = sender
         self.seed = seed
         self.gateway = gateway
-        self.studio = studio or Studio(gateway)
+        self.studio = studio or Studio(gateway, journal)
+        self.journal = journal
         self.lock = threading.Lock()
         self.wake = threading.Event()
-        self.version = 0
-        self.reset()
+        self.version = uuid.uuid4().int
+        self.storage_error = ""
+        self.restored = bool(journal and journal.restore_line(self))
+        if not self.restored:
+            self.reset()
+
+    def checkpoint(self, send=False):
+        if self.journal:
+            try:
+                self.journal.save_line(self, send and self.sender is not None)
+            except sqlite3.Error:
+                self.journal.restore_line(self)
+                self.paused = True
+                self.storage_error = "저장 공간 또는 MES 전송 대기를 확인한 뒤 다시 시작하세요."
+                raise
+            self.storage_error = ""
+        elif send and self.sender:
+            self.sender.submit(self.frame)
 
     def reset(self, order=None):
+        self.restored = False
         self.engine = Factory(self.seed)
         self.order = order
         self.run_id = order.run_id if order else uuid.uuid4().hex
@@ -96,8 +122,6 @@ class Lab:
         self.step()
         if order:
             self.sync_order()
-        else:
-            self.log("가상 라인 가동", "system")
         self.last_view = time.monotonic()
         self.next_step = self.last_view + 1 / self.speed
 
@@ -109,10 +133,9 @@ class Lab:
             self.log("MES 확인 대기 · 재시도 필요", "warning")
         elif order.phase == "running":
             self.log("작업지시 시작 · 양품 100개", "system")
-            if self.sender:
-                self.sender.submit(self.frame)
         else:
             self.log("MES 실적 확인 완료" if order.receipt else "모의 작업 완료", "normal")
+        self.checkpoint(send=order.phase == "running")
 
     def log(self, message, kind, station=None):
         self.events.appendleft(dict(tick=self.frame["tick"], kind=kind,
@@ -123,6 +146,8 @@ class Lab:
         if prev and self.order and self.order.phase != "running":
             return
         self.frame = self.engine.step()
+        if not prev and not self.order:
+            self.log("가상 라인 가동", "system")
         if prev:
             for old, new in zip(prev["stations"], self.frame["stations"]):
                 trial = self.trials.get(new["id"])
@@ -140,8 +165,6 @@ class Lab:
                                  s["fault"], s["running"], -1 if s["eta"] is None else s["eta"])
                         for s in self.frame["stations"])
         self.history.append((self.frame["tick"], self.frame["produced"], rows))
-        if self.sender and (not self.order or prev):
-            self.sender.submit(self.frame)
         if self.order and prev and self.frame["produced"] > prev["produced"]:
             piece = inspect_piece(self.frame["produced"], binary=True)
             self.order.record(piece, self.frame["tick"])
@@ -154,9 +177,12 @@ class Lab:
                 self.log(f'#{piece["index"]:03} 균열 · 분리 완료', "critical")
             if piece["index"] == self.order.target and self.order.rejected:
                 self.log(f"양품 {self.order.good}개 · {self.order.rejected}개 추가 생산", "warning")
-            if self.order.phase == "closing":
-                self.log("양품 목표 달성", "normal")
-                self.sync_order()
+        # Persist intent before an MES request. If its reply is lost the same
+        # run ID is recovered. The frame and its outbox row commit together.
+        self.checkpoint(send=not self.order or prev is not None)
+        if self.order and self.order.phase == "closing":
+            self.log("양품 목표 달성", "normal")
+            self.sync_order()
 
     def clock(self, stop):
         while True:
@@ -166,7 +192,11 @@ class Lab:
                     return
                 now = time.monotonic()
                 if not self.paused and now - self.last_view < 30 and now >= self.next_step:
-                    self.step()
+                    try:
+                        self.step()
+                    except sqlite3.Error:
+                        self.paused = True
+                        self.version += 1
                     self.next_step += 1 / self.speed
                     if self.next_step <= now:
                         # Resume after an idle viewer without replaying missed time.
@@ -210,6 +240,9 @@ class Lab:
             self.step()
         else:
             raise ValueError("invalid control")
+        self.restored = False
+        if action in ("speed","pause"):
+            self.checkpoint()
         self.next_step = time.monotonic() + 1 / self.speed
         self.version += 1
         self.wake.set()
@@ -227,7 +260,7 @@ class Lab:
     def revision(self, delivery):
         # Delivery receipts may change between simulation ticks.
         digest = hashlib.blake2s(repr(delivery).encode(), digest_size=12).hexdigest()
-        return f'{self.run_id}-{self.frame["tick"]}-{self.version}-{digest}'
+        return f'{self.run_id}-{self.frame["tick"]}-{self.version}-{int(self.restored)}-{digest}'
 
     def snapshot(self, after=None, delivery=None):
         self.view()
@@ -240,6 +273,7 @@ class Lab:
                 series[sid].append(list(row[:len(SAMPLES)]))
         result = dict(**self.frame, run_id=self.run_id, paused=self.paused, speed=self.speed,
                     order=self.order.snapshot() if self.order else None,
+                    durable=bool(self.journal), restored=self.restored, storage_error=self.storage_error,
                     series=series, keys=SAMPLES, events=list(self.events),
                     trials={sid: trial.copy() for sid, trial in self.trials.items()},
                     mes=delivery if delivery is not None else self.delivery())
@@ -400,16 +434,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local():
             return
-        if self.path not in ("/api/control", "/api/studio") or self.headers.get_content_type() != "application/json":
+        if self.path not in LIMITS or self.headers.get_content_type() != "application/json":
             return self.send_error(400)
         studio = self.path == "/api/studio"
         try:
             n = int(self.headers.get("Content-Length", "0"))
-            if not 0 < n <= (32768 if studio else 512):
+            if not 0 < n <= LIMITS[self.path]:
                 raise ValueError()
             command = json.loads(self.rfile.read(n))
             if not isinstance(command, dict):
                 raise ValueError()
+            if self.path == "/api/plan":
+                from planner import execute
+                return self.reply(execute(command))
+            if self.path == "/api/replay":
+                from replay import execute
+                return self.reply(execute(command))
             if studio:
                 result = self.studio().control(command)
                 if command["action"] == "advance" and command.get("compact") is True:
@@ -422,8 +462,10 @@ class Handler(BaseHTTPRequestHandler):
                 revision = lab.revision(result["mes"])
         except ReceiptError as error:
             return self.reply({"error": str(error)}, status=502)
-        except (ValueError, RecursionError) as error:
-            if studio:
+        except sqlite3.Error:
+            return self.reply({"error": "로컬 저장에 실패해 진행을 중지했습니다. 저장 공간을 확인하세요."}, status=503)
+        except (ValueError, RecursionError, OverflowError) as error:
+            if self.path != "/api/control":
                 return self.reply({"error": str(error) or "요청 형식을 확인하세요."}, status=400)
             return self.send_error(400)
         self.reply(result, revision=revision)
@@ -432,14 +474,24 @@ class Handler(BaseHTTPRequestHandler):
 class FactoryServer(ThreadingHTTPServer):
     """Studio-only sessions never start the sensor model, clock or MES sender."""
 
-    def __init__(self, port, seed, client):
+    def __init__(self, port, seed, client, state_path=None):
         self.client = client
         self.seed = seed
-        self.studio = Studio(OrderGateway(client) if client else None)
         self._lab = None
+        self.journal = self.sender = None
         self.stop = threading.Event()
         self.start_lock = threading.Lock()
         super().__init__(("127.0.0.1", port), Handler)
+        try:
+            if state_path:
+                path = state_path if state_path != "auto" else default_storage(self.server_port, client)
+                self.journal = Journal(path, client.port if client else None)
+            self.studio = Studio(OrderGateway(client) if client else None, self.journal)
+            if client and self.journal and self.journal.next_frame():
+                self.sender = ReliableSender(client, self.journal)
+        except Exception:
+            self.server_close()
+            raise
 
     @property
     def lab(self):
@@ -447,8 +499,9 @@ class FactoryServer(ThreadingHTTPServer):
             if self._lab is None:
                 if self.stop.is_set():
                     raise ConnectionAbortedError()
-                sender = Sender(self.client) if self.client else None
-                self._lab = Lab(sender, self.seed, self.studio.gateway, self.studio)
+                if self.client and not self.sender:
+                    self.sender = ReliableSender(self.client, self.journal) if self.journal else Sender(self.client)
+                self._lab = Lab(self.sender, self.seed, self.studio.gateway, self.studio, self.journal)
                 self.clock = threading.Thread(target=self._lab.clock, args=(self.stop,), daemon=True)
                 self.clock.start()
             return self._lab
@@ -460,15 +513,29 @@ class FactoryServer(ThreadingHTTPServer):
             if self._lab:
                 self._lab.wake.set()
                 self.clock.join()
-                if self._lab.sender:
-                    self._lab.sender.close()
                 self._lab = None
+            if self.sender:
+                self.sender.close()
+                self.sender = None
+            if self.journal:
+                self.journal.close()
+                self.journal = None
+
+
+def default_storage(port, client):
+    root = Path(os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_STATE_HOME")
+                or Path.home() / ".local" / "state")
+    mode = f"mes-{client.port}" if client else "offline"
+    return root / "FactoryLab" / f"factory-{port}-{mode}.sqlite3"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--seed", type=int, default=42)
+    state = parser.add_mutually_exclusive_group()
+    state.add_argument("--state", type=Path, help="SQLite file for crash recovery")
+    state.add_argument("--ephemeral", action="store_true", help="In-memory only, no recovery")
     parser.add_argument("--mes", nargs="?", const="http://127.0.0.1:4100", help="Local EXT-1 URL")
     parser.add_argument("--start-mes", action="store_true", help="Build and start the isolated Docker lab")
     args = parser.parse_args()
@@ -485,7 +552,7 @@ def main():
     if args.mes:
         token = os.environ.get("INGEST_DEVICE_TOKENS", "dev-device-token").split(",")[0]
         client = MesClient(args.mes, token)
-    with FactoryServer(args.port, args.seed, client) as server:
+    with FactoryServer(args.port, args.seed, client, None if args.ephemeral else args.state or "auto") as server:
         print(f"Factory Lab http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

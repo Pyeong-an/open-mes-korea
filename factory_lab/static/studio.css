@@ -1,4 +1,15 @@
 [hidden]{display:none!important}
+.labTools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:-4px 0 15px}
+.labTools button{border:1px solid #d5e1e8;color:#153e50;background:#fff;border-radius:8px;padding:8px 13px;font-size:13px}
+.labTools button span{font-size:12px;color:var(--muted);font-weight:400;padding-left:8px;border-left:1px solid #dde5ea}
+.labTools button:hover{border-color:var(--teal);color:var(--accent)}
+#persistence{margin-left:auto;color:#486672;font-size:12px;white-space:nowrap}
+#persistence:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px}
+#persistence[data-save="true"]{color:#007368}
+@media(max-width:830px){.labTools button span{display:none}}
+@media(max-width:530px){.labTools{gap:5px}.labTools button{font-size:12px;padding:8px;flex:1}
+  #persistence{font-size:11px}#persistence:before{margin-right:4px}}
+@media(max-width:395px){.labTools button{padding:7px 4px}#persistence:before{display:none}}
 button:disabled{opacity:.45;cursor:default}
 .wrap{width:min(1440px,94%)}
 header .branding{gap:9px}

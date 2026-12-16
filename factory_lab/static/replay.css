@@ -1,0 +1,36 @@
+#replayViewer{width:min(94vw,825px);font-size:14px}
+#replayViewer header{border:0;padding-bottom:2px}
+#replayViewer #rpClose{font-size:24px;width:30px;height:30px}
+#replayViewer .rpTools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+#replayViewer .btn,#replayViewer select{font-size:13px;padding:0 11px;height:34px}
+#replayViewer .green{min-width:85px}
+#replayViewer .rpInfo,#rpSource,#replayViewer details p{color:var(--muted);font-size:12px;overflow-wrap:anywhere;line-height:1.65}
+#rpNotice:not(:empty){margin-top:10px;color:#9b440d}
+#replayViewer .rpPanel{margin:14px 0;padding:14px 16px;background:#f0f6f8;border:1px solid #e1ebee;border-radius:12px}
+#replayViewer .rpPanel .row{flex-wrap:wrap;gap:2px}
+#rpTime,#rpCount{font:600 14px var(--mono);color:#006f63}
+#rpCount{font-size:13px;color:var(--muted)}
+#replayViewer #rpSlider{height:26px;cursor:pointer;padding:0;margin:5px 0 0;box-shadow:none;accent-color:#007d70}
+#replayViewer .rpPanel label{display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;color:#456174}
+#replayViewer #rpCompress{margin:0;width:15px;height:15px;accent-color:#007d70}
+#replayViewer .rpTotals{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding-top:12px;color:var(--muted);font-size:12px;border-top:1px solid #d6e3eb}
+#replayViewer .rpTotals b{display:block;font:600 19px var(--mono);color:var(--ink)}
+#replayViewer #rpReview{color:#b24a05}
+#replayViewer #rpFilter{margin-left:auto;max-width:100%}
+#replayViewer .rpGrid{overflow:auto;height:225px}
+#replayViewer th,#replayViewer td{text-align:left;font-size:12px;padding:7px}
+#replayViewer tr:first-child td{background:#e1f7f0}
+#replayViewer .rpCheck td:last-child{color:#974900}
+#replayViewer details{font-size:13px;margin:13px 0 0;border-top:1px solid var(--line);padding-top:10px}
+#replayViewer details p,#rpDetail{margin-top:7px}
+#replayViewer summary,#replayViewer a{font-weight:600;color:#006d64;cursor:pointer}
+#replayViewer code{display:block;background:#f3f7fa;margin-top:8px;padding:8px;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:530px){
+  #replayViewer{padding:14px}
+  #replayViewer .rpPanel{padding:10px}
+  #replayViewer .btn,#replayViewer select{font-size:12px;padding:0 8px}
+  #replayViewer .rpTools{gap:5px}
+  #rpTime{font-size:12px}
+  #replayViewer .rpTools b{width:100%}
+  #replayViewer #rpFilter{margin-left:0}
+}

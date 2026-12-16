@@ -1,0 +1,5 @@
+# Optional, isolated virtual-device lab and protocol clients. Python 3.12.
+amqtt==0.12.2
+asyncua==2.2.0
+paho-mqtt==2.2.0
+pymodbus==3.16.3

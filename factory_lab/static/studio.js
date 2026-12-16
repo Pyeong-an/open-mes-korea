@@ -10,7 +10,8 @@ const clock=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).pa
 const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clone=value=>JSON.parse(JSON.stringify(value));
 const kinds={feed:"소재 공급",cut:"절단",press:"프레스",assemble:"조립",inspect:"검사",pack:"포장"};
-const states={idle:"유휴",starved:"투입 대기",busy:"작업 중",blocked:"이송 대기",done:"완료"};
+const states={idle:"유휴",starved:"투입 대기",busy:"작업 중",blocked:"이송 대기",done:"완료",
+              down:"정비 중",off:"비근무",hold:"품질 보류",rework:"재작업"};
 const profiles={feed:[3,1.8],cut:[6,5.2],press:[5,8.4],assemble:[8,3.8],inspect:[3,.8],pack:[4,2.6]};
 const statusLabels={running:"생산 중",completed:"출하 완료",waiting:"입고 대기"};
 let cfg,session,plant,presets,selected,tab="equipment",historyRows=[],undo=[];
@@ -329,16 +330,21 @@ function paintStats() {
 }
 function render(full=false) {
   const editable=!plant,done=plant?.status==="completed",waiting=plant?.status==="waiting";
+  const hold=plant?.ops?.hold;
+  for(const id of ["ops","planner","replay"])$(id).disabled=false;
+  $("ops").querySelector("span").textContent=cfg.ops?"LOT 추적 · 적용 중":"교대 · 정비 · LOT";
+  $("persistence").dataset.save=String(session.durable);
+  put("persistence",!session.durable?"임시 실행":session.restored?"복원 완료":plant?"저장됨":"자동 저장");
   $("preset").disabled=!editable;
   const match=presets.findIndex(p=>p.product===cfg.product&&p.name===cfg.name);
   $("preset").value=match<0?"custom":String(match);
   $("productName").textContent=cfg.name;
-  $("status").textContent=editable?"설계 중":plant.status==="running"&&!playing?"일시정지":statusLabels[plant.status];
+  $("status").textContent=editable?"설계 중":hold?"품질 보류":plant.status==="running"&&!playing?"일시정지":statusLabels[plant.status];
   $("status").className="badge"+(waiting?" wait":editable?"":" run");
   $("undo").disabled=!editable||!undo.length;
   $("straight").disabled=!editable||cfg.stations.length>10;
   $("add").disabled=!editable||cfg.stations.length>=12;
-  $("play").textContent=editable?"생산 시작":waiting?"입고하기":done?"결과 보기":playing?"일시정지":"계속 생산";
+  $("play").textContent=editable?"생산 시작":hold?"보류 판정":waiting?"입고하기":done?"결과 보기":playing?"일시정지":"계속 생산";
   $("play").dataset.action=editable?"start":waiting?"stock":done?"receipt":playing?"pause":"play";
   $("play").disabled=false;
   $("edit").hidden=editable;
@@ -395,12 +401,13 @@ async function sendAction(action,fields) {
       cfg=session.config;storage("draft",cfg);
       tab="equipment";toggle(true);
     }
-    if(action==="receive"&&before==="waiting"&&plant.status==="running")toggle(true);
+    if(["receive","ops"].includes(action)&&before==="waiting"&&plant.status==="running")toggle(true);
     if(action!=="advance")note("");
     if(!plant||plant.status!=="running") toggle(false);
     const transitioned=before!==plant?.status;
-    if(plant?.status==="waiting"&&transitioned){
-      tab="stock";note("자재가 부족해 생산이 멈췄습니다. 자재·출하에서 필요한 양을 입고하세요.",true);
+    if(plant?.status==="waiting"&&(transitioned||action==="ops"||action==="receive")){
+      if(plant.ops?.hold)note("검사 보류 제품이 있습니다. 보류 판정에서 재작업 또는 폐기를 선택하세요.",true);
+      else {tab="stock";note("자재가 부족해 생산이 멈췄습니다. 자재·출하에서 필요한 양을 입고하세요.",true);}
     }
     if(plant?.status==="completed"&&transitioned)saveRow();
     if(!transitioned&&action==="advance")progress();
@@ -438,6 +445,7 @@ window.labPower?.onChange(schedule);
 $("play").onclick=()=>{
   if(!plant)return act("start",{config:cfg});
   if(plant.status==="completed")return results();
+  if(plant.ops?.hold)return $("ops").click();
   if(plant.status==="waiting"){
     tab="stock";render(true);$("panel").scrollIntoView({block:"center"});return;
   }
@@ -458,11 +466,11 @@ function fieldComparison() {
   // Rounded P10/P50/P90 from industrial/signals.json, applied once to the whole line.
   const stops=[["하위 10% 경계",60],["중앙값",90],["상위 10% 경계",390]];
   const rows=stops.map(([label,seconds])=>{
-    const labor=Math.round((plant.tick+seconds)*cfg.labor_per_hour/3600);
+    const labor=Math.round(((plant.ops?.paid_time??plant.tick)+seconds)*cfg.labor_per_hour/3600);
     return `<tr><td>${label}</td><td>${seconds}초</td><td>${clock(plant.tick+seconds)}</td><td>${won(labor-plant.economics.labor)}</td></tr>`;
   });
   return `<details id="fieldCheck"><summary>실측 시간 비교 · 라인 정지 영향</summary>
-    <p>첫 자재 투입부터 마지막 양품 출하까지 모의 시간은 <b>${num(plant.tick)}초</b>입니다. 자재 부족으로 멈춘 동안은 포함되지 않습니다.</p>
+    <p>첫 자재 투입부터 마지막 양품 출하까지 모의 시간은 <b>${num(plant.tick)}초</b>입니다. ${plant.ops?"현장 운영에서 계산한 정지와 대기는 이미 반영했습니다.":"자재 부족으로 멈춘 동안은 포함되지 않습니다."}</p>
     <label class="row" for="actualTime">같은 주문의 실측 시간(초)
       <input type="number" id="actualTime" min="0.001" step="any" inputmode="decimal" autocomplete="off" placeholder="초 단위 입력"></label>
     <output id="timeRatio" for="actualTime" aria-live="polite"></output>
@@ -501,7 +509,8 @@ function results() {
     ["시간 / 이송 거리",clock(plant.tick)+" / "+num(plant.distance)+"칸"],["매출 / 비용",won(e.sales)+" / "+won(e.total)]];
   modal("출하 완료 · "+cfg.name,rows.map(([k,v])=>`<div class="row">${k}<b>${v}</b></div>`).join("")+
     `<div class="summary">실험 손익 <b>${won(e.profit)}</b></div>`+comparison+fieldComparison()+
-    (r?`<p>MES 저장 확인 · 양품 ${r.good}개, 불량 ${r.rejected}개</p><code>${r.work_order_no}</code>`:
+    (r?`<p>MES 저장 확인 · 양품 ${r.good}개, 불량 ${r.rejected}개</p><code>${r.work_order_no}</code>`+
+      (r.trace?`<p>자재 LOT ${r.trace.lots}건 · 출하 LOT ${r.trace.shipments}건 · 공정 ${r.trace.stations}개 저장</p>`:""):
     session.mes?"<p>원하면 이 실험의 품목과 최종 실적을 로컬 MES에 한 번만 기록할 수 있습니다.</p><button class='btn green' id='publish'>MES에 실적 저장</button>":
     "<p>독립 실행 모드입니다. 이 결과는 로컬 실험으로만 남습니다.</p>")+
     "<button class='btn' id='download'>실험 결과 저장</button><button class='btn' id='back'>배치 바꿔 다시 실험</button>");
@@ -575,6 +584,7 @@ async function init() {
     if(plant?.status==="waiting")tab="stock";
     cfg=config;selected=cfg.stations[0].id;
     if(plant?.status==="completed")saveRow();
+    if(session.restored&&plant?.status!=="completed")note("마지막 저장 지점에서 복원했습니다. 수량을 확인한 뒤 생산을 이어 가세요.");
     render(true);
   }catch(e){note(e.message,true);}
 }
