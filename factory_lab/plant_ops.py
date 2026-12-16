@@ -143,7 +143,9 @@ class Operations:
         self.down = [0] * len(self.machine)
         self.queued = [0] * len(self.machine)
         self.technician = self.preventive = self.failures = 0
-        self.period = cfg["shift"] + cfg["rest"]
+        self.shift, self.rest = cfg["shift"], cfg["rest"]
+        self.period = self.shift + self.rest
+        self.capacity, self.interval = cfg["warehouse"], cfg["pickup"]
         self.blocked = set()
         self.hold = self.reworking = None
         self.failed = self.rechecks = self.saved = 0
@@ -155,31 +157,34 @@ class Operations:
         for i, m in enumerate(plant.materials):
             self.record_lot(i, m["stock"], 0)
         self.shared = cfg["transport"] == "shared"
+        self.vehicle = None
         self.park = plant.links[0].start
         self.empty = self.deadhead = self.trips = 0
-        self.locks = []
-        for i, own in enumerate(plant.links):
-            self.locks.append(
-                [
-                    other
-                    for j, other in enumerate(plant.links)
-                    if j != i
-                    and (self.shared or cfg["transport"] == "crossing" and conflicts(own, other))
-                ]
-            )
+        self.locks = [()] * len(plant.links)
+        if cfg["transport"] == "crossing":
+            self.locks = [tuple(other for other in plant.links
+                                if own is not other and conflicts(own, other))
+                          for own in plant.links]
 
     def reserve(self, i):
-        return not any(link.direction for link in self.locks[i])
+        if self.shared:
+            return self.vehicle is None or self.vehicle == i
+        for link in self.locks[i]:
+            if link.direction:
+                return False
+        return True
 
     def dispatch(self, link):
         self.trips += 1
         if self.shared:
             # A negative position represents an empty move to the pickup point.
+            self.vehicle = link.source + 1
             self.empty = math.dist(self.park, link.start)
             link.position = -math.ceil(self.empty)
 
     def arrive(self, link):
         if self.shared:
+            self.vehicle = None
             self.deadhead += self.empty
             self.park = link.end
             self.empty = 0
@@ -206,7 +211,7 @@ class Operations:
         return data, distance
 
     def off(self, tick):
-        return tick % self.period >= self.cfg["shift"]
+        return bool(self.rest and tick % self.period >= self.shift)
 
     def machine_name(self, plant, slot):
         i, lane = self.machine[slot]
@@ -246,35 +251,139 @@ class Operations:
             plant.receive(item["index"], item["qty"])
 
     def full(self, plant, inbound=0):
-        cap = self.cfg["warehouse"]
-        return bool(cap and plant.good - plant.shipped + inbound >= cap)
+        return self.capacity > 0 and plant.good - plant.shipped + inbound >= self.capacity
 
     def pickup(self, plant):
         # A separate outbound crew collects available goods even during plant breaks.
-        every = self.cfg["pickup"]
+        every = self.interval
         if every and plant.good > plant.shipped and plant.tick % every == 0:
             plant.ship()
 
     def limit(self, tick, seconds, available=True):
         """Bound a jump by all events that change staff or material availability."""
-        pos = tick % self.period
-        every = self.cfg["pickup"]
+        every = self.interval
         if every and available:
-            seconds = min(seconds, every - tick % every)
-        if self.cfg["rest"]:
-            seconds = min(seconds, (self.period if self.off(tick) else self.cfg["shift"]) - pos)
+            until = every - tick % every
+            if until < seconds:
+                seconds = until
+        if self.rest:
+            pos = tick % self.period
+            until = (self.period if pos >= self.shift else self.shift) - pos
+            if until < seconds:
+                seconds = until
         if self.receipts:
             seconds = min(seconds, self.receipts[0]["at"] - tick)
         if self.stops:
             seconds = min(seconds, self.stops[0]["at"] - tick)
-        if self.queue and not self.off(tick):
-            seconds = min(seconds, self.queue[0][1])
+        if self.queue and (not self.rest or pos < self.shift):
+            remaining = self.queue[0][1]
+            if remaining < seconds:
+                seconds = remaining
         return seconds
 
-    def account(self, plant, dt, idle):
+    def stalled(self, plant):
+        """Check whether a return to work could move even a single piece.
+
+        Called only on long breaks with no stockout. Any remaining transport,
+        including an empty return trip, must first run on the ordinary clock.
+        """
+        full = self.full(plant)
+        if not (self.queue or full or plant.good == plant.target):
+            return False
+        for link in plant.links:
+            if link.direction:
+                return False
+        stations, queue = plant.stations, plant.queue
+        if (plant.started - plant.rejected < plant.target and plant.started < plant._supply
+                and queue[0] < stations[0]["buffer"]):
+            return False
+        for i, spec in enumerate(stations):
+            if i in plant.cells:
+                cell = plant.cells[i]
+                for lane in cell.lanes:
+                    if lane.slot in self.blocked:
+                        continue
+                    if lane.serial is None:
+                        if queue[i]:
+                            return False
+                    elif lane.value < spec["cycle"]:
+                        return False
+                if not cell.order or cell.order[0].slot in self.blocked:
+                    continue
+                if i == plant.gate and not cell.order[0].approved:
+                    return False
+            else:
+                if i in self.blocked:
+                    continue
+                if plant.work[i] is None:
+                    if queue[i]:
+                        return False
+                    continue
+                if plant.work[i] < spec["cycle"]:
+                    return False
+            # A finished piece can still leave if the next buffer has room.
+            if i + 1 == len(stations):
+                if not full:
+                    return False
+            elif queue[i + 1] < stations[i + 1]["buffer"]:
+                return False
+        return True
+
+    def wait(self, plant, seconds, idle=True):
+        """Skip calendar shifts on a stationary line, up to the next event.
+
+        No equipment or transport moves in this state. A repair does advance
+        on paid and unpaid shifts alike, and a pickup may occur on a break.
+        """
+        tick = plant.tick
+        if self.receipts:
+            seconds = min(seconds, self.receipts[0]["at"] - tick)
+        if self.stops:
+            seconds = min(seconds, self.stops[0]["at"] - tick)
+        if self.interval and plant.good > plant.shipped:
+            seconds = min(seconds, self.interval - tick % self.interval)
+        if self.rest:
+            day, offset = divmod(tick, self.period)
+            before = day * self.shift + min(offset, self.shift)
+            if self.queue:
+                # The last second of a shift completes work *before* the
+                # break. Convert that second back from working to wall time.
+                day, offset = divmod(before + self.queue[0][1] - 1, self.shift)
+                seconds = min(seconds, day * self.period + offset + 1 - tick)
+            day, offset = divmod(tick + seconds, self.period)
+            worked = day * self.shift + min(offset, self.shift) - before
+        else:
+            if self.queue:
+                seconds = min(seconds, self.queue[0][1])
+            worked = seconds
         if self.full(plant):
+            self.full_time += seconds
+        self.off_time += seconds - worked
+        self.on_time += worked
+        if idle:
+            self.stock_wait += worked
+        if not idle or self.cfg["paid"]:
+            self.paid_time += worked
+        if self.queue:
+            self._repair_time(worked)
+        plant.tick += seconds
+        self.boundary(plant)
+        self.pickup(plant)
+        return seconds
+
+    def _repair_time(self, dt):
+        self.technician += dt
+        current = self.queue[0]
+        current[1] -= dt
+        for i in self.blocked:
+            self.down[i] += dt
+            if i != current[0]:
+                self.queued[i] += dt
+
+    def account(self, plant, dt, idle):
+        if self.capacity and plant.good - plant.shipped >= self.capacity:
             self.full_time += dt
-        if self.off(plant.tick):
+        if self.rest and plant.tick % self.period >= self.shift:
             self.off_time += dt
             return
         self.on_time += dt
@@ -283,12 +392,7 @@ class Operations:
         if not idle or self.cfg["paid"]:
             self.paid_time += dt
         if self.queue:
-            self.technician += dt
-            self.queue[0][1] -= dt
-            for i in self.blocked:
-                self.down[i] += dt
-                if i != self.queue[0][0]:
-                    self.queued[i] += dt
+            self._repair_time(dt)
 
     def boundary(self, plant):
         """Finish work after production, before the next clock interval."""
@@ -298,7 +402,8 @@ class Operations:
             plant._log(f"{self.machine_name(plant, i)} · 정비 완료", "normal")
             if self.queue:
                 plant._log(f"{self.machine_name(plant, self.queue[0][0])} · 다음 정비 배정")
-        self.due(plant)
+        if self.receipts or self.stops:
+            self.due(plant)
 
     def inspect(self, plant, lane=None):
         if self.reworking:
@@ -380,12 +485,7 @@ class Operations:
             # merging consecutive advance commands is always replay-safe.
             seconds = integer(command.get("seconds"), 1, 86400, "대기 시간")
             while seconds:
-                chunk = self.limit(plant.tick, seconds)
-                self.account(plant, chunk, True)
-                plant.tick += chunk
-                self.boundary(plant)
-                self.pickup(plant)
-                seconds -= chunk
+                seconds -= self.wait(plant, seconds)
         elif kind == "plan":
             i = integer(command.get("index"), 0, len(plant.materials) - 1, "입고 자재")
             qty = integer(command.get("qty"), 1, 100_000_000, "입고 수량")

@@ -11,6 +11,7 @@ import random
 import struct
 import zlib
 from functools import lru_cache
+from operator import itemgetter
 from statistics import fmean
 
 
@@ -21,8 +22,12 @@ TRAIN = range(16)
 HOLDOUT = range(32)
 
 
-def render_washer(seed, cracked=False):
-    """Simulate an 8-bit overhead camera, including machining marks and lighting."""
+def render_washer(seed, cracked=False, *, _scan_only=False):
+    """Simulate an 8-bit overhead camera, including machining marks and lighting.
+
+    Internal classification can request only the exact pixels read by _features.
+    Always use the full frame (the default) for display or export.
+    """
     rng = random.Random(seed)
     dx, dy = (CENTER + rng.uniform(-1.3, 1.3) for _ in range(2))
     inner, outer = rng.uniform(14, 15.5), rng.uniform(38, 39.5)
@@ -35,31 +40,45 @@ def render_washer(seed, cracked=False):
     path = [0.8 * math.sin(i * 0.67) + rng.uniform(-0.5, 0.5) for i in range(SIZE)]
     rings = [rng.uniform(-10, 10) for _ in range(2 * SIZE)]
     pixels = bytearray(SIZE * SIZE)
-    noise = rng.uniform
-    for i in range(SIZE * SIZE):
-        x, y = i % SIZE - dx, i // SIZE - dy
-        r = math.hypot(x, y)
-        if inner <= r <= outer:
-            light = (lx * x + ly * y) / r
-            sheen = 2 * light ** 2 - 1
-            grey = 155 + 32 * sheen + 37 * sheen ** 4 + 18 * light + rings[int(2 * r)]
-            rim = min(outer - r, r - inner)
-            if rim < 2.2:
-                grey = 130 + 90 * (light if r > 27 else -light)
-            elif rim < 2.8:
-                grey += 39
-            if cracked and x * ux + y * uy > 0:
-                offset = y * ux - x * uy - path[int(r)]
-                if abs(offset) < width:
-                    grey *= 0.14
-                elif width < offset < width + 1:
-                    grey += 45
-        else:
-            grey = 48 + (i // SIZE % 3) * 2 - r / 4
-            if inner <= math.hypot(x - 1, y - 3) <= outer:
-                grey *= 0.45
-        value = int(grey * exposure + noise(-6, 6))
-        pixels[i] = value if 0 <= value <= 255 else (255 if value > 255 else 0)
+    draw, hypot = rng.random, math.hypot
+    columns = [(x, lx * x, ux * x, uy * x) for x in (j - dx for j in range(SIZE))]
+    # The shadow is displaced (1, 3), so nothing beyond outer + 4 can fall in it.
+    shadow_radius = outer + 4.0
+    rows = _SCAN_ROWS if _scan_only else _FULL_ROWS
+    for row, indices in enumerate(rows):
+        y = row - dy
+        ly_y, ux_y, uy_y = ly * y, ux * y, uy * y
+        background = 48.0 + row % 3 * 2
+        base = row * SIZE
+        # Consume even the skipped noise draws to preserve the exact row-major stream.
+        draws = [draw() for _ in range(SIZE)] if _scan_only else None
+        for col in indices:
+            x, lx_x, ux_x, uy_x = columns[col]
+            r = hypot(x, y)
+            if inner <= r <= outer:
+                light = (lx_x + ly_y) / r
+                # Only the nearest 2.8 pixels of either rim need special shading.
+                rim = outer - r if r > 27 else r - inner
+                if rim < 2.2:
+                    grey = 130.0 + 90.0 * (light if r > 27 else -light)
+                else:
+                    sheen = 2.0 * light ** 2.0 - 1.0
+                    grey = 155.0 + 32.0 * sheen + 37.0 * sheen ** 4.0 + 18.0 * light + rings[int(2.0 * r)]
+                    if rim < 2.8:
+                        grey += 39.0
+                if cracked and ux_x + uy_y > 0.0:
+                    offset = ux_y - uy_x - path[int(r)]
+                    if abs(offset) < width:
+                        grey *= 0.14
+                    elif width < offset < width + 1.0:
+                        grey += 45.0
+            else:
+                grey = background - r / 4.0
+                if r < shadow_radius and inner <= hypot(x - 1.0, y - 3.0) <= outer:
+                    grey *= 0.45
+            noise = draws[col] if _scan_only else draw()
+            value = int(grey * exposure + (-6.0 + 12.0 * noise))
+            pixels[base + col] = value if 0 <= value <= 255 else (255 if value > 255 else 0)
     return bytes(pixels)
 
 
@@ -70,23 +89,41 @@ def _point(angle, radius):
 
 # The 144 radial scan lines stay inside the face, away from both bevels.
 _ANGLES = tuple(i * math.tau / 144 for i in range(144))
+# Store the exact sample indices once, and use itemgetter to gather seven
+# pixel values at a time without slices or per-pixel Python generators.
 _RAYS = tuple(tuple(y * SIZE + x for x, y in (_point(a, r) for r in range(20, 34)))
               for a in _ANGLES)
+_STRIPS = tuple((itemgetter(*ray[:7]), itemgetter(*ray[7:])) for ray in _RAYS)
+_FULL_ROWS = (range(SIZE),) * SIZE
+
+
+def _scan_rows():
+    rows = [set() for _ in range(SIZE)]
+    for ray in _RAYS:
+        for index in ray:
+            row, col = divmod(index, SIZE)
+            rows[row].add(col)
+    return tuple(bytes(sorted(row)) for row in rows)
+
+
+_SCAN_ROWS = _scan_rows()
 
 
 def _features(pixels):
     """Locate a dark radial trace by comparing it to neighbouring surface strips."""
     if len(pixels) != SIZE * SIZE:
         raise ValueError("expected a 96 x 96 grayscale frame")
-    means = [(sum(pixels[j] for j in ray[:7]) / 7, sum(pixels[j] for j in ray[7:]) / 7)
-             for ray in _RAYS]
-    candidates = []
-    for i, centre in enumerate(means):
+    means = [(sum(inner(pixels)) / 7, sum(outer(pixels)) / 7) for inner, outer in _STRIPS]
+    # A continuous crack is darker on both the inner and outer tracks.
+    best = (-math.inf, -math.inf, 0.0)
+    for i, angle in enumerate(_ANGLES):
         left, right = means[i - 4], means[(i + 4) % len(means)]
-        # A continuous crack is darker on both the inner and outer tracks.
-        a, b = ((lo + hi) / 2 - mid for lo, hi, mid in zip(left, right, centre))
-        candidates.append(((a + b) / 2, min(a, b), _ANGLES[i]))
-    strength, continuity, angle = max(candidates)
+        a = (left[0] + right[0]) / 2 - means[i][0]
+        b = (left[1] + right[1]) / 2 - means[i][1]
+        candidate = ((a + b) / 2, min(a, b), angle)
+        if candidate > best:
+            best = candidate
+    strength, continuity, angle = best
     return (strength, continuity), angle
 
 
@@ -94,7 +131,8 @@ def _features(pixels):
 def _centroids():
     """Fit both classes from labelled pairs with identical sensor conditions."""
     def fit(cracked):
-        rows = [_features(render_washer(f"train/{i}", cracked))[0] for i in TRAIN]
+        rows = [_features(render_washer(f"train/{i}", cracked, _scan_only=True))[0]
+                for i in TRAIN]
         return tuple(map(fmean, zip(*rows)))
 
     return fit(False), fit(True)
@@ -118,24 +156,30 @@ def classify(pixels):
 _LEVELS = bytes(v // 4 for v in range(256))
 
 
+def _chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
+_PALETTE = bytes(v for v in range(0, 256, 4) for _ in range(3)) + bytes([247, 53, 32])
+_HEADER = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 3, 0, 0, 0)
+_PNG_START = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", _HEADER) + _chunk(b"PLTE", _PALETTE)
+_PNG_END = _chunk(b"IEND", b"")
+
+
 def _thumbnail(pixels, box):
     """Small indexed PNG with a red inspection overlay applied only after inference."""
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    palette = bytes(v for v in range(0, 256, 4) for _ in range(3)) + bytes([247, 53, 32])
     image = bytearray(pixels.translate(_LEVELS))
     if box:
         x, y, w, h = box
+        stripe = bytes([64]) * w
         for row in range(h):
-            for col in range(w):
-                if min(row, col, h - 1 - row, w - 1 - col) < 2:
-                    image[(y + row) * SIZE + x + col] = 64
+            start = (y + row) * SIZE + x
+            if w <= 4 or row < 2 or row >= h - 2:
+                image[start:start + w] = stripe
+            else:
+                image[start:start + 2] = image[start + w - 2:start + w] = stripe[:2]
     rows = b"".join(b"\0" + image[y:y + SIZE] for y in range(0, len(image), SIZE))
-    header = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 3, 0, 0, 0)
-    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"PLTE", palette)
-           + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
-    return png
+    return _PNG_START + _chunk(b"IDAT", zlib.compress(rows)) + _PNG_END
 
 
 def inspect_piece(index: int, *, binary=False):
@@ -153,8 +197,8 @@ def evaluate_vision():
     """Paired holdout from the same synthetic renderer. No physical camera data."""
     true_positives = false_positives = 0
     for i in HOLDOUT:
-        true_positives += classify(render_washer(f"test/{i}", True))["rejected"]
-        false_positives += classify(render_washer(f"test/{i}", False))["rejected"]
+        true_positives += classify(render_washer(f"test/{i}", True, _scan_only=True))["rejected"]
+        false_positives += classify(render_washer(f"test/{i}", False, _scan_only=True))["rejected"]
     return dict(synthetic=True, training_samples=2 * len(TRAIN),
                 held_out_samples=2 * len(HOLDOUT), true_positives=true_positives,
                 false_positives=false_positives, true_negatives=len(HOLDOUT) - false_positives,

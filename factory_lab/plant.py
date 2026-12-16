@@ -247,7 +247,8 @@ class _Parallel:
             next_dt = min(next_dt, outgoing.duration - outgoing.position)
             self._release()
 
-        if plant.queue[i] and not (i == plant.gate and ops.hold):
+        if (plant.queue[i] and len(self.order) < len(self.lanes)
+                and not (i == plant.gate and ops.hold)):
             self._load(plant)
         for lane in self.order:
             if lane.value < cycle and lane.slot not in ops.blocked:
@@ -434,6 +435,133 @@ class Plant:
         """Advance exactly one simulated second, with no wall-clock dependencies."""
         self.advance(1)
 
+    def _advance_fifo(self, end):
+        """Schedule independent shuttles in piece order, relative to the current tick.
+
+        A later kit can never pass an earlier one. For each stage retain only
+        the machine release time, shuttle return time and the release times
+        of its input slots. This avoids scanning the whole line per event.
+        """
+        n, gate = len(self.work), self.gate
+        travel = [link.duration for link in self.links]
+        returns = [2 * link.duration - link.position if link.direction == 1 else link.position
+                   for link in self.links]
+        elapsed = returns.copy()
+        free = [0] * n
+        cycles = [s["cycle"] for s in self.stations]
+        slots = [deque([0] * s["buffer"], maxlen=s["buffer"]) for s in self.stations]
+
+        # Drain downstream first. A negative start records work already done.
+        pending = deque()
+        for i in range(n, -1, -1):
+            if i < n:
+                if self.work[i] is not None:
+                    pending.append((i, -self.work[i]))
+                if self.queue[i]:
+                    pending.extend([(i, 0)] * self.queue[i])
+                self.work[i], self.queue[i] = None, 0
+            if self.links[i].direction == 1:
+                pending.append((i, travel[i] - self.links[i].position))
+
+        # Preserve log order on ties: reject, receive finished goods, feed.
+        defects, feeds = deque(maxlen=self.events.maxlen), deque(maxlen=self.events.maxlen)
+        first_good = []
+        rejects = deque()
+        last = 0
+        draw, threshold = self.seeded.random, self.config["defect_pct"]
+        while True:
+            if pending:
+                i, at = pending.popleft()
+            else:
+                if self.started >= self._supply or self.started >= self.target + self.rejected:
+                    break
+                at = returns[0]
+                if slots[0][0] > at:
+                    at = slots[0][0]
+                # A replacement can only be launched after its own rejection.
+                while rejects and rejects[0] <= at:
+                    rejects.popleft()
+                if self.started >= self.target + self.rejected - len(rejects):
+                    at = rejects.popleft()
+                if at >= end:  # raw feed occurs before the next tick
+                    break
+                self.started += 1
+                if self.started == 1:
+                    feeds.append((at, 2, "첫 자재 투입", "system"))
+                elif self.started > self.target:
+                    feeds.append((at, 2, f"불량 보충 생산 · {self.started - self.target}번째 추가 투입", "system"))
+                i = 0
+                at += travel[0]
+                returns[0] = at + travel[0]
+                elapsed[0] += 2 * travel[0]
+
+            while i < n and at <= end:
+                start = at
+                if at >= 0:
+                    if free[i] > start:
+                        start = free[i]
+                    slots[i].append(start)
+                if start > end:
+                    self.queue[i] += 1
+                    break
+                cycle = cycles[i]
+                finish = start + cycle
+                if finish > end:
+                    self.busy[i] += end - max(0, start)
+                    self.work[i] = end - start
+                    free[i] = end + 1
+                    break
+                if finish:  # zero means already inspected and waiting for transport
+                    self.busy[i] += cycle if start >= 0 else finish
+                    self.cycles[i] += 1
+                    if i == gate:
+                        self.inspected += 1
+                        if draw() * 100 < threshold:
+                            self.rejected += 1
+                            rejects.append(finish)
+                            defects.append((finish, 0, f"검사 #{self.inspected} · 불량 분리", "critical"))
+                            free[i] = finish
+                            last = max(last, finish)
+                            break
+                dest = i + 1
+                depart = returns[dest] if returns[dest] > finish else finish
+                if dest < n and slots[dest][0] > depart:
+                    depart = slots[dest][0]
+                free[i] = depart
+                if depart > end:
+                    self.work[i] = cycles[i]
+                    break
+                i = dest
+                at = depart + travel[i]
+                returns[i] = at + travel[i]
+                elapsed[i] += 2 * travel[i]
+            else:
+                if i == n and at <= end:
+                    self.good += 1
+                    last = max(last, at)
+                    if self.good == 1:
+                        first_good.append((at, 1, "첫 완제품 입고", "normal"))
+
+        if self.started == self.good + self.rejected and (
+                self.good == self.target or self.started == self._supply):
+            end = last  # shipments and stockouts stop the clock immediately
+        for i, link in enumerate(self.links):
+            remaining = max(0, returns[i] - end)
+            link.elapsed += elapsed[i] - remaining
+            if remaining > travel[i]:
+                link.direction, link.position = 1, 2 * travel[i] - remaining
+            else:
+                link.direction, link.position = (-1 if remaining else 0), remaining
+        origin = self.tick
+        for at, _, message, kind in sorted([*defects, *first_good, *feeds]):
+            self.tick = origin + at
+            self._log(message, kind)
+        self.tick = origin + end
+        if self.good == self.target:
+            self.ship()
+        else:
+            self._stock_status()
+
     def advance(self, seconds):
         """Run until the time budget, stockout, or shipment.
 
@@ -444,6 +572,9 @@ class Plant:
         if type(seconds) is not int or seconds < 0:
             raise ValueError("진행 시간은 0 이상인 정수여야 합니다.")
         ops = self.ops
+        if not ops and seconds >= 64 and self.status == "running":
+            self._advance_fifo(seconds)
+            return
         cells = self.cells
         work, queue, links, stations = self.work, self.queue, self.links, self.stations
         count = len(work)
@@ -451,12 +582,19 @@ class Plant:
         dt = 1
         while seconds and self.status == "running":
             if ops:
+                if self.starved():
+                    seconds -= ops.wait(self, seconds)
+                    dt = 1
+                    continue
                 limit = ops.limit(self.tick, seconds, self.good > self.shipped)
-                idle = self.starved()
-                if idle or ops.off(self.tick):
+                if ops.off(self.tick):
+                    if seconds >= 64 and ops.stalled(self):
+                        seconds -= ops.wait(self, seconds, False)
+                        dt = 1
+                        continue
                     # Calendar time and staff time continue separately. No
                     # machine or shuttle moves while the shift is closed.
-                    ops.account(self, limit, idle)
+                    ops.account(self, limit, False)
                     self.tick += limit
                     seconds -= limit
                     ops.boundary(self)

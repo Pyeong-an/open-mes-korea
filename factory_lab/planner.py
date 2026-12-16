@@ -10,6 +10,7 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import combinations, permutations
 import math
+import random
 from statistics import median
 from threading import Lock
 
@@ -261,13 +262,28 @@ def _report(orders, completions, timeline, setup, report):
 
 
 def _dispatch(
-    orders, capacity, setup, workers, outages, priority=None, *, report=False
+    orders,
+    capacity,
+    setup,
+    workers,
+    outages,
+    priority=None,
+    *,
+    report=False,
+    ahead=None,
 ):
     """Reserve each machine and its worker through the entire batch, including interruptions."""
-    slots = {kind: [[0, None] for _ in range(n)] for kind, n in capacity.items()}
+    slots = {
+        kind: [(0, None, outages.get((kind, j), ())) for j in range(n)]
+        for kind, n in capacity.items()
+    }
     staff = [0] * workers
+    families = [order.family for order in orders]
+    # Transport finishes at a fixed time independent of subsequent contention.
     pending = {
-        i: (0, order.ready) for i, order in enumerate(orders) if not order.reason
+        i: (0, o.calendar.finish(o.ready, o.steps[0].travel))
+        for i, o in enumerate(orders)
+        if not o.reason
     }
     rank = {i: j for j, i in enumerate(priority or ())}
     completions = [None] * len(orders)
@@ -275,32 +291,55 @@ def _dispatch(
     setup_total = 0
 
     while pending:
-        worker = min(range(workers), key=staff.__getitem__) if staff else None
-        staffed_at = staff[worker] if staff else 0
+        staffed_at = min(staff) if staff else 0
+        worker = staff.index(staffed_at) if staff else None
         selected = None
-        for i, (step_index, previous) in pending.items():
+        earliest = math.inf
+        contenders = 0
+        for i, (step_index, ready) in pending.items():
+            if ready > earliest:
+                continue
             order = orders[i]
             step = order.steps[step_index]
-            ready = order.calendar.finish(previous, step.travel)
+            available = ready if ready > staffed_at else staffed_at
             # FCFS is per operation arrival, with input row breaking ties.
             precedence = ready if priority is None else rank[i]
-            for slot, (free_at, last) in enumerate(slots[step.kind]):
-                change = setup if last is not None and last != order.family else 0
-                breaks = outages.get((step.kind, slot), ())
-                start = order.calendar.finish(
-                    max(ready, free_at, staffed_at), 0, breaks
-                )
+            for slot, (free_at, last, breaks) in enumerate(slots[step.kind]):
+                if free_at > earliest:
+                    continue
+                start = available if available > free_at else free_at
+                if breaks or order.calendar.rest:
+                    start = order.calendar.finish(start, 0, breaks)
+                if start > earliest:
+                    continue
+                if start < earliest:
+                    earliest = start
+                    contenders = 0
+                contenders |= 1 << i
+                change = setup if last is not None and last != families[i] else 0
                 key = (start, precedence, i, change, slot, ready)
                 if selected is None or key < selected:
                     selected = key
+                # Later slots cannot start before the job and its worker
+                # are ready, nor beat a zero changeover on an earlier slot.
+                if start == available and not change:
+                    break
 
         start, _, i, change, slot, ready = selected
+        if ahead is not None:
+            # Only ties between *orders* consult the fixed priority. Record
+            # each winner/loser pair, independent of which slot was chosen.
+            contenders ^= 1 << i
+            while contenders:
+                other = contenders.bit_length() - 1
+                ahead.add((i, other))
+                contenders ^= 1 << other
         index, _ = pending[i]
         order = orders[i]
         step = order.steps[index]
-        breaks = outages.get((step.kind, slot), ())
+        breaks = slots[step.kind][slot][2]
         end = order.calendar.finish(start, change + step.duration + step.upkeep, breaks)
-        slots[step.kind][slot] = [end, order.family]
+        slots[step.kind][slot] = end, families[i], breaks
         if worker is not None:
             staff[worker] = end
         setup_total += change
@@ -332,7 +371,8 @@ def _dispatch(
             completions[i] = max(finish, order.trial["completion"])
             del pending[i]
         else:
-            pending[i] = index + 1, end
+            travel = order.steps[index + 1].travel
+            pending[i] = index + 1, order.calendar.finish(end, travel)
     return _report(orders, completions, timeline, setup_total, report)
 
 
@@ -389,24 +429,49 @@ def _schedule(command):
     chosen = None
     seen = set()
 
-    def consider(priority):
+    def consider(priorities):
+        """Skip only priorities proven to give the identical dispatch trace.
+
+        With identical earlier decisions, every possible start and eligible
+        slot is identical. If each tie winner still outranks the same rivals,
+        the next decision is identical too. A bit per priority tracks the
+        subset still needing evaluation, in the original enumeration order.
+        """
         nonlocal chosen, best
-        if priority not in seen:
-            seen.add(priority)
-            value = _dispatch(*resources, priority)
+        group = list(dict.fromkeys(p for p in priorities if p not in seen))
+        seen.update(group)
+        remaining = (1 << len(group)) - 1
+        before = {}
+        while remaining:
+            first = remaining & -remaining
+            priority = group[first.bit_length() - 1]
+            ahead = set()
+            value = _dispatch(*resources, priority, ahead=ahead)
             if value < best:
                 best, chosen = value, priority
+            same = remaining
+            for pair in ahead:
+                if same == first:
+                    break
+                if pair not in before:
+                    a, b = pair
+                    before[pair] = sum(
+                        1 << k for k, p in enumerate(group) if p.index(a) < p.index(b)
+                    )
+                same &= before[pair]
+            remaining &= ~(same | first)
 
     if active > 1:
-        for priority in _priorities(orders):
-            consider(priority)
+        consider(_priorities(orders))
     if active > 6:
         # Search around the best dispatch rule, or earliest due dates if none improved.
         base = chosen or next(_priorities(orders))
+        trials = []
         for i, j in combinations(range(active), 2):
             trial = list(base)
             trial[i], trial[j] = trial[j], trial[i]
-            consider(tuple(trial))
+            trials.append(tuple(trial))
+        consider(trials)
 
     return dict(
         mode="batch",
@@ -431,6 +496,33 @@ def _stats(times, due):
         on_time=on_time,
         on_time_pct=round(100 * on_time / len(times), 2),
     )
+
+
+def _inspection_pattern(sample, target, defect_pct, quality):
+    """Return a bounded, exact first-pass outcome key or None to run normally.
+
+    Without the camera, the primary seed influences only pass/fail decisions,
+    in FIFO order on either layout. Rework has a second RNG so bypass it.
+    Bit 0 starts as a sentinel, preserving leading passes and pattern length.
+    """
+    if not defect_pct:
+        return 0
+    if quality == "rework" or target > 64:
+        return None
+    draw = random.Random(sample).random
+    pattern = 1
+    for _ in range(2 * target + 16):
+        rejected = draw() * 100 < defect_pct
+        pattern = (pattern << 1) | rejected
+        if rejected:
+            if quality == "hold":
+                return pattern
+        else:
+            target -= 1
+            if not target:
+                return pattern
+    # Never group runs by a truncated prefix.
+    return None
 
 
 def _compare(command):
@@ -464,12 +556,24 @@ def _compare(command):
             for i, station in enumerate(config["stations"])
         ],
     )
+    quality = ops["quality"] if ops else "scrap"
+    pairs = {}
     current, linear = [], []
     for sample in range(seed, seed + runs):
-        for layout, results in ((config, current), (straight, linear)):
-            plant = Plant(dict(layout, seed=sample))
-            plant.advance(limit)
-            results.append(plant.tick if plant.status == "completed" else None)
+        key = _inspection_pattern(
+            sample, config["target"], config["defect_pct"], quality
+        )
+        pair = pairs.get(key)
+        if pair is None:
+            pair = []
+            for layout in (config, straight):
+                plant = Plant(dict(layout, seed=sample))
+                plant.advance(limit)
+                pair.append(plant.tick if plant.status == "completed" else None)
+            if key is not None:
+                pairs[key] = pair
+        current.append(pair[0])
+        linear.append(pair[1])
     deltas = [a - b for a, b in zip(current, linear) if a is not None and b is not None]
     return dict(
         runs=runs,

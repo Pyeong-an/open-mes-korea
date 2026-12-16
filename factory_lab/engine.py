@@ -7,9 +7,9 @@ on held-out synthetic streams. Neither a diagnosis nor a remaining-life model.
 import json
 import math
 import random
+from bisect import insort
 from collections import deque
-from functools import lru_cache, partial
-from heapq import nsmallest
+from functools import lru_cache
 from statistics import fmean, median, pstdev
 
 
@@ -61,6 +61,49 @@ def _healthy(nominal, seed, size):
     return [drive.measure(t, t % 128 < 64 or t % 9 < 3) for t in range(size)]
 
 
+def _index(points, indices):
+    """Split on the widest normalized axis. Leaves store training indices only."""
+    bounds = tuple((min(col), max(col)) for col in zip(*(points[i] for i in indices)))
+    if len(indices) <= 16:
+        return bounds, tuple(indices), None, None, None
+    axis = max(range(len(bounds)), key=lambda i: bounds[i][1] - bounds[i][0])
+    indices.sort(key=lambda i: points[i][axis])
+    mid = len(indices) // 2
+    return (bounds, axis, points[indices[mid]][axis],
+            _index(points, indices[:mid]), _index(points, indices[mid:]))
+
+
+def _search(node, points, point, best):
+    """Exact 5-NN with stable ties, including points on a split boundary."""
+    _, axis, split, left, right = node
+    if split is None:
+        indices = axis  # leaves contain point indices in place of the axis
+        limit = best[-1][0]
+        for index in indices:
+            d = math.dist(point, points[index])
+            if d <= limit:
+                insort(best, (d, index))
+                best.pop()
+                limit = best[-1][0]
+        return
+    if point[axis] >= split:
+        left, right = right, left
+    _search(left, points, point, best)
+    radius = best[-1][0]
+    if abs(point[axis] - split) > radius:
+        return
+    # The nearest possible point in the other box is a lower bound on
+    # every training distance in that box. Keep ties in training order.
+    x, y, z, w = point
+    (a, b), (c, d), (e, f), (g, h) = right[0]
+    closest = (a if x < a else b if x > b else x,
+               c if y < c else d if y > d else y,
+               e if z < e else f if z > f else z,
+               g if w < g else h if w > h else w)
+    if math.dist(point, closest) <= math.nextafter(radius, math.inf):
+        _search(right, points, point, best)
+
+
 class _NormalProfile:
     """One-class 5-NN. Fit and calibrate once on separate healthy streams."""
 
@@ -69,18 +112,23 @@ class _NormalProfile:
         self.centers = tuple(map(fmean, zip(*train)))
         self.scales = tuple(map(pstdev, zip(*train)))
         self.points = tuple(map(self.normalize, train))
+        self.index = _index(self.points, list(range(len(train))))
         calibration = _healthy(nominal, 71002, 256)
-        distances = sorted(self.distance(row)[0] for row in calibration)
+        distances = sorted(self._nearest(self.normalize(row))[0] for row in calibration)
         self.limit = distances[math.ceil(0.99 * len(distances)) - 1]
 
     def normalize(self, row):
         return tuple((x - m) / s for x, m, s in zip(row, self.centers, self.scales))
 
+    def _nearest(self, point):
+        best = [(math.inf, -1)] * 5
+        _search(self.index, self.points, point, best)
+        return fmean(d for d, _ in best), best
+
     def distance(self, row):
         point = self.normalize(row)
-        distance_to = partial(math.dist, point)
-        nearest = nsmallest(5, self.points, key=distance_to)
-        distance = fmean(map(distance_to, nearest))
+        distance, best = self._nearest(point)
+        nearest = [self.points[i] for _, i in best]
         residuals = [x - fmean(values) for x, values in zip(point, zip(*nearest))]
         driver = max(range(len(row)), key=lambda i: abs(residuals[i]))
         return distance, driver, residuals[driver] * self.scales[driver]

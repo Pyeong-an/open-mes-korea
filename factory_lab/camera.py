@@ -25,12 +25,13 @@ class Camera:
                 drive = _Drive(STATIONS[profile][1], f"studio/{seed}/{sid}/{profile}")
                 self._sensors[i] = sid, drive, _Monitor(profile)
 
-    def _frame(self, serial, cracked, recheck):
-        return vision.render_washer(f"studio/{self.seed}/{serial}/{int(recheck)}", cracked)
+    def _frame(self, serial, cracked, recheck, *, scan_only=False):
+        seed = f"studio/{self.seed}/{serial}/{int(recheck)}"
+        return vision.render_washer(seed, cracked, _scan_only=scan_only)
 
     def inspect(self, serial: int, tick: int, cracked: bool, recheck: bool = False) -> bool:
         """Use the simulated label for rendering and subsequent error counts only."""
-        result = vision.classify(self._frame(serial, cracked, recheck))
+        result = vision.classify(self._frame(serial, cracked, recheck, scan_only=True))
         self.entries.append(dict(serial=serial, tick=tick, station=self.gate_id,
                                  cracked=cracked, recheck=recheck, score=result["score"],
                                  rejected=result["rejected"]))
@@ -59,4 +60,5 @@ class Camera:
             raise ValueError("unknown inspection index")
         entry = self.entries[index]
         pixels = self._frame(entry["serial"], entry["cracked"], entry["recheck"])
-        return vision._thumbnail(pixels, vision.classify(pixels)["box"])
+        box = vision.classify(pixels)["box"] if entry["rejected"] else None
+        return vision._thumbnail(pixels, box)
