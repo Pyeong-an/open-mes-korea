@@ -454,6 +454,43 @@ function exportResult(){
   download("factory-result-"+session.run_id.slice(0,8),{run_id:session.run_id,config:cfg,plant,receipt:session.receipt});
 }
 $("export").onclick=exportResult;
+function fieldComparison() {
+  // Rounded P10/P50/P90 from industrial/signals.json, applied once to the whole line.
+  const stops=[["하위 10% 경계",60],["중앙값",90],["상위 10% 경계",390]];
+  const rows=stops.map(([label,seconds])=>{
+    const labor=Math.round((plant.tick+seconds)*cfg.labor_per_hour/3600);
+    return `<tr><td>${label}</td><td>${seconds}초</td><td>${clock(plant.tick+seconds)}</td><td>${won(labor-plant.economics.labor)}</td></tr>`;
+  });
+  return `<details id="fieldCheck"><summary>실측 시간 비교 · 라인 정지 영향</summary>
+    <p>첫 자재 투입부터 마지막 양품 출하까지 모의 시간은 <b>${num(plant.tick)}초</b>입니다. 자재 부족으로 멈춘 동안은 포함되지 않습니다.</p>
+    <label class="row" for="actualTime">같은 주문의 실측 시간(초)
+      <input type="number" id="actualTime" min="0.001" step="any" inputmode="decimal" autocomplete="off" placeholder="초 단위 입력"></label>
+    <output id="timeRatio" for="actualTime" aria-live="polite"></output>
+    <p>입력값은 이 창에서만 계산합니다. 저장하거나 전송하지 않습니다.</p>
+    <b>생산 중 라인 전체가 한 번 멈춘다면?</b>
+    <div class="stopTable"><table><thead><tr><th>정지 길이</th><th>정지</th><th>출하까지</th><th>추가 인건비</th></tr></thead>
+    <tbody>${rows.join("")}</tbody></table></div>
+    <p>공개 <a href="https://zenodo.org/records/18146866" target="_blank" rel="noreferrer">병입 라인 정지 1,388건</a>에서 초 단위로 반올림한 예시입니다. 작업 인력이 대기하고 재가동 비용은 없다고 가정합니다. 실험 결과와 MES 기록에는 반영하지 않습니다.</p>
+    <small>David, Monson &amp; Soares Junior (2026) · CC BY 4.0</small></details>`;
+}
+function showRatio() {
+  const input=$("actualTime"), measured=input.valueAsNumber;
+  let text="";
+  if(!input.validity.valid||measured<=0)text="0보다 큰 실측 시간을 입력하세요.";
+  else if(Number.isFinite(measured)){
+    const ratio=plant.tick/measured;
+    const difference=Math.round(Math.abs(ratio-1)*10000)/100;
+    const direction=ratio===1?"같음":(difference?num(difference)+"%":"0.01% 미만")+(ratio>1?" 더 김":" 더 짧음");
+    text="모의 ÷ 실측 "+(ratio<.005?"0.005 미만":num(ratio))+" · 모의 시간이 "+direction;
+  }
+  $("timeRatio").textContent=text;
+}
+$("modal").addEventListener("close",()=>{
+  if($("actualTime")){
+    $("actualTime").value="";
+    $("timeRatio").textContent="";
+  }
+});
 function results() {
   const e=plant.economics,r=session.receipt;
   const signature=c=>JSON.stringify({...c,stations:c.stations.map(({x,y,...s})=>s)});
@@ -463,11 +500,12 @@ function results() {
   const rows=[["총투입 / 불량",plant.started+"개 / "+plant.rejected+"개"],["양품 출하",plant.shipped+"개"],
     ["시간 / 이송 거리",clock(plant.tick)+" / "+num(plant.distance)+"칸"],["매출 / 비용",won(e.sales)+" / "+won(e.total)]];
   modal("출하 완료 · "+cfg.name,rows.map(([k,v])=>`<div class="row">${k}<b>${v}</b></div>`).join("")+
-    `<div class="summary">실험 손익 <b>${won(e.profit)}</b></div>`+comparison+
+    `<div class="summary">실험 손익 <b>${won(e.profit)}</b></div>`+comparison+fieldComparison()+
     (r?`<p>MES 저장 확인 · 양품 ${r.good}개, 불량 ${r.rejected}개</p><code>${r.work_order_no}</code>`:
     session.mes?"<p>원하면 이 실험의 품목과 최종 실적을 로컬 MES에 한 번만 기록할 수 있습니다.</p><button class='btn green' id='publish'>MES에 실적 저장</button>":
     "<p>독립 실행 모드입니다. 이 결과는 로컬 실험으로만 남습니다.</p>")+
     "<button class='btn' id='download'>실험 결과 저장</button><button class='btn' id='back'>배치 바꿔 다시 실험</button>");
+  $("actualTime").oninput=showRatio;
   if($("publish"))$("publish").onclick=async()=>{
     $("publish").disabled=true;
     if(!await act("publish"))$("modal").close();

@@ -109,6 +109,12 @@ td button{color:var(--accent);margin-left:auto;font-size:12px}
 #content .row{font-size:13px;margin-top:10px}
 #content p{font-size:13px;margin:10px 0 14px}
 #content a{color:#007c70;text-decoration:underline}
+#fieldCheck{margin-top:14px;padding:12px;border-radius:9px;background:#f3f8fa;font-size:13px}
+#fieldCheck summary{cursor:pointer;font-weight:650;color:#006d64}
+#actualTime{width:115px;text-align:right;background:white}
+#timeRatio:not(:empty){display:block;margin-top:10px;font-weight:650;color:var(--accent)}
+#fieldCheck p,#fieldCheck small{color:#50697a}
+.stopTable{overflow:auto}
 #content table{font-size:12px}
 #content td,#content th{padding:7px 5px}
 dialog{width:min(93vw,530px);max-height:88vh}
