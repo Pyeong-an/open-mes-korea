@@ -570,7 +570,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(execute(command))
             if self.path == "/api/replay":
                 from replay import execute
-                result = execute(command, stream=True)
+                result = execute(command, stream=True, consume_csv=True)
                 if not isinstance(result["events"], list):
                     compressed = self.accepts_gzip()
                     return self.reply(encode_report(result, compressed), compressed=compressed)

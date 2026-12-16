@@ -80,6 +80,7 @@ def parse(text, *, stream=False):
         or len(raw := text.encode()) > MAX_BYTES
     ):
         raise ValueError("UTF-8 CSV 파일은 640 KiB 이하로 선택하세요.")
+    del text
     # Decode one line at a time; StringIO keeps a wide copy of the entire file.
     reader = csv.reader(io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8-sig", newline=""),
                         strict=True)
@@ -187,15 +188,18 @@ def _event(row, start):
                 tag=tag, qty=int(qty), timestamp=raw_time, flags=flags, ms=_ms(at - start))
 
 
-def execute(command, *, stream=False):
+def execute(command, *, stream=False, consume_csv=False):
     if not isinstance(command, dict) or command.get("action") not in (
         "sample",
         "parse",
     ):
         raise ValueError("재생 요청을 확인하세요.")
     demo = command["action"] == "sample"
+    # The HTTP handler owns the request. Release its wide Unicode CSV as
+    # soon as parse has the UTF-8 bytes, before allocating the event index.
+    read = command.pop if consume_csv else command.get
     try:
-        return dict(parse(sample() if demo else command.get("csv"), stream=stream), synthetic=demo)
+        return dict(parse(sample() if demo else read("csv", None), stream=stream), synthetic=demo)
     except (csv.Error, UnicodeError) as exc:
         raise ValueError("CSV 형식이나 문자 인코딩을 확인하세요.") from exc
 

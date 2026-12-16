@@ -1,9 +1,11 @@
 """Verify the portable bundle without writing any artifacts into the checkout."""
 
+import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 from pathlib import Path
 
@@ -15,12 +17,15 @@ ROOT = Path(__file__).resolve().parent
 
 
 class LitePackageTests(unittest.TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
         temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.directory = Path(temp.name)
-        self.bundle = self.directory / "factory-lab.pyz"
-        build(self.bundle)
+        cls.addClassCleanup(temp.cleanup)
+        cls.directory = Path(temp.name)
+        cls.bundle = cls.directory / "factory-lab.pyz"
+        cls.source = cls.directory / "source.pyz"
+        build(cls.bundle)
+        build(cls.source, source=True)
 
     def run_python(self, *args):
         return subprocess.run(
@@ -41,12 +46,46 @@ class LitePackageTests(unittest.TestCase):
             "industrial/multilight.json",
         }
         expected.update(f"static/{name}" for name, mime in FILES.values())
-        with zipfile.ZipFile(self.bundle) as archive:
+        with zipfile.ZipFile(self.source) as archive:
             self.assertEqual(archive.namelist(), sorted(expected))
             for name in expected - {"__main__.py"}:
                 source = ROOT.parent / name if name == "LICENSE" else ROOT / name
                 self.assertEqual(archive.read(name), source.read_bytes().replace(b"\r\n", b"\n"), name)
                 self.assertNotIn(b"\r\n", archive.read(name), name)
+        with zipfile.ZipFile(self.bundle) as archive, zipfile.ZipFile(self.source) as debug:
+            self.assertEqual(archive.namelist(), sorted(expected))
+            for name in expected:
+                self.assertTrue(archive.read(name))
+                if name.endswith(".json"):
+                    self.assertEqual(json.loads(archive.read(name)), json.loads(debug.read(name)))
+            for name in ("LICENSE", "__main__.py"):
+                self.assertEqual(archive.read(name), debug.read(name))
+            self.assertLess(self.bundle.stat().st_size, self.source.stat().st_size)
+
+    def test_deflate_writer_is_standard_even_without_optional_tools_installed(self):
+        import zlib
+        from types import SimpleNamespace
+
+        def compress(data, *, numiterations):
+            return zlib.compress(data, 9)
+
+        path = self.directory / "deflate.pyz"
+        with patch.dict(sys.modules, {"zopfli.zlib": SimpleNamespace(compress=compress)}):
+            build(path, zopfli=True)
+        with zipfile.ZipFile(path) as packed, zipfile.ZipFile(self.bundle) as standard:
+            self.assertEqual(packed.namelist(), standard.namelist())
+            for name in packed.namelist():
+                self.assertEqual(packed.read(name), standard.read(name))
+        self.assertIn(b"--mes", self.run_python(path, "--help").stdout)
+
+    def test_failed_optimization_leaves_existing_artifact_untouched(self):
+        output = self.directory / "last-good.pyz"
+        output.write_bytes(self.bundle.read_bytes())
+        with self.assertRaises(ValueError):
+            build(output, esbuild=self.directory / "missing")
+        self.assertEqual(output.read_bytes(), self.bundle.read_bytes())
+        with self.assertRaises(ValueError):
+            build(ROOT / "compact_python.py")
 
     def test_help_without_checkout_or_site_packages(self):
         result = self.run_python(self.bundle, "--help")

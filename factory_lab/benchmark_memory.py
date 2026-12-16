@@ -173,7 +173,9 @@ def measure(folder, runs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline", type=Path, help="Trusted earlier factory_lab folder")
+    parser.add_argument("--baseline", type=Path, help="Trusted earlier factory_lab folder or .pyz")
+    parser.add_argument("--candidate", type=Path, default=Path(__file__).parent,
+                        help="Trusted factory_lab folder or .pyz to measure")
     parser.add_argument("--runs", type=int, default=7)
     parser.add_argument("--child", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -184,14 +186,14 @@ def main():
         return
 
     def collect(path):
-        if not (path / "server.py").is_file():
+        if not (path / "server.py").is_file() and not (path.suffix == ".pyz" and path.is_file()):
             parser.error(f"Missing Factory Lab server in {path}")
         return json.loads(subprocess.check_output([
             sys.executable, "-I", "-S", "-B", "-X", "utf8", __file__,
             "--child", str(path.resolve()), "--runs", str(args.runs)]))
 
     before = collect(args.baseline) if args.baseline else None
-    current = collect(Path(__file__).parent)
+    current = collect(args.candidate)
     if before:
         for key, row in current.items():
             old = before[key]

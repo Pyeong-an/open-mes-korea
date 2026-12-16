@@ -24,12 +24,50 @@ COPY factory_lab/mes/20261216000000_create_lab_records.exs ./priv/repo/migration
 RUN mix deps.compile open_mes_ext_demo --force && mix compile && mix phx.routes | grep -F '/lab/orders'
 COPY open_mes/config/runtime.exs ./config/
 RUN mix release
+# Keep executable code, dynamic symbols and all BEAM modules. Remove the
+# toolchain's native debugging sections before copying the release.
+RUN cd _build/prod/rel/open_mes && \
+    find erts-*/bin lib/*/priv/lib* -type f -exec sh -ec ' \
+      for f do if readelf -h "$f" >/dev/null 2>&1; then strip --strip-debug "$f"; fi; done \
+    ' sh {} +
 
 # Match the builder's Debian generation for ERTS, OpenSSL and native libraries.
-FROM debian:trixie-slim
+FROM debian:trixie-slim AS runtime
 RUN --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl libncurses6 libstdc++6 openssl
+# Discover dependencies on the target architecture, including native Erlang
+# drivers. Fail the build on a missing library. Preserve Debian notices,
+# trust roots, UTF-8, DNS and timezone support in the final filesystem.
+RUN --mount=type=bind,from=builder,source=/work/open_mes/_build/prod/rel/open_mes,target=/release <<'EOF'
+set -eu
+mkdir -p /rootfs/usr/bin /rootfs/usr/lib /rootfs/tmp
+chmod 1777 /rootfs/tmp
+ln -s usr/bin /rootfs/bin
+ln -s usr/lib /rootfs/lib
+for tool in sh awk basename cat cut date dd dirname grep mkdir od readlink sed \
+            curl openssl env hostname id ls sleep tr uname; do
+    cp -L "/usr/bin/$tool" /rootfs/usr/bin/
+done
+for file in /rootfs/usr/bin/* /release/erts-*/bin/* /release/lib/*/priv/lib*/*.so; do
+    if [ "$(head -c 4 "$file" | od -An -tx1 | tr -d ' ')" = "7f454c46" ]; then
+        ldd "$file" >> /tmp/links
+    fi
+done
+if grep 'not found' /tmp/links; then exit 1; fi
+awk '$2 == "=>" && $3 ~ /^\// {print $3} $1 ~ /^\// {print $1}' /tmp/links | sort -u > /tmp/paths
+while read -r lib; do
+    cp -L --parents "$lib" /rootfs/
+done < /tmp/paths
+cp -a --parents /etc/passwd /etc/group /etc/nsswitch.conf /etc/os-release \
+    /etc/ssl /usr/lib/os-release /usr/lib/ssl /usr/lib/locale /usr/lib/*/ossl-modules \
+    /usr/lib/*/libnss_dns.so.2 /usr/lib/*/libnss_files.so.2 /usr/share/ca-certificates \
+    /usr/share/zoneinfo /usr/share/terminfo /usr/share/doc /usr/share/common-licenses /rootfs/
+ln -s /usr/share/zoneinfo/Etc/UTC /rootfs/etc/localtime
+EOF
+
+FROM scratch
+COPY --from=runtime /rootfs/ /
 WORKDIR /app
 COPY --from=builder --chown=nobody:nogroup /work/open_mes/_build/prod/rel/open_mes ./
 # Load modules on demand and keep the small local workload on two schedulers.

@@ -169,11 +169,12 @@ def measure(archive, csv_text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=5)
-    parser.add_argument("--baseline", type=Path, required=True, help="Trusted older factory_lab folder")
+    parser.add_argument("--baseline", type=Path, required=True, help="Trusted older factory_lab folder or .pyz")
+    parser.add_argument("--candidate", type=Path, default=ROOT, help="Trusted factory_lab folder or .pyz")
     args = parser.parse_args()
     if not 1 <= args.runs <= 10:
         parser.error("Use 1 to 10 runs per build")
-    sources = {"baseline": args.baseline.resolve(), "current": ROOT}
+    sources = {"baseline": args.baseline.resolve(), "current": args.candidate.resolve()}
     from benchmark_memory import csv_sample
 
     csv_text = csv_sample()
@@ -188,12 +189,15 @@ def main():
         apps = {}
         for name, source in sources.items():
             archive = Path(scratch) / f"{name}.pyz"
-            subprocess.run(
-                [*PYTHON, str(source / "build_lite.py"), "--output", str(archive)],
-                cwd=scratch,
-                check=True,
-                stdout=subprocess.DEVNULL,
-            )
+            if source.is_file() and source.suffix == ".pyz":
+                archive.write_bytes(source.read_bytes())
+            else:
+                subprocess.run(
+                    [*PYTHON, str(source / "build_lite.py"), "--output", str(archive)],
+                    cwd=scratch,
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                )
             apps[name] = archive
             report["archives"][name] = hashlib.sha256(archive.read_bytes()).hexdigest()
             report["bytes"][name] = []

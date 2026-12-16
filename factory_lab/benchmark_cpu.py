@@ -109,7 +109,9 @@ def measure(folder, repeats):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline", type=Path, help="Trusted earlier factory_lab directory")
+    parser.add_argument("--baseline", type=Path, help="Trusted earlier factory_lab directory or .pyz")
+    parser.add_argument("--candidate", type=Path, default=Path(__file__).parent,
+                        help="Trusted factory_lab directory or .pyz to measure")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--child", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -120,14 +122,14 @@ def main():
         return
 
     def isolated(root):
-        if not (root / "plant.py").is_file():
+        if not (root / "plant.py").is_file() and not (root.suffix == ".pyz" and root.is_file()):
             parser.error(f"Missing factory_lab sources in {root}")
         data = subprocess.check_output([sys.executable, "-I", "-S", "-B", __file__,
                                         "--child", str(root.resolve()), "--runs", str(args.runs)])
         return json.loads(data)
 
     old = isolated(args.baseline) if args.baseline else None
-    current = isolated(Path(__file__).parent)
+    current = isolated(args.candidate)
     if old:
         for key, row in current.items():
             if old[key]["sha256"] != row["sha256"]:

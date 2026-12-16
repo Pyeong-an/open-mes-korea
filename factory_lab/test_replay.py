@@ -11,6 +11,16 @@ import replay
 
 
 class ReplayTests(unittest.TestCase):
+    def test_only_http_transfers_ownership_of_input_text(self):
+        command = {"action": "parse", "csv": replay.sample()}
+        expected = replay.execute(command)
+        self.assertIn("csv", command)
+        actual = replay.execute(command, stream=True, consume_csv=True)
+        self.assertEqual(command, {"action": "parse"})
+        self.assertEqual(actual, expected)
+        with self.assertRaises(ValueError):
+            replay.execute(command, consume_csv=True)
+
     def test_only_pinned_exact_csv_gets_a_source_badge(self):
         text = replay.sample().replace("PO-01", "PO-41")
         with patch.dict(replay.SCENARIOS, {"known": sha256(text.encode()).hexdigest()}):
