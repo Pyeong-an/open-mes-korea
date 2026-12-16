@@ -2,9 +2,15 @@
   "studies": [
     {
       "name": "XJTU-SY · 가속 열화 시험대",
-      "result": "학습에서 운전 조건 하나씩 제외. 베어링 15개 중 7개에서 시험 종료 5~20분 전 경보, 단순 진동 기준은 2개",
-      "limit": "별도 진동 모델. 19회는 너무 이르고 2회는 늦었습니다. 평균 절대오차 341분으로 잔여 수명 표시는 보류합니다.",
+      "result": "운전 조건별 분리 시험에서 베어링 15개 중 7개에 종료 5~20분 전 경보가 있었습니다. 첫 경보가 이 구간에 든 것은 3개입니다.",
+      "limit": "단순 진동 기준의 첫 경보 적중은 2개입니다. 별도 진동 모델의 평균 절대오차는 341분이어서 잔여 수명 표시는 보류합니다.",
       "source": "https://biaowang.tech/xjtu-sy-bearing-datasets/"
+    },
+    {
+      "name": "냉간성형 프레스 · 실제 가압 파형",
+      "result": "정비 때 기준을 새로 잡는 모형에서 고장 12건 중 2건에 종료 26~210표본 전 경보가 있었습니다. 첫 경보 적중은 0건입니다.",
+      "limit": "무고장 종료 8건 중 4건에서도 경보가 울렸습니다. 불규칙하게 수집한 파형으로 별도 평가했으며 표본 수를 초로 바꾸지 않았습니다.",
+      "source": "https://github.com/EngineeringUnsupervisedPdM/EngUnsPdM/tree/92d9159c9f04f4e914ef5b4639cf20d58b42f5b1/CaseStudyData"
     },
     {
       "name": "MetroPT-3 · 열차 압축기",
@@ -17,6 +23,12 @@
       "result": "설비별 센서 품질과 확인된 고장·정비 기록이 필요합니다.",
       "limit": "현장 도구는 기존 정비 권고 이력과 고장을 대조해 집계만 출력합니다.",
       "source": "https://github.com/Pyeong-an/open-mes-korea/issues/3"
+    },
+    {
+      "name": "정비 대기와 생산 재개 · 현장 협조 요청",
+      "result": "권고부터 승인, 설비 정지, 정비 착수와 재가동까지 실제 대기 시간을 확인할 자료가 필요합니다.",
+      "limit": "현장 PC에서 시간대를 집계할 수 있습니다. 원본과 식별 정보는 올리지 마세요.",
+      "source": "https://github.com/Pyeong-an/open-mes-korea/issues/5"
     }
   ]
 }

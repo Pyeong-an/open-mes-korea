@@ -1,0 +1,1299 @@
+{
+  "source": "https://github.com/EngineeringUnsupervisedPdM/EngUnsPdM",
+  "revision": "92d9159c9f04f4e914ef5b4639cf20d58b42f5b1",
+  "sha256_lf": {
+    "Episode1.csv": "92fcbf6fb0a4548cf489e3a8ad8570b1adb347dd1a9fe83859726d2537819bef",
+    "Episode10.csv": "d44de2240a33663ce724ec2da8ba3dffaa9665607de77783300d82d4a1075d22",
+    "Episode11.csv": "abf0453fc96bc7ef2ef57cf1a6e249d1107a3e9a0647decede68d594968e7bfe",
+    "Episode12.csv": "15aab8f248355c92ab7fa4f656a3b676494cedacbd7a6100b81b4bbcb5bab208",
+    "Episode13.csv": "dd18dfc308a69fd35c77ff4561f6e0dc6ff13c72234cea022ff966d306b421d9",
+    "Episode14.csv": "46c69ac34048deaf9f00a3def30eb7bd5628754d87644da46fbeb8d4dc94d8fd",
+    "Episode15.csv": "be82579d96363e5da663578e7ae134a958b7621250c890ed25347d296186a603",
+    "Episode16.csv": "c2262d4301bf592997c1c0287d396a620225e2c8fbd8a6c06a5491b7a9d29193",
+    "Episode17.csv": "188004711d502c692337cbd26e1fbede55f3d62938f768906578626f92486446",
+    "Episode18.csv": "f7170379ace22b6bc2e1bbf9062b335d9df96040bd3b49eff5aeba22a720a02d",
+    "Episode19.csv": "e21e7ae4bcebc50f90bdc541355140b7e1c10aa96c834f8b842601176416475f",
+    "Episode2.csv": "3d29fc7d4d2978befb7b0822c662fd8a115b61a8942a3f14e14574d7742d5de3",
+    "Episode20.csv": "48e8603f69597599e9b5f3c1cc4b18ee2774e9e0a9be3a65328ebfb2dd1f2233",
+    "Episode3.csv": "1f83472d6361c8f4da11ce159e66ab3e035f8e1e4949ea5e738d3f80b4a3f403",
+    "Episode4.csv": "7f411e501481e2bf0f2ee25cc3fa6f861265b1f59e299e6bab52d8c6f8dcbd51",
+    "Episode5.csv": "56fc889aee041d4776aea1b8f2070c399db6d604a277a4dcf640d7bac303f08b",
+    "Episode6.csv": "bcbfbc50a851701d12ff5a0197d42444fe57ab418c722e8a85a9f0d84f241362",
+    "Episode7.csv": "ff28346ef194551c556df93e757463038defcedf77c585940773ff7441da93a4",
+    "Episode8.csv": "0c4bc8c04d40e13f2c46a707e8e6714f46740e4fa348ea140db526ef47c1732b",
+    "Episode9.csv": "961b708ae30891a4540e04c7d63b2c66cdf476751bb5ba54025bf58575890886",
+    "ignoreindexes.csv": "2c5116aec92a7ee1c7f538716d4c63ccf73c8df51ff0ced0515cc2953f5534cc",
+    "maintenances.csv": "1aea412a73578eb37527816b6b9ff52b4714f924c56b2f6103b76f7401d2ea77"
+  },
+  "rows": 52922,
+  "readings": 26461000,
+  "ignored": [
+    [
+      24642,
+      24784
+    ],
+    [
+      34450,
+      34752
+    ],
+    [
+      37981,
+      38345
+    ],
+    [
+      38786,
+      39003
+    ],
+    [
+      39478,
+      39842
+    ],
+    [
+      40283,
+      40500
+    ],
+    [
+      45357,
+      45714
+    ]
+  ],
+  "profile": 60,
+  "smooth": 30,
+  "factor": 6.5,
+  "lead": 26,
+  "horizon": 210,
+  "totals": {
+    "peak": {
+      "scored": {
+        "failures": 12,
+        "first_timely": 0,
+        "any_timely": 1,
+        "first_early": 11,
+        "first_late": 0,
+        "missed": 1,
+        "non_failure": 8,
+        "other_with_edges": 3,
+        "other_edges": 35,
+        "excluded": 3,
+        "ready": 51142
+      },
+      "unfiltered": {
+        "failures": 12,
+        "first_timely": 0,
+        "any_timely": 1,
+        "first_early": 11,
+        "first_late": 0,
+        "missed": 1,
+        "non_failure": 8,
+        "other_with_edges": 3,
+        "other_edges": 38,
+        "excluded": 0,
+        "ready": 51142
+      }
+    },
+    "shape": {
+      "scored": {
+        "failures": 12,
+        "first_timely": 0,
+        "any_timely": 2,
+        "first_early": 11,
+        "first_late": 0,
+        "missed": 1,
+        "non_failure": 8,
+        "other_with_edges": 4,
+        "other_edges": 40,
+        "excluded": 3,
+        "ready": 51142
+      },
+      "unfiltered": {
+        "failures": 12,
+        "first_timely": 0,
+        "any_timely": 2,
+        "first_early": 11,
+        "first_late": 0,
+        "missed": 1,
+        "non_failure": 8,
+        "other_with_edges": 4,
+        "other_edges": 42,
+        "excluded": 0,
+        "ready": 51142
+      }
+    },
+    "reset": {
+      "scored": {
+        "failures": 12,
+        "first_timely": 0,
+        "any_timely": 2,
+        "first_early": 11,
+        "first_late": 0,
+        "missed": 1,
+        "non_failure": 8,
+        "other_with_edges": 4,
+        "other_edges": 39,
+        "excluded": 2,
+        "ready": 49972
+      },
+      "unfiltered": {
+        "failures": 12,
+        "first_timely": 0,
+        "any_timely": 2,
+        "first_early": 11,
+        "first_late": 0,
+        "missed": 1,
+        "non_failure": 8,
+        "other_with_edges": 4,
+        "other_edges": 41,
+        "excluded": 0,
+        "ready": 49972
+      }
+    }
+  },
+  "episodes": [
+    {
+      "id": 1,
+      "start": 0,
+      "end": 1023,
+      "failure": true,
+      "resets": [],
+      "peak": {
+        "starts": [
+          226
+        ],
+        "excluded": 0,
+        "counted": 1,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 935
+      },
+      "shape": {
+        "starts": [
+          227
+        ],
+        "excluded": 0,
+        "counted": 1,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 935
+      },
+      "reset": {
+        "starts": [
+          227
+        ],
+        "excluded": 0,
+        "counted": 1,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 935
+      }
+    },
+    {
+      "id": 2,
+      "start": 1024,
+      "end": 1938,
+      "failure": true,
+      "resets": [
+        1029
+      ],
+      "peak": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 826
+      },
+      "shape": {
+        "starts": [
+          1663
+        ],
+        "excluded": 0,
+        "counted": 1,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 826
+      },
+      "reset": {
+        "starts": [
+          1300,
+          1376,
+          1381,
+          1605,
+          1607,
+          1615
+        ],
+        "excluded": 0,
+        "counted": 6,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 821
+      }
+    },
+    {
+      "id": 3,
+      "start": 1939,
+      "end": 11664,
+      "failure": true,
+      "resets": [
+        9991,
+        11662
+      ],
+      "peak": {
+        "starts": [
+          2037,
+          2725,
+          3960,
+          3970,
+          4676,
+          4742,
+          4751,
+          4755,
+          6436,
+          6443,
+          7659,
+          7706,
+          7718,
+          7724,
+          7975,
+          8020,
+          8028,
+          9946,
+          9963,
+          10568,
+          10581,
+          10657,
+          10673,
+          11013
+        ],
+        "excluded": 0,
+        "counted": 24,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 9637
+      },
+      "shape": {
+        "starts": [
+          2044,
+          2394,
+          2728,
+          2804,
+          2810,
+          2813,
+          2817,
+          3625,
+          3661,
+          3751,
+          3791,
+          3824,
+          3888,
+          3987,
+          4671,
+          4744,
+          4746,
+          4758,
+          4993,
+          5073,
+          5511,
+          5516,
+          5537,
+          5854,
+          5860,
+          5908,
+          5916,
+          6061,
+          6067,
+          6297,
+          6437,
+          6443,
+          6461,
+          7657,
+          7706,
+          7718,
+          7753,
+          7907,
+          7912,
+          7918,
+          7924,
+          7975,
+          7985,
+          7994,
+          8001,
+          8009,
+          9904,
+          10042,
+          10372,
+          10375,
+          10525,
+          10536,
+          10702,
+          10717,
+          10758,
+          10781,
+          10793,
+          10882,
+          10913,
+          10930,
+          10933,
+          10965,
+          10977,
+          10982,
+          11055,
+          11109,
+          11114,
+          11145,
+          11154,
+          11156,
+          11166,
+          11171,
+          11285
+        ],
+        "excluded": 0,
+        "counted": 73,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 9637
+      },
+      "reset": {
+        "starts": [
+          2044,
+          2394,
+          2728,
+          2804,
+          2810,
+          2813,
+          2817,
+          3625,
+          3661,
+          3751,
+          3791,
+          3824,
+          3888,
+          3987,
+          4671,
+          4744,
+          4746,
+          4758,
+          4993,
+          5073,
+          5511,
+          5516,
+          5537,
+          5854,
+          5860,
+          5908,
+          5916,
+          6061,
+          6067,
+          6297,
+          6437,
+          6443,
+          6461,
+          7657,
+          7706,
+          7718,
+          7753,
+          7907,
+          7912,
+          7918,
+          7924,
+          7975,
+          7985,
+          7994,
+          8001,
+          8009,
+          9904
+        ],
+        "excluded": 0,
+        "counted": 47,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 9545
+      }
+    },
+    {
+      "id": 4,
+      "start": 11665,
+      "end": 14365,
+      "failure": true,
+      "resets": [
+        14228
+      ],
+      "peak": {
+        "starts": [
+          13534,
+          13712,
+          13726,
+          14302
+        ],
+        "excluded": 0,
+        "counted": 4,
+        "first": "early",
+        "any_timely": true,
+        "lead": 63,
+        "ready": 2612
+      },
+      "shape": {
+        "starts": [
+          13535,
+          13634,
+          14303
+        ],
+        "excluded": 0,
+        "counted": 3,
+        "first": "early",
+        "any_timely": true,
+        "lead": 62,
+        "ready": 2612
+      },
+      "reset": {
+        "starts": [
+          13535,
+          13634,
+          14317
+        ],
+        "excluded": 0,
+        "counted": 3,
+        "first": "early",
+        "any_timely": true,
+        "lead": 48,
+        "ready": 2523
+      }
+    },
+    {
+      "id": 5,
+      "start": 14366,
+      "end": 16026,
+      "failure": true,
+      "resets": [
+        15277,
+        15873,
+        15887,
+        15918
+      ],
+      "peak": {
+        "starts": [
+          15084,
+          15315,
+          15320,
+          15348,
+          15471
+        ],
+        "excluded": 0,
+        "counted": 5,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1572
+      },
+      "shape": {
+        "starts": [
+          14813,
+          15374,
+          15470,
+          15474,
+          15482
+        ],
+        "excluded": 0,
+        "counted": 5,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1572
+      },
+      "reset": {
+        "starts": [
+          14813,
+          15520,
+          15621
+        ],
+        "excluded": 0,
+        "counted": 3,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1349
+      }
+    },
+    {
+      "id": 6,
+      "start": 16027,
+      "end": 16863,
+      "failure": true,
+      "resets": [],
+      "peak": {
+        "starts": [
+          16132
+        ],
+        "excluded": 0,
+        "counted": 1,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 748
+      },
+      "shape": {
+        "starts": [
+          16133
+        ],
+        "excluded": 0,
+        "counted": 1,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 748
+      },
+      "reset": {
+        "starts": [
+          16133
+        ],
+        "excluded": 0,
+        "counted": 1,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 748
+      }
+    },
+    {
+      "id": 7,
+      "start": 16864,
+      "end": 22335,
+      "failure": true,
+      "resets": [
+        21933
+      ],
+      "peak": {
+        "starts": [
+          17211,
+          17372,
+          17597,
+          17790,
+          17810,
+          21706
+        ],
+        "excluded": 0,
+        "counted": 6,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 5383
+      },
+      "shape": {
+        "starts": [
+          17213,
+          17392,
+          17606,
+          17668,
+          17783,
+          17791,
+          17795,
+          18326,
+          18328,
+          18334,
+          21704,
+          21938,
+          22022,
+          22273
+        ],
+        "excluded": 0,
+        "counted": 14,
+        "first": "early",
+        "any_timely": true,
+        "lead": 62,
+        "ready": 5383
+      },
+      "reset": {
+        "starts": [
+          17213,
+          17392,
+          17606,
+          17668,
+          17783,
+          17791,
+          17795,
+          18326,
+          18328,
+          18334,
+          21704,
+          22133,
+          22136
+        ],
+        "excluded": 0,
+        "counted": 13,
+        "first": "early",
+        "any_timely": true,
+        "lead": 202,
+        "ready": 5294
+      }
+    },
+    {
+      "id": 8,
+      "start": 22336,
+      "end": 25864,
+      "failure": true,
+      "resets": [
+        23348,
+        23731,
+        24642,
+        24782,
+        25829
+      ],
+      "peak": {
+        "starts": [
+          23516,
+          23518,
+          23610,
+          23732,
+          23743,
+          23779,
+          23992,
+          24001,
+          24791
+        ],
+        "excluded": 0,
+        "counted": 9,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 3440
+      },
+      "shape": {
+        "starts": [
+          22916,
+          22919,
+          22922,
+          22929,
+          22979,
+          23058,
+          23065,
+          23076,
+          23507,
+          23509,
+          23602,
+          23611,
+          23800,
+          23993,
+          24681,
+          24973
+        ],
+        "excluded": 1,
+        "counted": 15,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 3440
+      },
+      "reset": {
+        "starts": [
+          22916,
+          22919,
+          22922,
+          22929,
+          22979,
+          23058,
+          23065,
+          23076,
+          23981
+        ],
+        "excluded": 0,
+        "counted": 9,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 3048
+      }
+    },
+    {
+      "id": 9,
+      "start": 25865,
+      "end": 27290,
+      "failure": true,
+      "resets": [],
+      "peak": {
+        "starts": [
+          26890,
+          26911,
+          26930
+        ],
+        "excluded": 0,
+        "counted": 3,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1337
+      },
+      "shape": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1337
+      },
+      "reset": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1337
+      }
+    },
+    {
+      "id": 10,
+      "start": 27291,
+      "end": 29563,
+      "failure": true,
+      "resets": [
+        27525,
+        27538,
+        28905
+      ],
+      "peak": {
+        "starts": [
+          28915
+        ],
+        "excluded": 0,
+        "counted": 1,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 2184
+      },
+      "shape": {
+        "starts": [
+          28919,
+          29236
+        ],
+        "excluded": 0,
+        "counted": 2,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 2184
+      },
+      "reset": {
+        "starts": [
+          29234
+        ],
+        "excluded": 0,
+        "counted": 1,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1993
+      }
+    },
+    {
+      "id": 11,
+      "start": 29564,
+      "end": 32076,
+      "failure": true,
+      "resets": [],
+      "peak": {
+        "starts": [
+          31275,
+          31282,
+          31621,
+          31643,
+          31664,
+          31729
+        ],
+        "excluded": 0,
+        "counted": 6,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 2424
+      },
+      "shape": {
+        "starts": [
+          29748,
+          30256,
+          30380
+        ],
+        "excluded": 0,
+        "counted": 3,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 2424
+      },
+      "reset": {
+        "starts": [
+          29748,
+          30256,
+          30380
+        ],
+        "excluded": 0,
+        "counted": 3,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 2424
+      }
+    },
+    {
+      "id": 12,
+      "start": 32077,
+      "end": 33489,
+      "failure": true,
+      "resets": [],
+      "peak": {
+        "starts": [
+          32360,
+          32410,
+          32489
+        ],
+        "excluded": 0,
+        "counted": 3,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1324
+      },
+      "shape": {
+        "starts": [
+          32358,
+          32457,
+          32986
+        ],
+        "excluded": 0,
+        "counted": 3,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1324
+      },
+      "reset": {
+        "starts": [
+          32358,
+          32457,
+          32986
+        ],
+        "excluded": 0,
+        "counted": 3,
+        "first": "early",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1324
+      }
+    },
+    {
+      "id": 13,
+      "start": 33490,
+      "end": 35550,
+      "failure": false,
+      "resets": [
+        34970
+      ],
+      "peak": {
+        "starts": [
+          34467,
+          34985,
+          35158
+        ],
+        "excluded": 1,
+        "counted": 2,
+        "first": "non_failure",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1972
+      },
+      "shape": {
+        "starts": [
+          34457,
+          34822,
+          34982,
+          35019
+        ],
+        "excluded": 1,
+        "counted": 3,
+        "first": "non_failure",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1972
+      },
+      "reset": {
+        "starts": [
+          34457,
+          34822,
+          35159
+        ],
+        "excluded": 1,
+        "counted": 2,
+        "first": "non_failure",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1883
+      }
+    },
+    {
+      "id": 14,
+      "start": 35551,
+      "end": 39222,
+      "failure": false,
+      "resets": [],
+      "peak": {
+        "starts": [
+          36701,
+          38003,
+          38801
+        ],
+        "excluded": 2,
+        "counted": 1,
+        "first": "non_failure",
+        "any_timely": false,
+        "lead": null,
+        "ready": 3583
+      },
+      "shape": {
+        "starts": [
+          36270,
+          36464,
+          36696,
+          37131,
+          37135,
+          37149,
+          37237,
+          37242,
+          37247,
+          37744,
+          37753,
+          37798,
+          37807,
+          37816,
+          37882,
+          37884,
+          37889,
+          37909,
+          37922,
+          37941,
+          38795
+        ],
+        "excluded": 1,
+        "counted": 20,
+        "first": "non_failure",
+        "any_timely": false,
+        "lead": null,
+        "ready": 3583
+      },
+      "reset": {
+        "starts": [
+          36270,
+          36464,
+          36696,
+          37131,
+          37135,
+          37149,
+          37237,
+          37242,
+          37247,
+          37744,
+          37753,
+          37798,
+          37807,
+          37816,
+          37882,
+          37884,
+          37889,
+          37909,
+          37922,
+          37941,
+          38795
+        ],
+        "excluded": 1,
+        "counted": 20,
+        "first": "non_failure",
+        "any_timely": false,
+        "lead": null,
+        "ready": 3583
+      }
+    },
+    {
+      "id": 15,
+      "start": 39223,
+      "end": 43542,
+      "failure": false,
+      "resets": [],
+      "peak": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 4231
+      },
+      "shape": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 4231
+      },
+      "reset": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 4231
+      }
+    },
+    {
+      "id": 16,
+      "start": 43543,
+      "end": 44732,
+      "failure": false,
+      "resets": [],
+      "peak": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1101
+      },
+      "shape": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1101
+      },
+      "reset": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1101
+      }
+    },
+    {
+      "id": 17,
+      "start": 44733,
+      "end": 46428,
+      "failure": false,
+      "resets": [],
+      "peak": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1607
+      },
+      "shape": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1607
+      },
+      "reset": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1607
+      }
+    },
+    {
+      "id": 18,
+      "start": 46429,
+      "end": 48225,
+      "failure": false,
+      "resets": [],
+      "peak": {
+        "starts": [
+          46801,
+          46819,
+          46841,
+          46861,
+          46997,
+          47375,
+          47425,
+          47432,
+          47437,
+          47484,
+          47495,
+          47503,
+          47507,
+          47588,
+          47672,
+          47677,
+          47681,
+          47688,
+          47716,
+          47739,
+          47764,
+          47776,
+          47812,
+          48035,
+          48040,
+          48075,
+          48088,
+          48100,
+          48109,
+          48156,
+          48165,
+          48180
+        ],
+        "excluded": 0,
+        "counted": 32,
+        "first": "non_failure",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1708
+      },
+      "shape": {
+        "starts": [
+          46757,
+          46787,
+          46884,
+          47006,
+          47266,
+          47511,
+          47610,
+          47614,
+          47689,
+          48016,
+          48037,
+          48157,
+          48203
+        ],
+        "excluded": 0,
+        "counted": 13,
+        "first": "non_failure",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1708
+      },
+      "reset": {
+        "starts": [
+          46757,
+          46787,
+          46884,
+          47006,
+          47266,
+          47511,
+          47610,
+          47614,
+          47689,
+          48016,
+          48037,
+          48157,
+          48203
+        ],
+        "excluded": 0,
+        "counted": 13,
+        "first": "non_failure",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1708
+      }
+    },
+    {
+      "id": 19,
+      "start": 48226,
+      "end": 49723,
+      "failure": false,
+      "resets": [],
+      "peak": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1409
+      },
+      "shape": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1409
+      },
+      "reset": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 1409
+      }
+    },
+    {
+      "id": 20,
+      "start": 49724,
+      "end": 52921,
+      "failure": false,
+      "resets": [],
+      "peak": {
+        "starts": [],
+        "excluded": 0,
+        "counted": 0,
+        "first": "none",
+        "any_timely": false,
+        "lead": null,
+        "ready": 3109
+      },
+      "shape": {
+        "starts": [
+          49977,
+          50373,
+          50375,
+          51423
+        ],
+        "excluded": 0,
+        "counted": 4,
+        "first": "non_failure",
+        "any_timely": false,
+        "lead": null,
+        "ready": 3109
+      },
+      "reset": {
+        "starts": [
+          49977,
+          50373,
+          50375,
+          51423
+        ],
+        "excluded": 0,
+        "counted": 4,
+        "first": "non_failure",
+        "any_timely": false,
+        "lead": null,
+        "ready": 3109
+      }
+    }
+  ]
+}
