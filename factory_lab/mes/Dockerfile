@@ -20,8 +20,11 @@ COPY open_mes/priv ./priv
 COPY factory_lab/mes/extension.ex /work/open_mes_ext_demo/lib/factory_lab_extension.ex
 COPY factory_lab/mes/orders.ex factory_lab/mes/order_controller.ex ./lib/factory_lab/
 COPY factory_lab/mes/measurement_controller.ex factory_lab/mes/trace.ex ./lib/factory_lab/
+COPY factory_lab/mes/maintenance_controller.ex ./lib/factory_lab/
 COPY factory_lab/mes/20261216000000_create_lab_records.exs ./priv/repo/migrations/
-RUN mix deps.compile open_mes_ext_demo --force && mix compile && mix phx.routes | grep -F '/lab/orders'
+COPY factory_lab/mes/20261216000001_create_lab_maintenance.exs ./priv/repo/migrations/
+RUN mix deps.compile open_mes_ext_demo --force && mix compile && mix phx.routes > /tmp/routes && \
+    grep -F '/lab/orders' /tmp/routes && grep -F '/lab/maintenance' /tmp/routes
 COPY open_mes/config/runtime.exs ./config/
 RUN mix release
 # Keep executable code, dynamic symbols and all BEAM modules. Remove the

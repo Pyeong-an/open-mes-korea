@@ -14,5 +14,7 @@
 !factory_lab/mes/order_controller.ex
 !factory_lab/mes/orders.ex
 !factory_lab/mes/measurement_controller.ex
+!factory_lab/mes/maintenance_controller.ex
 !factory_lab/mes/trace.ex
 !factory_lab/mes/20261216000000_create_lab_records.exs
+!factory_lab/mes/20261216000001_create_lab_maintenance.exs
