@@ -50,6 +50,14 @@ class Studio:
             examples.append(validate(dict(
                 examples[0], name="와셔 재검사와 분할 출하",
                 ops=dict(camera=True, quality="hold", success_pct=100, warehouse=3, pickup=60))))
+            bearing = examples[1]
+            materials = [dict(bearing["materials"][0], stock=3), *bearing["materials"][1:]]
+            examples.append(validate(dict(
+                bearing, name="베어링 입고 지연", materials=materials,
+                ops=dict(receipts=[dict(index=0, qty=25, at=3671)]))))
+            stations = [dict(s, cycle=24) if s["id"] == "s3" else s for s in bearing["stations"]]
+            examples.append(validate(dict(
+                bearing, name="베어링 병렬 체결", stations=stations, ops=dict(parallel={"s3": 3}))))
             return dict(self.snapshot(), presets=examples)
 
     def control(self, command):

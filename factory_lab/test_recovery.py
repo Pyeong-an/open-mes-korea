@@ -77,6 +77,41 @@ class RecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "MES"):
             Journal(self.path, 4101)
 
+    def test_parallel_outage_restarts_on_the_selected_lane(self):
+        with closing(Journal(self.path)) as journal:
+            session = Studio(journal=journal)
+            cfg = next(p for p in session.load()["presets"] if p.get("ops", {}).get("parallel"))
+            session.control(dict(action="start", rev=session.rev, config=cfg))
+            session.control(dict(action="advance", rev=session.rev, seconds=53))
+            session.control(dict(action="ops", rev=session.rev, kind="repair",
+                                 index=2, lane=3, duration=77))
+            session.control(dict(action="advance", rev=session.rev, seconds=15))
+            saved = session.plant.snapshot()
+            recovered = Studio(journal=journal)
+            self.assertEqual(saved, recovered.plant.snapshot())
+            self.assertEqual(session.run_id, recovered.run_id)
+            slot = recovered.plant.ops.slots[2, 3]
+            self.assertEqual(recovered.plant.ops.down[slot], 15)
+            reference = Plant(cfg)
+            reference.advance(53)
+            reference.operate(dict(kind="repair", index=2, lane=3, duration=77))
+            reference.advance(2000)
+            recovered.control(dict(action="advance", rev=recovered.rev, seconds=2000))
+            self.assertEqual(recovered.plant.status, "completed")
+            self.assertEqual(recovered.plant.snapshot(), reference.snapshot())
+            self.assertEqual(recovered.plant.lot_report(), reference.lot_report())
+
+    def test_delayed_receipt_from_the_ui_survives_an_interrupted_wait(self):
+        with closing(Journal(self.path)) as journal:
+            session = Studio(journal=journal)
+            cfg = next(p for p in session.load()["presets"] if p.get("ops", {}).get("receipts"))
+            session.control(dict(action="start", rev=session.rev, config=cfg))
+            session.control(dict(action="advance", rev=session.rev, seconds=3600))
+            session = Studio(journal=journal)
+            session.control(dict(action="advance", rev=session.rev, seconds=3600))
+            self.assertEqual((session.plant.tick, session.plant.shipped), (3842, 15))
+            self.assertEqual(session.plant.ops.stock_wait, 3600)
+
     def test_camera_trace_keeps_serial_and_recheck_after_recovery(self):
         for choice in ("scrap", "rework"):
             cfg = dict(presets()[0], ops=dict(quality="hold", success_pct=100,

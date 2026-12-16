@@ -34,6 +34,7 @@ FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/c
          "/performance.js": ("performance.js", "text/javascript"),
          "/studio": ("studio.html", "text/html"), "/studio.js": ("studio.js", "text/javascript"),
          "/studio.css": ("studio.css", "text/css"), "/floor.js": ("floor.js", "text/javascript"),
+         "/study.js": ("study.js", "text/javascript"),
          "/order.js": ("order.js", "text/javascript"), "/order.css": ("order.css", "text/css"),
          "/scene.js": ("scene.js", "text/javascript"), "/app.js": ("app.js", "text/javascript")}
 SAMPLES = (*METRICS, "score")
@@ -399,6 +400,11 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(resource("industrial/results.json"))
             except (FileNotFoundError, KeyError):
                 data = {}
+            for study in ("metro", "washers"):
+                try:
+                    data[study] = json.loads(resource(f"industrial/{study}.json"))
+                except (FileNotFoundError, KeyError):
+                    continue
             self.reply(data)
         elif path == "/api/state":
             self.state(url.query)

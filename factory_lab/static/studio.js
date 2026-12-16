@@ -207,11 +207,22 @@ function setupPanel() {
     const reorder=d=>modify(()=>{const [s]=cfg.stations.splice(i,1);cfg.stations.splice(i+d,0,s);});
     $("earlier").onclick=()=>reorder(-1);
     $("later").onclick=()=>reorder(1);
-    $("remove").onclick=()=>modify(()=>{cfg.stations.splice(i,1);selected=cfg.stations[Math.max(0,i-1)].id;});
+    $("remove").onclick=()=>modify(()=>{
+      const [removed]=cfg.stations.splice(i,1);
+      if(cfg.ops?.parallel)delete cfg.ops.parallel[removed.id];
+      if(cfg.ops?.stops)cfg.ops.stops=cfg.ops.stops.filter(s=>s.id!==removed.id);
+      selected=cfg.stations[Math.max(0,i-1)].id;
+    });
   }
   if(tab!=="stock")return;
   if(!plant) {
-    panel.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>modify(()=>cfg.materials.splice(Number(b.dataset.del),1)));
+    panel.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>modify(()=>{
+      const i=Number(b.dataset.del);
+      cfg.materials.splice(i,1);
+      // Reservations refer to material positions. Never deliver a deleted material to its neighbour.
+      if(cfg.ops?.receipts)cfg.ops.receipts=cfg.ops.receipts.filter(r=>r.index!==i)
+        .map(r=>r.index>i?{...r,index:r.index-1}:r);
+    }));
     $("newMaterial").onclick=()=>{
       modify(()=>cfg.materials.push({name:"자재 "+(cfg.materials.length+1),per_unit:1,stock:cfg.target,cost:100}));
       panel.scrollTop=panel.scrollHeight;
@@ -470,10 +481,13 @@ function fieldComparison() {
     return `<tr><td>${label}</td><td>${seconds}초</td><td>${clock(plant.tick+seconds)}</td><td>${won(labor-plant.economics.labor)}</td></tr>`;
   });
   return `<details id="fieldCheck"><summary>실측 시간 비교 · 라인 정지 영향</summary>
-    <p>첫 자재 투입부터 마지막 양품 출하까지 모의 시간은 <b>${num(plant.tick)}초</b>입니다. ${plant.ops?"현장 운영에서 계산한 정지와 대기는 이미 반영했습니다.":"자재 부족으로 멈춘 동안은 포함되지 않습니다."}</p>
+    <p>모의 시작부터 마지막 양품 출하까지 <b>${num(plant.tick)}초</b>입니다. ${plant.ops?`이 중 근무 중의 자재 대기는 ${num(plant.ops.stock_wait)}초입니다. 휴무 시간은 대기에서 제외합니다.`:"자재 부족으로 멈춘 동안은 포함되지 않습니다."}</p>
     <label class="row" for="actualTime">같은 주문의 실측 시간(초)
       <input type="number" id="actualTime" min="0.001" step="any" inputmode="decimal" autocomplete="off" placeholder="초 단위 입력"></label>
     <output id="timeRatio" for="actualTime" aria-live="polite"></output>
+    ${plant.ops?`<label class="row" for="actualWait">실측 자재 대기(초)
+      <input type="number" id="actualWait" min="0" step="any" inputmode="decimal" autocomplete="off" placeholder="선택"></label>
+      <output id="waitRatio" for="actualTime actualWait" aria-live="polite"></output>`:""}
     <p>입력값은 이 창에서만 계산합니다. 저장하거나 전송하지 않습니다.</p>
     <b>생산 중 라인 전체가 한 번 멈춘다면?</b>
     <div class="stopTable"><table><thead><tr><th>정지 길이</th><th>정지</th><th>출하까지</th><th>추가 인건비</th></tr></thead>
@@ -492,11 +506,23 @@ function showRatio() {
     text="모의 ÷ 실측 "+(ratio<.005?"0.005 미만":num(ratio))+" · 모의 시간이 "+direction;
   }
   $("timeRatio").textContent=text;
+  const wait=$("actualWait");
+  if(!wait)return;
+  let detail="";
+  if(!wait.validity.valid||wait.valueAsNumber>measured)detail="대기는 0초부터 전체 실측 시간까지 입력하세요.";
+  else if(Number.isFinite(wait.valueAsNumber)){
+    if(input.validity.valid&&measured>0){
+      const sim=plant.ops.stock_wait/plant.tick*100, actual=wait.valueAsNumber/measured*100;
+      detail=`자재 대기 비중　모의 ${num(sim)}% · 실측 ${num(actual)}% · 차이 ${num(sim-actual)}%p`;
+    }else detail="전체 실측 시간을 먼저 입력하세요.";
+  }
+  $("waitRatio").textContent=detail;
 }
 $("modal").addEventListener("close",()=>{
   if($("actualTime")){
     $("actualTime").value="";
     $("timeRatio").textContent="";
+    if($("actualWait")){$("actualWait").value="";$("waitRatio").textContent="";}
   }
 });
 function results() {
@@ -517,6 +543,7 @@ function results() {
     "<button class='btn' id='download'>실험 결과 저장</button><button class='btn' id='back'>배치 바꿔 다시 실험</button>");
   if($("showTrace"))$("showTrace").onclick=()=>window.labOps.trace($("showTrace"));
   $("actualTime").oninput=showRatio;
+  if($("actualWait"))$("actualWait").oninput=showRatio;
   if($("publish"))$("publish").onclick=async()=>{
     $("publish").disabled=true;
     if(!await act("publish"))$("modal").close();
@@ -558,7 +585,7 @@ $("study").onclick=async()=>{
       return "<table><thead><tr><th>모델</th><th>검출</th><th>누락</th><th>오탐</th><th>재현율</th></tr></thead><tbody>"+
         cells.map(([name,m])=>`<tr><td>${name}</td><td>${m.tp}</td><td>${m.fn}</td><td>${m.fp}</td><td>${num(m.recall*100)}%</td></tr>`).join("")+"</tbody></table>";
     }
-    modal("산업 사진으로 본 AI 검사 성능",
+    window.showStudies(data,
       `<p>실제 정류자 ${data.items}개를 여러 방향에서 촬영한 사진 ${data.images}장 중 ${data.positive}장에 결함이 보입니다. 같은 부품의 사진이 학습과 평가에 섞이지 않도록 부품별로 5회 교차 검증했습니다.</p>`+
       table(data)+
       "<p><b>모델 설계 중 살펴본 부품 10개를 제외한 집계</b><br>나머지 319장의 교차 검증 예측 중 결함이 보이는 사진은 42장입니다.</p>"+
@@ -581,6 +608,14 @@ async function init() {
     if(!config&&location.hash==="#recheck"){
       config=clone(presets.find(p=>p.ops?.camera)||presets[0]);
       note("생산 시작 → 빠른 진행으로 7번 와셔를 확인하세요. 보류 판정에서 재작업 또는 폐기를 선택할 수 있습니다.");
+    }
+    if(!config&&location.hash==="#delay"){
+      config=clone(presets.find(p=>p.ops?.receipts?.length)||presets[1]);
+      note("하우징이 71초에 소진되고 1시간 뒤에 입고됩니다. 생산 시작 → 빠른 진행 두 번으로 출하 시각을 확인하세요.");
+    }
+    if(!config&&location.hash==="#parallel"){
+      config=clone(presets.find(p=>p.ops?.parallel?.s3===3)||presets[1]);
+      note("볼트 체결 설비 3대가 나눠 처리하고 투입 순서대로 합류합니다. 현장 운영에서 대수를 바꿔 보세요.");
     }
     if(!config) {
       const draft=storage("draft");

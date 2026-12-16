@@ -14,7 +14,8 @@ SOURCES = (
     "static/replay.js", "static/replay.css",
     "static/index.html", "static/app.js", "static/scene.js", "static/styles.css",
     "static/order.js", "static/order.css", "static/studio.html", "static/studio.js",
-    "static/studio.css", "static/floor.js", "static/performance.js", "industrial/results.json",
+    "static/studio.css", "static/floor.js", "static/performance.js", "static/study.js",
+    "industrial/results.json", "industrial/metro.json",
 )
 ENTRY = b"from server import main\nmain()\n"
 

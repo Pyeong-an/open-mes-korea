@@ -35,13 +35,28 @@
     $("modal").scrollTop=0;
   }
 
+  function machineList(edit=false){
+    return cfg.stations.flatMap((s,i)=>{
+      const configured=cfg.ops?.parallel?.[s.id];
+      const count=edit?Number($("opSize"+i).value):Number.isInteger(configured)?configured:1;
+      return Array.from({length:count},(_,n)=>({
+        key:i+"."+(n+1),name:s.name+(count>1?" "+(n+1)+"호기":"")
+      }));
+    });
+  }
+  function stopOptions(selected){
+    const options=machineList(true);
+    const invalid=selected&&!options.some(o=>o.key===selected);
+    return (invalid?'<option value="" selected disabled>다시 선택</option>':"")+
+      options.map(o=>`<option value="${o.key}"${selected===o.key?" selected":""}>${text(o.name)}</option>`).join("");
+  }
   function reservation(stop,line={}){
     const box=document.createElement("div");
     box.className="opBooking";
     const index=stop?cfg.stations.findIndex(s=>s.id===line.id):line.index;
-    const options=(stop?cfg.stations:cfg.materials).map((s,i)=>
-      `<option value="${i}"${index===i?" selected":""}>${text(s.name)}</option>`);
-    box.innerHTML=`<label>${stop?"설비":"자재"}<select required>${options.join("")}</select></label>
+    const options=stop?stopOptions(line.id?index+"."+(line.lane||1):null):cfg.materials.map((s,i)=>
+      `<option value="${i}"${index===i?" selected":""}>${text(s.name)}</option>`).join("");
+    box.innerHTML=`<label>${stop?"설비":"자재"}<select required>${options}</select></label>
       <label>시각(초)<input type="number" required min="${stop?0:1}" max="31536000" value="${line.at??30}"></label>
       <label>${stop?"수리(초)":"수량"}<input type="number" required min="1" max="${stop?86400:100000000}" value="${stop?(line.duration??60):(line.qty??25)}"></label>
       <button type="button" aria-label="${stop?"정지":"입고"} 예약 삭제">×</button>`;
@@ -53,12 +68,15 @@
   }
   function reservations(stop){
     return [...$(stop?"opStops":"opReceipts").children].map(el=>{
-      const [index,at,amount]=[...el.querySelectorAll("select,input")].map(node=>Number(node.value));
-      return stop?{at,id:cfg.stations[index].id,duration:amount}:{at,index,qty:amount};
+      const [index,lane]=el.querySelector("select").value.split(".").map(Number);
+      const [at,amount]=[...el.querySelectorAll("input")].map(node=>Number(node.value));
+      return stop?{at,id:cfg.stations[index].id,lane,duration:amount}:{at,index,qty:amount};
     });
   }
   function configure() {
     const c={...defaults,...cfg.ops};
+    const capacity=cfg.stations.map((s,i)=>select(text(s.name)+" · "+num(s.cycle)+"초","opSize"+i,
+      {1:"1대",2:"2대 병렬",3:"3대 병렬",4:"4대 병렬"},c.parallel?.[s.id]||1)).join("");
     const repair=grid(field("예방정비 주기(개)","opPm",c.pm_every,0,10000)+field("정비 시간(초)","opPmTime",c.pm_time,1,86400));
     const shift=grid(field("연속 근무(초)","opShift",c.shift,1,86400)+field("휴무(초)","opRest",c.rest,0,604800));
     const quality=grid(field("재작업(초)","opRework",c.rework_time,1,3600)+field("재검사 통과율(%)","opPct",c.success_pct,0,100)+
@@ -74,12 +92,15 @@
       <div id="opReworkBlock">${quality}<p>검사대에서 재작업한 뒤 같은 부품을 한 번 더 검사합니다. 다시 실패하면 폐기합니다.</p></div>
       ${grid(field("완제품 창고 용량(개)","opWarehouse",c.warehouse,0,10000)+field("출하 주기(초)","opPickup",c.pickup,0,86400))}
       <p>용량 0은 무제한입니다. 창고가 차면 마지막 공정의 이송이 막힙니다. 주기마다 재고 전량을 출하하며 주기 0은 목표 달성 즉시 출하합니다.</p>
-      ${title("02","근무와 정비")}
+      ${title("02","공정별 설비 수")}
+      <div class="opCapacity">${capacity}</div>
+      <p>각 공정의 대기열에서 빈 설비로 하나씩 나눠 보냅니다. 앞선 부품이 작업을 마치면 투입 순서대로 한 이송차에 합류합니다. 설비별 작업 시간과 전력은 설계값을 따릅니다.</p>
+      ${title("03","근무와 정비")}
       ${shift}
       <label class="opCheck"><input id="opPaid" type="checkbox"${c.paid?" checked":""}>근무 중 자재 부족으로 멈춘 시간에도 급여 지급</label>
       ${repair}
       <p>휴무 0초는 연속 가동입니다. 주기 0개는 예방정비를 끕니다. 정비 담당자 한 명이 요청 순서대로 근무 시간에만 작업합니다.</p>
-      ${title("03","예정된 입고와 고장")}
+      ${title("04","예정된 입고와 고장")}
       <p>생산 시작 후 경과한 초를 입력하세요. 교대·휴무 중에도 자재는 입고됩니다.</p>
       <div id="opReceipts"></div>${button("opAddReceipt","＋ 입고 예약")}
       <div id="opStops"></div>${button("opAddStop","＋ 설비 정지 예약")}
@@ -88,6 +109,13 @@
       </form>`);
     for(const row of c.receipts)reservation(false,row);
     for(const row of c.stops)reservation(true,row);
+    for(const node of document.querySelectorAll(".opCapacity select")){
+      node.onchange=()=>{
+        for(const choice of $("opStops").querySelectorAll("select")){
+          choice.innerHTML=stopOptions(choice.value||"invalid");
+        }
+      };
+    }
     $("opAddReceipt").onclick=()=>reservation(false)?.querySelector("select").focus();
     $("opAddStop").onclick=()=>reservation(true)?.querySelector("select").focus();
     const refresh=()=>{
@@ -111,6 +139,7 @@
     $("opForm").onsubmit=async event=>{
       event.preventDefault();
       const ops={shift:value("opShift"),rest:value("opRest"),paid:$("opPaid").checked,
+        parallel:Object.fromEntries(cfg.stations.map((s,i)=>[s.id,Number($("opSize"+i).value)])),
         warehouse:value("opWarehouse"),pickup:value("opPickup"),
         camera:!!$("opCamera")?.checked,
         quality:$("opQuality").value,transport:$("opTransport").value,
@@ -152,7 +181,7 @@
       ${select("검사 기록","opInspect",Object.fromEntries(options),first<0?list.length-1:first)}
       <div id="opInspection"></div>`;
     const choose=$("opInspect");
-    const name=id=>stations.find(s=>s.id===id)?.name||id;
+    const name=p=>(stations.find(s=>s.id===p.station)?.name||p.station)+(p.lane?" "+p.lane+"호기":"");
     async function inspect(){
       const index=Number(choose.value), p=list[index], n=p.serial;
       const input=lots.filter(l=>l.first&&l.first<=n&&l.last>=n);
@@ -160,12 +189,12 @@
       const signals=camera.samples.filter(s=>s.serial===n);
       $("opInspection").innerHTML=`<div class="opExam">
         <img id="opPhoto" width="96" height="96" alt="${serial(n)} 합성 와셔 사진">
-        <p>${text(name(p.station))} · ${clock(p.tick)}<br>
+        <p>${text(name(p))} · ${clock(p.tick)}<br>
         생성 조건　${p.cracked?"균열 있음":"균열 없음"}<br>
         모델 판정　${p.rejected?"불합격":"통과"} · ${p.score}점<br>
         ${input.map(l=>l.id).join(" / ")} → ${out}</p></div>`+
         (signals.length?rows(["완료 시각","설비","°C","mm/s","dBA","kW","이상 점수"],
-        signals.map(s=>[clock(s.tick),name(s.station),s.temp,s.vibration,s.noise,s.power,s.score]))+
+        signals.map(s=>[clock(s.tick),name(s),s.temp,s.vibration,s.noise,s.power,s.score]))+
         "<p>같은 부품이 공급·프레스·포장 공정을 마칠 때의 합성 센서 표본입니다.</p>":"");
       const photo=$("opPhoto");
       try{
@@ -220,6 +249,23 @@
     }
   }
 
+  function lanes(stations){
+    const states={busy:"가동",blocked:"합류 대기",idle:"투입 대기",done:"완료",rework:"재작업",
+      hold:"판정 보류",off:"휴무",down:"정비 중"};
+    return stations.filter(s=>s.lanes).map(s=>{
+      const cards=s.lanes.map(l=>{
+        const pct=Math.round(100*l.progress);
+        return `<div class="opLane" data-state="${l.state}">
+          <b>${l.lane}호기 · ${l.serial?serial(l.serial):states[l.state]}</b>
+          <progress max="100" value="${pct}" aria-label="${l.lane}호기 작업 진도"></progress>
+          <span>${l.serial?states[l.state]+" · 작업 "+pct+"%":num(l.cycles)+"개 처리"}</span>
+          <span>가동률 ${l.utilization}%</span></div>`;
+      });
+      return `<section class="opCell"><h3>${text(s.name)} · 병렬 ${cards.length}대</h3>
+        <div class="opLanes">${cards.join("")}</div>
+        <p>${s.merge.length?"합류 순서　"+s.merge.map(serial).join(" → "):"합류 대기 부품 없음"} · 투입 대기 ${s.queue}개</p></section>`;
+    }).join("");
+  }
   function live(){
     const p=plant,o=p.ops,c=cfg.ops;
     if(!o){
@@ -232,11 +278,14 @@
       <p>외관 검사에서 균열을 감지했습니다. 빨간 테두리가 모델의 의심 부위입니다.</p></div>`:""}
       <p>재작업 시간 ${num(c.rework_time)}초 · 비용 ${won(c.rework_cost)}<br>재검사에서 다시 실패하면 폐기합니다. 폐기한 수량만큼 새 부품을 투입합니다.</p>
       <div class="opButtons">${button("opReworkNow","재작업 후 재검사",true)+button("opDiscard","폐기")}</div></div>`:"";
-    const pending=o.repairs.map(r=>[cfg.stations[r.index].name,r.preventive?"예방":"수리",r.seconds+"초"]);
-    const station=rows(["설비","처리","정지","정지 중 대기"],p.stations.map((s,i)=>[s.name,s.cycles+"개",o.down[i]+"초",o.queued[i]+"초"]));
+    const pending=o.repairs.map(r=>[cfg.stations[r.index].name+(r.lane?" "+r.lane+"호기":""),r.preventive?"예방":"수리",r.seconds+"초"]);
+    const station=rows(["설비","처리","정지","정지 중 대기"],p.stations.flatMap((s,i)=>
+      s.lanes?s.lanes.map(l=>[s.name+" "+l.lane+"호기",l.cycles+"개",l.down+"초",l.queued+"초"]):
+      [[s.name,s.cycles+"개",o.down[i]+"초",o.queued[i]+"초"]]));
+    const machines=Object.fromEntries(machineList().map(m=>[m.key,m.name]));
     const repairs=(pending.length?rows(["배정 순서","종류","남은 시간"],pending):"")+
        station+"<p>정지 시간에는 정비 대기가 포함됩니다. 휴무 시간은 제외합니다.</p>"+
-       (complete?"":grid(select("정지할 설비","opMachine",names(cfg.stations),Math.max(0,cfg.stations.findIndex(s=>s.id===selected)))+
+       (complete?"":grid(select("정지할 설비","opMachine",machines,Math.max(0,cfg.stations.findIndex(s=>s.id===selected))+".1")+
           field("수리(초)","opDuration",30,1,86400))+button("opRepair","지금 고장 모의"));
     const pendingReceipts=o.receipts.map(r=>[cfg.materials[r.index].name,clock(r.at),r.qty]);
     const receipts=(pendingReceipts.length?rows(["자재","입고 시각","수량"],pendingReceipts):"")+
@@ -254,6 +303,7 @@
       <p>첫 검사 통과율 ${o.first_yield==null?"—":o.first_yield+"%"} · 입고·폐기가 끝난 부품의 양품률 ${o.final_yield==null?"—":o.final_yield+"%"} · 재작업 비용 ${won(o.rework_cost)}</p>
       <p>완제품 ${num(p.finished)}개 / ${c.warehouse?num(c.warehouse)+"개":"무제한"} · 창고가 가득 찬 시간 ${num(o.full_time)}초 · ${c.pickup?num(c.pickup)+"초마다 출하":"목표 달성 시 출하"}</p>
       ${button("opTrace",`LOT 추적 · 자재 ${o.lot_count}건 / 출하 ${o.shipment_count}건`,true)}
+      ${lanes(p.stations)}
       ${details("정비와 설비별 정지",repairs,Boolean(!o.hold&&!o.starved))}
       ${!complete||pendingReceipts.length?details("자재 입고와 대기",receipts,Boolean(o.starved)):""}
       ${p.status==="running"?'<p>이 창을 열면 생산을 잠시 멈춥니다. 닫은 뒤 계속 생산을 누르세요.</p>':""}`);
@@ -277,7 +327,10 @@
     }
     action("opReworkNow",()=>({kind:"resolve",decision:"rework"}));
     action("opDiscard",()=>({kind:"resolve",decision:"scrap"}));
-    action("opRepair",()=>({kind:"repair",index:Number($("opMachine").value),duration:value("opDuration")}));
+    action("opRepair",()=>{
+      const [index,lane]=$("opMachine").value.split(".").map(Number);
+      return {kind:"repair",index,lane,duration:value("opDuration")};
+    });
     action("opPlan",()=>({kind:"plan",index:Number($("opMaterial").value),qty:value("opQty"),delay:value("opDelay")}));
     action("opWaitNow",()=>({kind:"wait",seconds:value("opWait")}));
   }

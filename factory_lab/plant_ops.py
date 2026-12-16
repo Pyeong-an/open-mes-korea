@@ -49,6 +49,11 @@ def configure(options, stations, materials):
     pickup = number("pickup", 0, 0, 86400, "출하 주기")
     if capacity and not pickup:
         raise ValueError("창고 용량이 유한하면 출하 주기를 1초 이상으로 설정하세요.")
+    sizes = options.get("parallel", {})
+    if not isinstance(sizes, dict) or set(sizes) - {s["id"] for s in stations}:
+        raise ValueError("병렬로 가동할 공정을 다시 선택하세요.")
+    parallel = {sid: count for sid, count in sizes.items()
+                if integer(count, 1, 4, "공정별 설비 수") > 1}
     receipts, stops = [], []
     stocks = [m["stock"] for m in materials]
     for item in rows("receipts"):
@@ -60,11 +65,13 @@ def configure(options, stations, materials):
     for item in rows("stops"):
         if not any(s["id"] == item.get("id") for s in stations):
             raise ValueError("예약 정지할 설비를 다시 선택하세요.")
+        lane = integer(item.get("lane", 1), 1, parallel.get(item["id"], 1), "정지할 설비 번호")
         stops.append(
             dict(
                 at=integer(item.get("at"), 0, 31_536_000, "정지 시각"),
                 id=item["id"],
                 duration=integer(item.get("duration"), 1, 86_400, "수리 시간"),
+                **({"lane": lane} if lane > 1 else {}),
             )
         )
     return dict(
@@ -83,6 +90,7 @@ def configure(options, stations, materials):
         pm_time=number("pm_time", 30, 1, 86400, "예방정비 시간"),
         receipts=sorted(receipts, key=lambda r: r["at"]),
         stops=sorted(stops, key=lambda r: r["at"]),
+        **({"parallel": parallel} if parallel else {}),
     )
 
 
@@ -111,18 +119,29 @@ class Operations:
         self.on_time = self.off_time = self.stock_wait = self.paid_time = 0
         self.full_time = 0
         self.camera = None
+        self.accepted = []
+        self.queue = deque()
+        self.stops = deque(cfg["stops"])
+        self.receipts = deque(cfg["receipts"])
+        # Reserve the first N maintenance slots for the original machines.
+        # Additional machines share a stage, but never share repair state.
+        self.sizes = [cfg.get("parallel", {}).get(s["id"], 1) for s in plant.stations]
+        self.machine = [(i, 1) for i in range(len(self.sizes))]
+        self.machine.extend((i, lane) for i, n in enumerate(self.sizes) for lane in range(2, n + 1))
+        self.slots = {machine: slot for slot, machine in enumerate(self.machine)}
         if cfg["camera"]:
             if __package__:
                 from .camera import Camera
             else:
                 from camera import Camera
-            self.camera = Camera(plant.config["seed"], plant.stations, plant.gate)
-            self.accepted = []
-        self.queue = deque()
-        self.stops = deque(cfg["stops"])
-        self.receipts = deque(cfg["receipts"])
-        self.down = [0] * len(plant.stations)
-        self.queued = [0] * len(plant.stations)
+            # Each physical machine needs an independent load and sensor history.
+            stations = list(plant.stations)
+            for i, lane in self.machine[len(plant.stations):]:
+                spec = plant.stations[i]
+                stations.append(dict(spec, id=f"{spec['id']}/{lane}"))
+            self.camera = Camera(plant.config["seed"], stations, plant.gate)
+        self.down = [0] * len(self.machine)
+        self.queued = [0] * len(self.machine)
         self.technician = self.preventive = self.failures = 0
         self.period = cfg["shift"] + cfg["rest"]
         self.blocked = set()
@@ -189,6 +208,11 @@ class Operations:
     def off(self, tick):
         return tick % self.period >= self.cfg["shift"]
 
+    def machine_name(self, plant, slot):
+        i, lane = self.machine[slot]
+        name = plant.stations[i]["name"]
+        return f"{name} {lane}호기" if self.sizes[i] > 1 else name
+
     def service(self, plant, index, duration, preventive=False):
         self.queue.append([index, duration, preventive])
         self.blocked.add(index)
@@ -196,24 +220,27 @@ class Operations:
         self.preventive += int(preventive)
         reason = "예방정비" if preventive else "고장 수리"
         phase = "시작" if len(self.queue) == 1 and not self.off(plant.tick) else "대기"
-        plant._log(f"{plant.stations[index]['name']} · {reason} {phase} {duration}초", "warning")
+        plant._log(f"{self.machine_name(plant, index)} · {reason} {phase} {duration}초", "warning")
 
-    def cycle_end(self, plant, i):
+    def cycle_end(self, plant, i, lane=None):
         if self.camera and i != plant.gate:
-            # Only accepted serials continue past the inspection station.
-            ordinal = plant.cycles[i]
-            if i > plant.gate:
-                ordinal = self.accepted[ordinal - 1]
-            self.camera.sample(i, ordinal, plant.tick)
+            # Parallel completions can be out of order even though the exit is FIFO.
+            serial = lane.serial if lane else plant.cycles[i]
+            if not lane and i > plant.gate:
+                serial = self.accepted[serial - 1]
+            before = len(self.camera.samples)
+            self.camera.sample(lane.slot if lane else i, serial, plant.tick)
+            if lane and len(self.camera.samples) > before:
+                self.camera.samples[-1].update(station=plant.stations[i]["id"], lane=lane.number)
         every = self.cfg["pm_every"]
-        if every and plant.cycles[i] % every == 0:
-            self.service(plant, i, self.cfg["pm_time"], True)
+        if every and (lane.cycles if lane else plant.cycles[i]) % every == 0:
+            self.service(plant, lane.slot if lane else i, self.cfg["pm_time"], True)
 
     def due(self, plant):
         while self.stops and self.stops[0]["at"] <= plant.tick:
             stop = self.stops.popleft()
             i = next(i for i, s in enumerate(plant.stations) if s["id"] == stop["id"])
-            self.service(plant, i, stop["duration"])
+            self.service(plant, self.slots[i, stop.get("lane", 1)], stop["duration"])
         while self.receipts and self.receipts[0]["at"] <= plant.tick:
             item = self.receipts.popleft()
             plant.receive(item["index"], item["qty"])
@@ -268,12 +295,12 @@ class Operations:
         if self.queue and not self.queue[0][1]:
             i, _, _ = self.queue.popleft()
             self.blocked = {job[0] for job in self.queue}
-            plant._log(f"{plant.stations[i]['name']} · 정비 완료", "normal")
+            plant._log(f"{self.machine_name(plant, i)} · 정비 완료", "normal")
             if self.queue:
-                plant._log(f"{plant.stations[self.queue[0][0]]['name']} · 다음 정비 배정")
+                plant._log(f"{self.machine_name(plant, self.queue[0][0])} · 다음 정비 배정")
         self.due(plant)
 
-    def inspect(self, plant):
+    def inspect(self, plant, lane=None):
         if self.reworking:
             serial = self.reworking
             self.reworking = None
@@ -281,9 +308,11 @@ class Operations:
             rejected = self.reinspect_rng.random() * 100 >= self.cfg["success_pct"]
             if self.camera:
                 rejected = self.camera.inspect(serial, plant.tick, rejected, recheck=True)
-                if not rejected:
-                    self.accepted.append(serial)
+                if lane:
+                    self.camera.entries[-1]["lane"] = lane.number
             if not rejected:
+                if self.camera or plant.cells:
+                    self.accepted.append(serial)
                 self.saved += 1
                 plant._log(f"#{serial} 재검사 통과", "normal")
                 return "pass"
@@ -294,9 +323,11 @@ class Operations:
         rejected = plant.seeded.random() * 100 < plant.config["defect_pct"]
         if self.camera:
             rejected = self.camera.inspect(plant.inspected, plant.tick, rejected)
-            if not rejected:
-                self.accepted.append(plant.inspected)
+            if lane:
+                self.camera.entries[-1]["lane"] = lane.number
         if not rejected:
+            if self.camera or plant.cells:
+                self.accepted.append(plant.inspected)
             return "pass"
         self.failed += 1
         serial = plant.inspected
@@ -324,6 +355,8 @@ class Operations:
         kind = command.get("kind")
         if kind == "repair":
             i = integer(command.get("index"), 0, len(plant.stations) - 1, "설비 번호")
+            lane = integer(command.get("lane", 1), 1, self.sizes[i], "정지할 설비 번호")
+            i = self.slots[i, lane]
             if i in self.blocked:
                 raise ValueError("이미 정비 중입니다.")
             self.service(plant, i, integer(command.get("duration"), 1, 86400, "수리 시간"))
@@ -337,6 +370,8 @@ class Operations:
             else:
                 self.rework(plant, self.hold)
                 plant.work[plant.gate] = -self.cfg["rework_time"]
+            if plant.gate in plant.cells:
+                plant.cells[plant.gate].resolve(plant, choice)
             self.hold = None
         elif kind == "wait":
             if self.hold or plant.status != "waiting":
@@ -365,6 +400,14 @@ class Operations:
             raise ValueError("지원하지 않는 운영 요청입니다.")
         plant._stock_status()
 
+    def _station_time(self, values):
+        if len(values) == len(self.sizes):
+            return values.copy()
+        totals = [0] * len(self.sizes)
+        for (i, _), seconds in zip(self.machine, values):
+            totals[i] += seconds
+        return totals
+
     def snapshot(self, plant):
         return dict(
             hold=self.hold,
@@ -388,10 +431,12 @@ class Operations:
             technician=self.technician,
             preventive=self.preventive,
             failures=self.failures,
-            down=self.down.copy(),
-            queued=self.queued.copy(),
+            down=self._station_time(self.down),
+            queued=self._station_time(self.queued),
             trips=self.trips,
-            repairs=[dict(index=i, seconds=s, preventive=p) for i, s, p in self.queue],
+            repairs=[dict(index=self.machine[i][0], seconds=s, preventive=p,
+                          **({"lane": self.machine[i][1]} if self.sizes[self.machine[i][0]] > 1 else {}))
+                     for i, s, p in self.queue],
             receipts=[r.copy() for r in self.receipts],
             lot_count=sum(map(len, self.lots)),
             shipment_count=len(self.shipments),

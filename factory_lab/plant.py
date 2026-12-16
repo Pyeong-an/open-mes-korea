@@ -9,6 +9,7 @@ import math
 import random
 import re
 from collections import deque
+from dataclasses import dataclass
 
 if __package__:
     from .plant_ops import Operations, configure
@@ -149,8 +150,147 @@ class _Shuttle:
                     kind="raw" if self.source < 0 else "finished" if self.source == last else "wip")
 
 
+@dataclass
+class _Lane:
+    number: int
+    slot: int
+    cycles: int = 0
+    busy: int = 0
+    serial: int | None = None
+    value: int = 0
+    approved: bool = False
+
+
+class _Parallel:
+    """A shared input queue with cyclic assignment and an ordered merge.
+
+    A finished piece occupies its machine until all earlier pieces have
+    departed or been scrapped. This keeps the merge bounded by machine count.
+    """
+
+    def __init__(self, ops, index):
+        self.i = index
+        self.lanes = [_Lane(n, ops.slots[index, n]) for n in range(1, ops.sizes[index] + 1)]
+        self.order = deque()
+        self.next_lane = self.assigned = 0
+
+    def _release(self):
+        lane = self.order.popleft()
+        lane.serial = None
+        lane.value = 0
+        lane.approved = False
+
+    def resolve(self, plant, choice):
+        if choice == "scrap":
+            self._release()
+        else:
+            self.order[0].value = -plant.ops.cfg["rework_time"]
+        plant.work[self.i] = self.order[0].value if self.order else None
+
+    def _load(self, plant):
+        i, ops = self.i, plant.ops
+        size = len(self.lanes)
+        first = self.next_lane
+        for n in range(size):
+            if not plant.queue[i]:
+                break
+            index = (first + n) % size
+            lane = self.lanes[index]
+            if lane.serial is not None or lane.slot in ops.blocked:
+                continue
+            plant.queue[i] -= 1
+            self.assigned += 1
+            lane.serial = (self.assigned if i <= plant.gate else ops.accepted[self.assigned - 1])
+            self.order.append(lane)
+            self.next_lane = (index + 1) % size
+
+    def advance(self, plant, dt, next_dt, delivered):
+        i, ops = self.i, plant.ops
+        cycle = plant.stations[i]["cycle"]
+        for lane in self.order:
+            if lane.slot in ops.blocked or lane.value == cycle:
+                continue
+            lane.value += dt
+            lane.busy += dt
+            plant.busy[i] += dt
+            if lane.value == cycle and i != plant.gate:
+                lane.cycles += 1
+                plant.cycles[i] += 1
+                ops.cycle_end(plant, i, lane)
+
+        # Consume quality decisions in original kit order even if one lane
+        # was stopped mid-cycle. A recheck stays on the same head machine.
+        while self.order:
+            head = self.order[0]
+            if head.value != cycle or head.slot in ops.blocked:
+                break
+            if i == plant.gate and not head.approved:
+                if not ops.reworking:
+                    head.cycles += 1
+                    plant.cycles[i] += 1
+                    ops.cycle_end(plant, i, head)
+                decision = ops.inspect(plant, head)
+                if decision == "scrap":
+                    self._release()
+                    continue
+                if decision == "rework":
+                    head.value = -ops.cfg["rework_time"]
+                    break
+                if decision == "hold":
+                    break
+                head.approved = True
+                if head.slot in ops.blocked:
+                    break
+            if not plant._dispatch(i, delivered):
+                break
+            outgoing = plant.links[i + 1]
+            next_dt = min(next_dt, outgoing.duration - outgoing.position)
+            self._release()
+
+        if plant.queue[i] and not (i == plant.gate and ops.hold):
+            self._load(plant)
+        for lane in self.order:
+            if lane.value < cycle and lane.slot not in ops.blocked:
+                next_dt = min(next_dt, cycle - lane.value)
+        plant.work[i] = self.order[0].value if self.order else None
+        return next_dt
+
+    def snapshot(self, plant, spec):
+        i, ops = self.i, plant.ops
+        rows = []
+        for lane in self.lanes:
+            extra = (ops.cfg["rework_time"] if i == plant.gate and ops.reworking
+                     and lane.serial == ops.reworking else 0)
+            progress = (lane.value + extra) / (spec["cycle"] + extra)
+            if plant.status == "completed":
+                state = "done"
+            elif i == plant.gate and ops.hold and lane.serial == ops.hold:
+                state = "hold"
+            elif ops.off(plant.tick):
+                state = "off"
+            elif lane.slot in ops.blocked:
+                state = "down"
+            elif extra:
+                state = "rework"
+            elif lane.serial is None:
+                state = "idle"
+            else:
+                state = "blocked" if lane.value == spec["cycle"] else "busy"
+            rows.append(dict(lane=lane.number, serial=lane.serial, cycles=lane.cycles,
+                             state=state, progress=progress, down=ops.down[lane.slot],
+                             queued=ops.queued[lane.slot],
+                             utilization=round(lane.busy * 100 / plant.tick, 1) if plant.tick else 0))
+        priority = ("done", "hold", "off", "rework", "busy", "blocked", "down", "idle")
+        focus = min(rows, key=lambda row: priority.index(row["state"]))
+        return dict(spec, state=focus["state"], progress=focus["progress"],
+                    queue=plant.queue[i], cycles=plant.cycles[i], lanes=rows,
+                    merge=[lane.serial for lane in self.order],
+                    utilization=round(plant.busy[i] * 100 / (len(rows) * plant.tick), 1)
+                    if plant.tick else 0)
+
+
 class Plant:
-    """Single serial order. Use an ops config to model the elapsed calendar."""
+    """One product route, with optional parallel machines at any stage."""
 
     def __init__(self, config):
         self.config = cfg = validate(config)
@@ -174,7 +314,9 @@ class Plant:
         self.status = "running"
         self._log(f'{cfg["name"]} · 양품 {self.target}개 생산 지시')
         self.ops = Operations(self) if "ops" in cfg else None
+        self.cells = {}
         if self.ops:
+            self.cells = {i: _Parallel(self.ops, i) for i, n in enumerate(self.ops.sizes) if n > 1}
             self.ops.due(self)
         self._stock_status()
 
@@ -271,6 +413,23 @@ class Plant:
         self._log(f"검사 #{self.inspected} · 불량 분리", "critical")
         return True
 
+    def _dispatch(self, i, delivered):
+        """Reserve one outbound trip for a completed piece, from any lane."""
+        outgoing = self.links[i + 1]
+        if outgoing.direction:
+            return False
+        if i + 1 < len(self.stations):
+            if self.queue[i + 1] >= self.stations[i + 1]["buffer"]:
+                return False
+        elif self.ops and self.ops.full(self, int(delivered)):
+            return False
+        if self.ops:
+            if not self.ops.reserve(i + 1):
+                return False
+            self.ops.dispatch(outgoing)
+        outgoing.direction = 1
+        return True
+
     def step(self):
         """Advance exactly one simulated second, with no wall-clock dependencies."""
         self.advance(1)
@@ -285,6 +444,7 @@ class Plant:
         if type(seconds) is not int or seconds < 0:
             raise ValueError("진행 시간은 0 이상인 정수여야 합니다.")
         ops = self.ops
+        cells = self.cells
         work, queue, links, stations = self.work, self.queue, self.links, self.stations
         count = len(work)
         downstream_first = range(count - 1, -1, -1)
@@ -339,6 +499,9 @@ class Plant:
             # Downstream machines free buffer slots before upstream dispatch.
             # New work starts at zero so it cannot finish in this same tick.
             for i in downstream_first:
+                if cells and i in cells:
+                    next_dt = cells[i].advance(self, dt, next_dt, delivered)
+                    continue
                 if ops and i in ops.blocked:
                     continue
                 cycle = stations[i]["cycle"]
@@ -363,14 +526,8 @@ class Plant:
                 if ops and (i in ops.blocked or (i == self.gate and ops.hold)):
                     work[i] = value
                     continue
-                outgoing = links[i + 1]
-                if (value == cycle and not outgoing.direction
-                        and (i + 1 == count or queue[i + 1] < stations[i + 1]["buffer"])
-                        and not (ops and i + 1 == count and ops.full(self, int(delivered)))
-                        and (not ops or ops.reserve(i + 1))):
-                    if ops:
-                        ops.dispatch(outgoing)
-                    outgoing.direction = 1
+                if value == cycle and self._dispatch(i, delivered):
+                    outgoing = links[i + 1]
                     value = None
                     if outgoing.duration - outgoing.position < next_dt:
                         next_dt = outgoing.duration - outgoing.position
@@ -423,6 +580,8 @@ class Plant:
                     margin_pct=round(100 * profit / sales, 2) if sales else 0)
 
     def _station(self, i, spec):
+        if i in self.cells:
+            return self.cells[i].snapshot(self, spec)
         work = self.work[i]
         progress = (work or 0) / spec["cycle"]
         if self.ops and i == self.gate and self.ops.reworking:

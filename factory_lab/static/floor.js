@@ -391,6 +391,36 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     const near=stations.some((s,j)=>i!==j&&max(abs(s.x-x),abs(s.y-y))===1);
     return near||x===0||x===9?.68:1;
   }
+  function laneCount(s) {
+    const count=config.ops?.parallel?.[s.id];
+    return Number.isInteger(count)&&count>=2&&count<=4?count:1;
+  }
+  // Each group keeps one moving/selection target and one shared shuttle dock.
+  const positions={
+    2:[[-.435,0],[.435,0]],
+    3:[[-.445,-.37],[.445,-.37],[0,.43]],
+    4:[[-.445,-.37],[.445,-.37],[-.445,.41],[.445,.41]]
+  };
+  function bank(s,info,prev,ratio,count) {
+    const row=positions[count], z=count===2?.535:.462;
+    box(0,0,.012,1.73,1.4,.053,"#c8dce5");
+    for(const [i,[x,y]] of row.entries()){
+      const lane=info.lanes?.[i], shade=editable?teal:signals[lane?.state]||gray;
+      line([-.85,0,.067],[x,y,.067],shade,.056);
+      line([.85,0,.067],[x,y,.067],shade,.056);
+    }
+    // Orthographic depth order, from the back right corner.
+    for(const i of (count===2?[1,0]:count===3?[1,0,2]:[1,0,3,2])){
+      const [x,y]=row[i],lane=info.lanes?.[i],prior=prev?.lanes?.[i];
+      const shade=editable?teal:signals[lane?.state]||gray;
+      let phase=lane?.progress||0;
+      if(prior&&prior.serial===lane?.serial&&phase>=prior.progress){
+        phase=prior.progress+(phase-prior.progress)*ratio;
+      }
+      const running=lane?.state==="busy"||lane?.state==="rework";
+      local(x,y,()=>equipment(s.kind,phase,running,shade,i),z);
+    }
+  }
   function invalid(i,x,y){
     return stations.some((s,j)=>i!==j&&s.x===x&&s.y===y);
   }
@@ -417,7 +447,8 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
       const anchor=screen(s.x,s.y,.68*k);
       hits.push({i,x:anchor[0],y:anchor[1],z:depth(s),radius:max(16,scale*k*.86)});
       const compact=small||stations.length>8;
-      const labelWidth=compact?(hot?76:28):min(133,(s.name.length*11+37));
+      const count=laneCount(s), multiple=count>1;
+      const labelWidth=(compact?(hot?76:28):min(133,(s.name.length*11+37)))+(multiple?24:0);
       // Anchor labels above their machine, avoiding nearby equipment whenever
       // space allows. The actual machine remains a drag target as well.
       let bx,by,best=Infinity;
@@ -439,14 +470,22 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
       if(show)used.push({x:bx,y:by,w:labelWidth});
       b.lead={bx,by,x,y,show,hot};
       b.current=null;
-      const visibleText=compact&&!hot?String(i+1):s.name;
+      const visibleText=(compact&&!hot?String(i+1):s.name)+(multiple?" ×"+count:"");
       if(b.caption.textContent!==visibleText)b.caption.textContent=visibleText;
+      if(b.track.childElementCount!==(multiple?count:0)){
+        b.track.replaceChildren();
+        if(multiple)for(let j=0;j<count;j++){
+          const meter=document.createElement("i");
+          meter.style.cssText="flex:1;background:"+teal+";height:4px;border-radius:2px";
+          b.track.append(meter);
+        }
+      }
       b.node.setAttribute("aria-pressed",String(active));
       b.node.dataset.station=s.id;
       Object.assign(b.node.style,{left:bx+"px",top:by+"px",visibility:show?"visible":"hidden",
         color:hot?"#fff":ink,background:hot?navy:"#fffffffa",borderColor:hot?navy:"#c6d7e1",
         fontSize:small?"10px":"12px",maxWidth:labelWidth+"px",cursor:editable?"grab":"pointer",
-        padding:compact?"4px 5px":"6px 9px",zIndex:hot?3:1});
+        padding:compact?"4px 5px":"6px 9px",paddingBottom:multiple?"9px":compact?"4px":"6px",zIndex:hot?3:1});
     }
     hits.sort((a,b)=>b.z-a.z);
   }
@@ -462,10 +501,21 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
         ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(x,y);ctx.stroke();
         ctx.fillStyle=hue;ctx.beginPath();ctx.arc(x,y,2.35,0,2*PI);ctx.fill();
       }
-      if(b.current!==current){
-        b.current=current;
+      const lanes=state?.stations?.[i]?.lanes;
+      const summary=lanes?.map(l=>l.lane+"호기 "+(l.serial?"#"+l.serial+" ":"")+
+        status[l.state]+" "+Math.round(l.progress*100)+"%").join(", ")||"";
+      if(b.current!==current+summary){
+        b.current=current+summary;
         b.dot.style.background=hue;
-        b.node.title=(i+1)+". "+layout[i].name+" · "+(editable?"드래그로 이동":status[current]||"대기");
+        Array.from(b.track.children).forEach((meter,j)=>{
+          const lane=lanes?.[j], shade=signals[lane?.state]||teal;
+          const fill=lane?max(6,Math.round(lane.progress*100)):100;
+          meter.style.background=lane?.state==="busy"||lane?.state==="rework"?
+            `linear-gradient(to right,${shade} ${fill}%,#bfcfd6 ${fill}%)`:shade;
+        });
+        const count=laneCount(layout[i]);
+        b.node.title=(i+1)+". "+layout[i].name+(count>1?" · 병렬 "+count+"대":"")+
+          " · "+(editable?"드래그로 이동":summary||status[current]||"대기");
         b.node.setAttribute("aria-label",b.node.title);
       }
     }
@@ -481,7 +531,9 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
         "white-space:nowrap;border-radius:7px;box-shadow:0 2px 6px #1d3f5620;line-height:1.1";
       caption.style.cssText="text-overflow:ellipsis;overflow:hidden;min-width:0";
       dot.style.cssText="width:6px;height:6px;border-radius:50%;flex:none";
-      node.append(dot,caption);el.append(node);
+      const track=document.createElement("span");
+      track.style.cssText="position:absolute;bottom:2px;left:6px;right:6px;display:flex;gap:2px";
+      node.append(dot,caption,track);el.append(node);
       node.onclick=e=>{if(!e.detail)select(stations[i].id);};
       node.onkeydown=e=>{
         const delta={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
@@ -490,7 +542,7 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
         const s=stations[i],x=s.x+delta[0],y=s.y+delta[1];
         if(x>=0&&x<10&&y>=0&&y<6&&!invalid(i,x,y)) move(s.id,x,y);
       };
-      buttons.push({node,dot,caption});
+      buttons.push({node,dot,caption,track});
     }
   }
   function draw(now){
@@ -518,6 +570,12 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
       if(highlighted)frameMark(s.x,s.y,k,moving&&drag.index===i&&!drag.valid?"#ef543b":"#008e7d");
       shadow(s.x+.095,s.y+.08,1.31*k,1.08*k,.36);
       const prev=motion?.prev.stations?.[i];
+      const count=laneCount(s);
+      if(count>1){
+        objects.push({z:depth(s)+(moving&&drag.index===i?30:0),
+          draw:()=>local(s.x,s.y,()=>bank(s,info,prev,ratio,count),k)});
+        continue;
+      }
       let phase=info.progress||0;
       if(prev&&prev.cycles===info.cycles&&phase>=prev.progress){
         phase=prev.progress+(phase-prev.progress)*ratio;
@@ -660,7 +718,8 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
       }else if(nextState.tick>state.tick){
         const changed=nextState.stations.some((s,i)=>{
           const prev=state.stations[i];
-          return prev&&s.cycles===prev.cycles&&s.progress>prev.progress;
+          return prev&&(s.cycles===prev.cycles&&s.progress>prev.progress||
+            s.lanes?.some((lane,j)=>lane.serial&&lane.serial===prev.lanes?.[j]?.serial&&lane.progress>prev.lanes[j].progress));
         })||nextState.transfers?.some(v=>state.transfers?.some(p=>
           p.source===v.source&&p.dest===v.dest&&(p.x!==v.x||p.y!==v.y)));
         motion=changed?{start:now,duration:clamp(1000*(nextState.tick-state.tick)/(nextState.speed||1),50,450),

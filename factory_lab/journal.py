@@ -76,7 +76,7 @@ class Journal:
             elif action == "publish":
                 data = dict(receipt=studio.receipt)
             else:
-                keys = ("seconds", "index", "qty", "kind", "duration", "decision", "delay")
+                keys = ("seconds", "index", "qty", "kind", "duration", "decision", "delay", "lane")
                 data = {k: command[k] for k in keys if k in command}
             if action == "advance":
                 last = db.execute("SELECT seq,action,data FROM commands ORDER BY seq DESC LIMIT 1").fetchone()

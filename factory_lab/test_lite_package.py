@@ -37,7 +37,7 @@ class LitePackageTests(unittest.TestCase):
         expected = {
             "__main__.py", "LICENSE", "industrial/results.json", "engine.py", "orders.py",
             "plant.py", "server.py", "studio.py", "telemetry.py", "vision.py", "journal.py", "plant_ops.py",
-            "planner.py", "replay.py", "camera.py",
+            "planner.py", "replay.py", "camera.py", "industrial/metro.json",
         }
         expected.update(f"static/{name}" for name, mime in FILES.values())
         with zipfile.ZipFile(self.bundle) as archive:
@@ -61,6 +61,7 @@ assert ARCHIVE
 for name, mime in FILES.values():
     assert resource('static/' + name)
 assert json.loads(resource('industrial/results.json'))['models']
+assert json.loads(resource('industrial/metro.json'))['summary']['events']==4
 lab = Lab()
 lab.control(dict(action='start_order', run_id=lab.run_id))
 for _ in range(410):
