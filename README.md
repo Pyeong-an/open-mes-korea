@@ -1,6 +1,6 @@
 > **개인 포크 · [Factory Lab 실행 안내](factory_lab/README.md)**
 >
-> 양품 100개 작업지시를 받아 가상 조립 라인을 가동합니다. 와셔의 균열을 찾아 분리하고 부족분을 생산한 뒤 Open MES Korea에서 실적을 확인합니다. [완료 화면](factory_lab/inspection.png)도 볼 수 있습니다.
+> 설비를 직접 배치하고 자재 입고부터 생산·검사·출하까지 시뮬레이션합니다. 배치별 원가와 손익을 비교하고 선택한 실적을 로컬 Open MES Korea에 기록할 수 있습니다. [설계 화면](factory_lab/studio.png) · [산업 이미지 평가](factory_lab/industrial/README.md)
 
 <div align="center">
 

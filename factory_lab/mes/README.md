@@ -23,6 +23,12 @@ docker compose -f factory_lab/mes/compose.yaml up -d --build --wait
 
 ## 작업지시와 실적
 
+### 공장 설계에서 완료한 실험
+
+공장 설계 실험은 자동 저장하지 않는다. 사용자가 실적 저장을 선택하면 `POST /lab/orders`에 `run_id`, 목표 수량 `target`, 제품명 `product_name`, 불량 수량 `rejected`를 함께 보낸다. 서버는 제품명으로 품목을 구분하고 작업지시 생성부터 실적 확정까지 한 트랜잭션에서 처리한다. 불량 코드는 `SIM_NG`다. 같은 실행 ID에 다른 제품이나 수량을 보내면 HTTP 409를 반환한다. 아래 검증 SQL의 `target`과 `rejected`를 실험 결과에 맞춰 사용한다.
+
+### 비전 검사 라인
+
 실험용 API도 위의 인증 헤더를 사용한다. 요청 본문은 JSON이고 실행 ID는 소문자 16진수 32자리다.
 
 | 요청 | 본문 예시 | 동작 |
