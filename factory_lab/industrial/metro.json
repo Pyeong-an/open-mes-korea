@@ -1,0 +1,158 @@
+{
+  "source": "https://doi.org/10.24432/C5VW3R",
+  "csv_sha256": "db30ccb4ea402e3c8bf2c99db06e288d4f2a772f6928f9dbe26a920d69793e24",
+  "clock": "as recorded, timezone unspecified",
+  "data": {
+    "rows": 1516948,
+    "first": "2020-02-01T00:00:00",
+    "last": "2020-09-01T03:59:50",
+    "gaps_over_30s": 331,
+    "largest_gap_seconds": 172918,
+    "valid_windows": 49877,
+    "skipped_windows": 11514
+  },
+  "windows": {
+    "training": 4973,
+    "calibration": 2094,
+    "validation": 7571,
+    "test": 35239
+  },
+  "model": {
+    "pressure_median": 8.9540645161,
+    "pressure_iqr": 0.8210666667,
+    "current_median": 0.0390833333,
+    "current_iqr": 2.7148333333,
+    "joint_limit": 0.6016537627,
+    "pressure_limit": 0.9624040063
+  },
+  "validation": {
+    "events": 0,
+    "detected": 0,
+    "missed": 0,
+    "median_delay_minutes": null,
+    "monitored_hours": 630.9167,
+    "outside_hours": 630.9167,
+    "false_alarms": 7,
+    "alarms": 7,
+    "false_alarms_per_100h": 1.1095
+  },
+  "summary": {
+    "rows": 1516948,
+    "events": 4,
+    "detected": 3,
+    "missed": 1,
+    "median_delay_minutes": 30.0,
+    "monitored_hours": 2936.5833,
+    "outside_hours": 2854.4333,
+    "false_alarms": 15,
+    "alarms": 21,
+    "false_alarms_per_100h": 0.5255
+  },
+  "events": [
+    {
+      "start": "2020-04-18T00:00:00",
+      "end": "2020-04-18T23:59:00",
+      "first_alarm": null,
+      "delay_minutes": null,
+      "alarms": 0,
+      "monitored_hours": 23.8167
+    },
+    {
+      "start": "2020-05-29T23:30:00",
+      "end": "2020-05-30T06:00:00",
+      "first_alarm": "2020-05-30T00:00:00",
+      "delay_minutes": 30.0,
+      "alarms": 1,
+      "monitored_hours": 6.5
+    },
+    {
+      "start": "2020-06-05T10:00:00",
+      "end": "2020-06-07T14:30:00",
+      "first_alarm": "2020-06-05T10:10:00",
+      "delay_minutes": 10.0,
+      "alarms": 3,
+      "monitored_hours": 47.4167
+    },
+    {
+      "start": "2020-07-15T14:30:00",
+      "end": "2020-07-15T19:00:00",
+      "first_alarm": "2020-07-15T16:20:00",
+      "delay_minutes": 110.0,
+      "alarms": 2,
+      "monitored_hours": 4.4167
+    }
+  ],
+  "pressure_only": {
+    "summary": {
+      "events": 4,
+      "detected": 2,
+      "missed": 2,
+      "median_delay_minutes": 90.0,
+      "monitored_hours": 2936.5833,
+      "outside_hours": 2854.4333,
+      "false_alarms": 19,
+      "alarms": 27,
+      "false_alarms_per_100h": 0.6656
+    },
+    "events": [
+      {
+        "start": "2020-04-18T00:00:00",
+        "end": "2020-04-18T23:59:00",
+        "first_alarm": null,
+        "delay_minutes": null,
+        "alarms": 0,
+        "monitored_hours": 23.8167
+      },
+      {
+        "start": "2020-05-29T23:30:00",
+        "end": "2020-05-30T06:00:00",
+        "first_alarm": null,
+        "delay_minutes": null,
+        "alarms": 0,
+        "monitored_hours": 6.5
+      },
+      {
+        "start": "2020-06-05T10:00:00",
+        "end": "2020-06-07T14:30:00",
+        "first_alarm": "2020-06-05T10:35:00",
+        "delay_minutes": 35.0,
+        "alarms": 6,
+        "monitored_hours": 47.4167
+      },
+      {
+        "start": "2020-07-15T14:30:00",
+        "end": "2020-07-15T19:00:00",
+        "first_alarm": "2020-07-15T16:55:00",
+        "delay_minutes": 145.0,
+        "alarms": 2,
+        "monitored_hours": 4.4167
+      }
+    ]
+  },
+  "sensitivity": [
+    {
+      "report_offset_hours": -1,
+      "events": 4,
+      "detected": 3,
+      "missed": 1,
+      "median_delay_minutes": 90.0,
+      "monitored_hours": 2936.5833,
+      "outside_hours": 2854.35,
+      "false_alarms": 15,
+      "alarms": 21,
+      "false_alarms_per_100h": 0.5255
+    },
+    {
+      "report_offset_hours": 1,
+      "events": 4,
+      "detected": 2,
+      "missed": 2,
+      "median_delay_minutes": 1012.5,
+      "monitored_hours": 2936.5833,
+      "outside_hours": 2855.2667,
+      "false_alarms": 17,
+      "alarms": 21,
+      "false_alarms_per_100h": 0.5954
+    }
+  ]
+}

@@ -47,6 +47,23 @@ python factory_lab/alerts.py sensor.csv --maintenance checks.csv
 python factory_lab/alerts.py sensor.csv --maintenance checks.csv --lookback 1
 ```
 
+### 현장 검증에 참여할 때
+
+설비의 기존 경보 상태와 별도 정비 확인 이력이 있다면 다음 명령으로 **집계 7개**만 출력할 수 있습니다. 인터넷 연결과 MES가 필요 없습니다. 측정값에서 새 경보를 생성하는 기능은 없습니다. 센서에 매칭되지 않은 정비 이력이 있으면 먼저 식별자를 확인합니다.
+
+```sh
+python factory_lab/alerts.py sensor.csv --maintenance checks.csv --summary
+```
+
+| 출력 | 의미 |
+| --- | --- |
+| `verified_normal_seconds`, `false_alarm_episodes` | 정비 기록에서 정상으로 확인된 실제 가동 초의 합과 이때 새로 시작한 경보 사건 수 |
+| `scored_faults`, `detected_faults` | 평가 가능한 고장 수와 그중 경보가 발생한 고장 수 |
+| `excluded_faults` | 기록 공백, 진행 중인 고장, 가동 구간 없음으로 제외한 건수의 합 |
+| `lookback_s`, `median_first_delay_s` | 사전에 정한 탐지 허용 시간과 감지한 사건의 첫 경보 상대 시각 중앙값(초) |
+
+정상 가동시간이 0이면 오경보율을 계산할 수 없습니다. 감지된 사건이 없으면 중앙값은 `null`입니다. 입력 파일과 시각, 식별자는 출력하지 않습니다. 실행 결과도 조직에서 공개를 허용한 경우에만 공유하세요. 특정 설비의 경보 기록을 대조한 결과는 그 설비에 적용한 경보 규칙에 한정됩니다.
+
 | 비교 | 정상 가동 | 오경보 | 고장 탐지 | 첫 지연 |
 | --- | ---: | ---: | ---: | ---: |
 | 기본 | 5초 | 2건 | 0/1 | 산출 불가 |

@@ -227,14 +227,35 @@ def evaluate(data, maintenance=None, lookback=0):
     )
 
 
+def field_summary(result):
+    """Only the totals needed for an external review of already recorded alarms."""
+    if result["source"] != "maintenance":
+        raise ValueError("현장 요약은 정비 확인 CSV가 필요합니다.")
+    if result["unmatched_maintenance_series"]:
+        raise ValueError("센서와 매칭되지 않은 정비 기록을 먼저 확인하세요.")
+    events = result["events"]
+    return {
+        "verified_normal_seconds": result["seconds"]["normal"],
+        "false_alarm_episodes": result["alarms"]["normal"],
+        "scored_faults": events["scored"],
+        "detected_faults": events["detected"],
+        "excluded_faults": events["incomplete"] + events["pending_repair"] + events["idle_only"],
+        "lookback_s": result["lookback_s"],
+        "median_first_delay_s": result["median_first_delay_s"],
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="로컬 정비 이력과 설비별 경보 사건을 대조합니다.")
     parser.add_argument("data", type=Path, help="고정 라인의 센서 CSV")
     parser.add_argument("--maintenance", type=Path, help="별도 정비 확인 구간 CSV")
     parser.add_argument("--lookback", type=int, default=0, help="고장 시작 전 인정할 초 (기본 0)")
+    parser.add_argument("--summary", action="store_true", help="정비 이력 대조용 집계 7개만 출력")
     args = parser.parse_args(argv)
     try:
         result = evaluate(args.data, args.maintenance, args.lookback)
+        if args.summary:
+            result = field_summary(result)
     except ValueError as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, allow_nan=False))

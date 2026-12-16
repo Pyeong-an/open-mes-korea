@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from alerts import evaluate, main
+from alerts import evaluate, field_summary, main
 from server import Lab
 
 
@@ -33,6 +33,21 @@ class AlarmTests(unittest.TestCase):
     def maintenance(self, *rows):
         text = "\n".join(["run_id,equipment_id,start_tick,end_tick,label", *rows])
         self.checks.write_text(text, encoding="utf-8")
+
+    def test_summary_requires_independent_records_and_removes_identifiers(self):
+        self.rows(("secret-run", "secret-machine", "NWNNWN", "......"))
+        self.maintenance("secret-run,secret-machine,1,3,normal", "secret-run,secret-machine,4,6,fault")
+        with self.assertRaises(ValueError):
+            field_summary(evaluate(self.data))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main([str(self.data), "--maintenance", str(self.checks), "--summary"])
+        self.assertEqual(json.loads(out.getvalue()), dict(
+            verified_normal_seconds=3, false_alarm_episodes=1, scored_faults=1,
+            detected_faults=1, excluded_faults=0, lookback_s=0, median_first_delay_s=1))
+        self.maintenance("secret-run,secret-machine,1,3,normal", "unknown,x,1,6,fault")
+        with self.assertRaises(ValueError):
+            field_summary(evaluate(self.data, self.checks))
 
     def test_unmodified_line_export_cli(self):
         lab = Lab()
