@@ -10,6 +10,7 @@ import threading
 from uuid import uuid4
 
 from journal import encode, fingerprint
+from orders import check_trace_size
 from plant import Plant, presets, validate
 
 
@@ -25,18 +26,18 @@ class Studio:
         self.run_id = None
         self.plant = None
         self.receipt = None
-        saved = self.journal.read_studio() if self.journal else None
+        saved = self.journal.read_studio(self._replay) if self.journal else None
         self.restored = bool(saved)
         if saved:
-            run, expected, actions = saved
-            for command in actions:
-                if command["action"] == "publish":
-                    self.receipt = command["receipt"]
-                else:
-                    self.apply(command)
-            self.run_id = run
+            self.run_id, expected, _ = saved
             if fingerprint(self.plant) != expected:
                 raise ValueError("복구 확인에 실패했습니다. 원본 저장 파일과 실행 버전을 확인하세요.")
+
+    def _replay(self, command):
+        if command["action"] == "publish":
+            self.receipt = command["receipt"]
+        else:
+            self.apply(command)
 
     def snapshot(self):
         return dict(rev=self.rev, run_id=self.run_id, mes=bool(self.gateway),
@@ -60,7 +61,7 @@ class Studio:
                 bearing, name="베어링 병렬 체결", stations=stations, ops=dict(parallel={"s3": 3}))))
             return dict(self.snapshot(), presets=examples)
 
-    def control(self, command):
+    def control(self, command, *, encode_trace=None):
         action = command.get("action")
         if action == "validate":
             return dict(config=validate(command.get("config")))
@@ -68,6 +69,11 @@ class Studio:
             if self.rev != command.get("rev"):
                 raise ValueError("다른 탭에서 실험이 갱신되었습니다. 새로고침해 주세요.")
             if action == "trace" and self.plant:
+                ops = self.plant.ops
+                if encode_trace and ops and (ops.shipment_count >= 256 or ops.lot_count >= 256):
+                    # Consume the lazy links while the order is stable. Network
+                    # writes must happen after this lock is released.
+                    return encode_trace(dict(trace=self.plant.lot_report(stream=True)))
                 return dict(trace=self.plant.lot_report())
             if action == "image" and self.plant and self.plant.ops and self.plant.ops.camera:
                 content = self.plant.ops.camera.image(command.get("index"))
@@ -108,6 +114,9 @@ class Studio:
             self.plant.operate(command)
         elif action == "publish" and self.gateway and self.plant.status == "completed":
             if not self.receipt:
+                # Check the MES limit before expanding thousands of shipment links.
+                if self.plant.ops:
+                    check_trace_size(self.plant.ops.lot_count, self.plant.ops.shipment_count)
                 trace = self.plant.lot_report()
                 self.receipt = self.gateway.save_experiment(
                     self.run_id, self.plant.config["name"], self.plant.target, self.plant.rejected,

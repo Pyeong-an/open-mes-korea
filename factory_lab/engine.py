@@ -11,7 +11,6 @@ from array import array
 from bisect import insort
 from collections import deque
 from functools import lru_cache
-from statistics import fmean, median, pstdev
 
 
 # Nominal readings at 65% motor load. Order is also the physical flow of parts.
@@ -122,6 +121,8 @@ class _NormalProfile:
     """One-class 5-NN. Fit and calibrate once on separate healthy streams."""
 
     def __init__(self, nominal):
+        from statistics import fmean, pstdev
+
         columns = list(zip(*_healthy(nominal, 71001, 512)))
         self.centers = tuple(map(fmean, columns))
         self.scales = tuple(map(pstdev, columns))
@@ -248,6 +249,8 @@ class Factory:
 
 def evaluate():
     """Score every observation on paired, held-out traces with known fault onsets."""
+    from statistics import median
+
     labels = ("knn", "three_sigma")
     stats = {key: dict(false_positives=0, true_positives=0, delays=[]) for key in labels}
     positives = negatives = trials = 0

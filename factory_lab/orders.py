@@ -3,12 +3,16 @@
 import http.client
 import json
 from hashlib import sha256
-from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
 
 class ReceiptError(Exception):
     """The lab cannot yet confirm the remote state. Retry with the same run ID."""
+
+
+def check_trace_size(lots, shipments, size=0):
+    if lots > 512 or shipments > 512 or size > 1_000_000:
+        raise ReceiptError("이력 저장 한도를 넘었습니다. LOT·출하 각 512건, 이력 1MB까지 지원합니다.")
 
 
 class OrderGateway:
@@ -38,12 +42,12 @@ class OrderGateway:
 
     def save_experiment(self, run_id, name, target, rejected, trace=None):
         """Post only a finished local experiment, then verify the stored quantities."""
+        from decimal import Decimal, InvalidOperation
+
         body = dict(run_id=run_id, product_name=name, target=target, rejected=rejected)
         if trace is not None:
             body["trace"] = json.dumps(trace, sort_keys=True, separators=(",", ":"), allow_nan=False)
-            if (len(body["trace"]) > 1_000_000 or len(trace["lots"]) > 512
-                    or len(trace["shipments"]) > 512):
-                raise ReceiptError("이력 저장 한도를 넘었습니다. LOT·출하 각 512건, 이력 1MB까지 지원합니다.")
+            check_trace_size(len(trace["lots"]), len(trace["shipments"]), len(body["trace"]))
         self.request("/lab/orders", body)
         row = self.request("/lab/orders/" + run_id)
         try:
@@ -70,6 +74,8 @@ class OrderGateway:
         return receipt
 
     def sync(self, order):
+        from decimal import Decimal, InvalidOperation
+
         # Never infer completion from a network acknowledgement alone. Check
         # the production result AND the ordinary core work-order endpoint.
         path = "/lab/orders/" + order.run_id

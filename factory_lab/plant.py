@@ -150,7 +150,7 @@ class _Shuttle:
                     kind="raw" if self.source < 0 else "finished" if self.source == last else "wip")
 
 
-@dataclass
+@dataclass(slots=True)
 class _Lane:
     number: int
     slot: int
@@ -200,7 +200,7 @@ class _Parallel:
                 continue
             plant.queue[i] -= 1
             self.assigned += 1
-            lane.serial = (self.assigned if i <= plant.gate else ops.accepted[self.assigned - 1])
+            lane.serial = (self.assigned if i <= plant.gate else ops._accepted[self.assigned - 1])
             self.order.append(lane)
             self.next_lane = (index + 1) % size
 
@@ -297,6 +297,8 @@ class _FifoCell:
     releases are in assignment order, so the next lane is always the oldest
     one, even if several become available at the same instant.
     """
+    __slots__ = ("cell", "lane_free", "running", "lane")
+
     def __init__(self, cell):
         self.cell = cell
         count = len(cell.lanes)
@@ -318,7 +320,7 @@ class _FifoCell:
             lane = cell.lanes[cell.next_lane]
             cell.next_lane = (cell.next_lane + 1) % len(cell.lanes)
             cell.assigned += 1
-            lane.serial = (cell.assigned if i <= plant.gate else plant.ops.accepted[cell.assigned - 1])
+            lane.serial = (cell.assigned if i <= plant.gate else plant.ops._accepted[cell.assigned - 1])
         self.lane = lane
         finish = start + cycle
         duration = min(finish, end) - max(0, start)
@@ -383,8 +385,9 @@ class Plant:
             raise ValueError("운영 설정을 적용한 생산 중에만 사용할 수 있습니다.")
         self.ops.command(self, command)
 
-    def lot_report(self):
-        return self.ops.trace(self) if self.ops else None
+    def lot_report(self, *, stream=False):
+        """In streaming mode consume lots and shipments before changing the plant."""
+        return self.ops.trace(self, stream=stream) if self.ops else None
 
     def _log(self, message, kind="system"):
         self.events.appendleft(dict(tick=self.tick, message=message, kind=kind))
@@ -501,7 +504,9 @@ class Plant:
         """
         n, gate = len(self.work), self.gate
         ops = self.ops
-        banks = [_FifoCell(self.cells[i]) if i in self.cells else None for i in range(n)]
+        banks = [None] * n
+        for i, cell in self.cells.items():
+            banks[i] = _FifoCell(cell)
         travel = [link.duration for link in self.links]
         returns = [2 * link.duration - link.position if link.direction == 1 else link.position
                    for link in self.links]
@@ -550,9 +555,9 @@ class Plant:
                 self.started += 1
                 trips += 1
                 if self.started == 1:
-                    feeds.append((at, 2, "첫 자재 투입", "system"))
+                    feeds.append((at, 2, 0))
                 elif self.started > self.target:
-                    feeds.append((at, 2, f"불량 보충 생산 · {self.started - self.target}번째 추가 투입", "system"))
+                    feeds.append((at, 2, self.started - self.target))
                 i = 0
                 at += travel[0]
                 returns[0] = at + travel[0]
@@ -590,17 +595,15 @@ class Plant:
                         rejects.append(finish)
                         if ops:
                             ops.failed += 1
-                            ops.scrapped.append(self.inspected)
-                            defects.append((finish, 0, f"#{self.inspected} 폐기 · 대체 생산", "critical"))
-                        else:
-                            defects.append((finish, 0, f"검사 #{self.inspected} · 불량 분리", "critical"))
+                            ops._scrapped.append(self.inspected)
+                        defects.append((finish, 0, self.inspected))
                         if bank:
                             bank.release(finish, end)
                         free[i] = finish
                         last = max(last, finish)
                         break
                     if self.cells:
-                        ops.accepted.append(self.inspected)
+                        ops.accept(self.inspected)
                     if bank:
                         bank.lane.approved = True
                 dest = i + 1
@@ -623,7 +626,7 @@ class Plant:
                     self.good += 1
                     last = max(last, at)
                     if self.good == 1:
-                        first_good.append((at, 1, "첫 완제품 입고", "normal"))
+                        first_good.append((at, 1, 0))
 
         if self.started == self.good + self.rejected and (
                 self.good == self.target or self.started == self._supply):
@@ -642,9 +645,17 @@ class Plant:
             for i, cell in self.cells.items():
                 self.work[i] = cell.order[0].value if cell.order else None
         origin = self.tick
-        for at, _, message, kind in sorted([*defects, *first_good, *feeds], key=lambda event: event[:2]):
+        # Format only entries that survive the fixed-size event history.
+        logs = sorted([*defects, *first_good, *feeds])
+        for at, kind, number in logs[-self.events.maxlen:]:
             self.tick = origin + at
-            self._log(message, kind)
+            if kind == 0:
+                message = f"#{number} 폐기 · 대체 생산" if ops else f"검사 #{number} · 불량 분리"
+                self._log(message, "critical")
+            elif kind == 1:
+                self._log("첫 완제품 입고", "normal")
+            else:
+                self._log(f"불량 보충 생산 · {number}번째 추가 투입" if number else "첫 자재 투입")
         self.tick = origin + end
         if self.good == self.target:
             self.ship()
@@ -797,7 +808,7 @@ class Plant:
         labor = (paid * cfg["labor_per_hour"] + 1800) // 3600
         scrap = self.rejected * cfg["scrap_cost"]
         if self.ops:
-            scrap += len(self.ops.reworked) * self.ops.cfg["rework_cost"]
+            scrap += len(self.ops._reworked) * self.ops.cfg["rework_cost"]
         total = material + energy + labor + scrap
         sales = self.shipped * cfg["price"]
         profit = sales - total

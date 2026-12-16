@@ -6,6 +6,7 @@ calendar boundaries, maintenance, inspection decisions and transport locks.
 
 import math
 import random
+from array import array
 from bisect import bisect_left, bisect_right
 from collections import deque
 
@@ -113,19 +114,57 @@ def conflicts(left, right):
     return not ({a, b} & {c, d}) and x * y <= 0 and cross(c, d, a) * cross(c, d, b) <= 0
 
 
+class _Movements:
+    """Compact FIFO material receipts or finished-goods shipments.
+
+    Calendar time can exceed a 32-bit tick after a long break. Store times
+    separately from the smaller quantities and emit pairs lazily.
+    """
+
+    __slots__ = ("quantities", "ticks")
+
+    def __init__(self, pairs):
+        quantities, ticks = zip(*pairs)
+        self.quantities = array("I", quantities)
+        self.ticks = array("Q", ticks)
+
+    @staticmethod
+    def record(rows, qty, tick):
+        # Most materials have just one receipt. Allocate typed buffers only
+        # for longer histories and keep the same iteration order in both.
+        if isinstance(rows, list):
+            if len(rows) < 16:
+                rows.append((qty, tick))
+                return rows
+            rows = _Movements(rows)
+        rows.quantities.append(qty)
+        rows.ticks.append(tick)
+        return rows
+
+    def __len__(self):
+        return len(self.quantities)
+
+    def __iter__(self):
+        return zip(self.quantities, self.ticks)
+
+
 class Operations:
     def __init__(self, plant):
         self.cfg = cfg = plant.config["ops"]
         self.on_time = self.off_time = self.stock_wait = self.paid_time = 0
         self.full_time = 0
         self.camera = None
-        self.accepted = []
         self.queue = deque()
         self.stops = deque(cfg["stops"])
         self.receipts = deque(cfg["receipts"])
         # Reserve the first N maintenance slots for the original machines.
         # Additional machines share a stage, but never share repair state.
         self.sizes = [cfg.get("parallel", {}).get(s["id"], 1) for s in plant.stations]
+        # Only a camera or downstream parallel cell looks up passing serials
+        # by position. Other routes can recover them from the sorted rejects.
+        lookup = cfg["camera"] or (cfg.get("parallel") and max(self.sizes[plant.gate + 1:], default=1) > 1)
+        self._accepted = array("I") if lookup else None
+        self._last_pass = 0
         self.machine = [(i, 1) for i in range(len(self.sizes))]
         self.machine.extend((i, lane) for i, n in enumerate(self.sizes) for lane in range(2, n + 1))
         self.slots = {machine: slot for slot, machine in enumerate(self.machine)}
@@ -150,10 +189,10 @@ class Operations:
         self.hold = self.reworking = None
         self.failed = self.rechecks = self.saved = 0
         self.reinspect_rng = random.Random(plant.config["seed"] ^ 0xD1B54A32)
-        self.reworked = []
-        self.scrapped = []
-        self.lots = [[] for _ in plant.materials]
-        self.shipments = []
+        self._reworked = array("I")
+        self._scrapped = array("I")
+        self._lots = [[] for _ in plant.materials]
+        self._shipments = []
         for i, m in enumerate(plant.materials):
             self.record_lot(i, m["stock"], 0)
         self.shared = cfg["transport"] == "shared"
@@ -165,6 +204,51 @@ class Operations:
             self.locks = [tuple(other for other in plant.links
                                 if own is not other and conflicts(own, other))
                           for own in plant.links]
+
+    # Preserve the list-shaped history accessors without retaining an int
+    # object per event or materializing history on each snapshot.
+    @property
+    def accepted(self):
+        if self._accepted is not None:
+            return self._accepted.tolist()
+        result, start = [], 1
+        for serial in self._scrapped:
+            if serial > self._last_pass:
+                break
+            result.extend(range(start, serial))
+            start = serial + 1
+        result.extend(range(start, self._last_pass + 1))
+        return result
+
+    def accept(self, serial):
+        if self._accepted is None:
+            self._last_pass = serial
+        else:
+            self._accepted.append(serial)
+
+    @property
+    def scrapped(self):
+        return self._scrapped.tolist()
+
+    @property
+    def reworked(self):
+        return self._reworked.tolist()
+
+    @property
+    def lots(self):
+        return [list(entries) for entries in self._lots]
+
+    @property
+    def shipments(self):
+        return list(self._shipments)
+
+    @property
+    def shipment_count(self):
+        return len(self._shipments)
+
+    @property
+    def lot_count(self):
+        return sum(map(len, self._lots))
 
     def uninterrupted(self):
         """Only plain FIFO work may bypass the shared event calendar.
@@ -242,7 +326,7 @@ class Operations:
             # Parallel completions can be out of order even though the exit is FIFO.
             serial = lane.serial if lane else plant.cycles[i]
             if not lane and i > plant.gate:
-                serial = self.accepted[serial - 1]
+                serial = self._accepted[serial - 1]
             before = len(self.camera.samples)
             self.camera.sample(lane.slot if lane else i, serial, plant.tick)
             if lane and len(self.camera.samples) > before:
@@ -427,7 +511,7 @@ class Operations:
                     self.camera.entries[-1]["lane"] = lane.number
             if not rejected:
                 if self.camera or plant.cells:
-                    self.accepted.append(serial)
+                    self.accept(serial)
                 self.saved += 1
                 plant._log(f"#{serial} 재검사 통과", "normal")
                 return "pass"
@@ -442,7 +526,7 @@ class Operations:
                 self.camera.entries[-1]["lane"] = lane.number
         if not rejected:
             if self.camera or plant.cells:
-                self.accepted.append(plant.inspected)
+                self.accept(plant.inspected)
             return "pass"
         self.failed += 1
         serial = plant.inspected
@@ -458,11 +542,11 @@ class Operations:
 
     def rework(self, plant, serial):
         self.reworking = serial
-        self.reworked.append(serial)
+        self._reworked.append(serial)
         plant._log(f"#{serial} 재작업 시작 · 동일 부품 재검사")
 
     def scrap(self, plant, serial):
-        self.scrapped.append(serial)
+        self._scrapped.append(serial)
         plant.rejected += 1
         plant._log(f"#{serial} 폐기 · 대체 생산", "critical")
 
@@ -523,7 +607,7 @@ class Operations:
             hold=self.hold,
             reworking=self.reworking,
             failed=self.failed,
-            reworked=len(self.reworked),
+            reworked=len(self._reworked),
             rechecks=self.rechecks,
             saved=self.saved,
             on_time=self.on_time,
@@ -548,10 +632,10 @@ class Operations:
                           **({"lane": self.machine[i][1]} if self.sizes[self.machine[i][0]] > 1 else {}))
                      for i, s, p in self.queue],
             receipts=[r.copy() for r in self.receipts],
-            lot_count=sum(map(len, self.lots)),
-            shipment_count=len(self.shipments),
+            lot_count=self.lot_count,
+            shipment_count=self.shipment_count,
             camera_count=len(self.camera.entries) if self.camera else 0,
-            rework_cost=self.cfg["rework_cost"] * len(self.reworked),
+            rework_cost=self.cfg["rework_cost"] * len(self._reworked),
         )
 
     def check_stock(self, plant, index, qty):
@@ -560,74 +644,42 @@ class Operations:
 
     def record_lot(self, index, qty, tick):
         if qty:
-            self.lots[index].append((qty, tick))
+            self._lots[index] = _Movements.record(self._lots[index], qty, tick)
 
     def record_shipment(self, plant, qty):
         # The serial line and in-place rework preserve release order.
-        self.shipments.append((qty, plant.tick))
+        self._shipments = _Movements.record(self._shipments, qty, plant.tick)
 
-    def trace(self, plant):
+    def _lot_rows(self, plant, index):
+        spec = plant.materials[index]
+        offset, unit = 0, spec["per_unit"]
+        for n, (qty, tick) in enumerate(self._lots[index], 1):
+            used = min(qty, max(0, plant.started * unit - offset))
+            yield dict(
+                id=f"M{index + 1}-{n}", index=index, name=spec["name"],
+                qty=qty, used=used, remaining=qty - used, received_at=tick, per_unit=unit,
+                first=offset // unit + 1 if used else None,
+                last=(offset + used - 1) // unit + 1 if used else None,
+            )
+            offset += qty
+
+    def trace(self, plant, *, stream=False):
         """Derive exact FIFO allocations from cumulative component positions.
 
         Lot and shipment spans avoid keeping a Python object per piece per
         machine. A kit may use parts from more than one receipt of a material.
         """
-        lots = []
-        open_lots = [deque() for _ in plant.materials]
-        for index, spec in enumerate(plant.materials):
-            offset, unit = 0, spec["per_unit"]
-            for n, (qty, tick) in enumerate(self.lots[index], 1):
-                used = min(qty, max(0, plant.started * unit - offset))
-                lots.append(
-                    dict(
-                        id=f"M{index + 1}-{n}",
-                        index=index,
-                        name=spec["name"],
-                        qty=qty,
-                        used=used,
-                        remaining=qty - used,
-                        received_at=tick,
-                        per_unit=unit,
-                        first=offset // unit + 1 if used else None,
-                        last=(offset + used - 1) // unit + 1 if used else None,
-                        offset=offset,
-                    )
-                )
-                if used:
-                    open_lots[index].append(lots[-1])
-                offset += qty
-        shipments, bad = [], self.scrapped
-        first, cursor = 1, 0
-        for n, (qty, tick) in enumerate(self.shipments, 1):
-            # Consume the next qty good serials, skipping discarded pieces.
-            while cursor < len(bad) and bad[cursor] == first:
-                cursor += 1
-                first += 1
-            last = first + qty - 1
-            while cursor < len(bad) and bad[cursor] <= last:
-                cursor += 1
-                last += 1
-            inputs = []
-            for lot in self.overlap(open_lots, first, last):
-                unit = lot["per_unit"]
-                start = max((first - 1) * unit, lot["offset"])
-                end = min(last * unit, lot["offset"] + lot["used"])
-                a, b = start // unit + 1, (end - 1) // unit + 1
-                i, j = bisect_left(bad, a), bisect_right(bad, b)
-                count = end - start - (j - i) * unit
-                if j > i and bad[i] == a:
-                    count += start - (a - 1) * unit
-                if j > i and bad[j - 1] == b:
-                    count += b * unit - end
-                if count:
-                    inputs.append(dict(id=lot["id"], qty=count))
-            shipments.append(dict(id=f"F{n}", tick=tick, qty=qty, first=first, last=last, inputs=inputs))
-            first = last + 1
+        lots = (row for i in range(len(plant.materials)) for row in self._lot_rows(plant, i))
+        if not stream or self.lot_count < 256:
+            lots = list(lots)
+        bad = self.scrapped
+        final = plant.started if plant.status == "completed" else None
+        shipments = self._shipment_rows(plant.materials, bad, final)
         stations = []
         for i, spec in enumerate(plant.stations):
             processed = plant.cycles[i]
             scrap = plant.rejected if i == plant.gate else 0
-            rework = len(self.reworked) if i == plant.gate else 0
+            rework = len(self._reworked) if i == plant.gate else 0
             pending = int(bool(self.hold or self.reworking) and i == plant.gate)
             stations.append(
                 dict(
@@ -639,26 +691,70 @@ class Operations:
                     rework=rework,
                 )
             )
-        for lot in lots:
-            del lot["offset"]
         return dict(
             lots=lots,
-            shipments=shipments,
+            shipments=shipments if stream else list(shipments),
             stations=stations,
-            scrap=bad.copy(),
-            reworked=self.reworked.copy(),
+            scrap=bad,
+            reworked=self.reworked,
             **({"camera": self.camera.report()} if self.camera else {}),
         )
 
-    @staticmethod
-    def overlap(open_lots, first, last):
-        # Both FIFO receipts and shipping groups are ordered by serial.
-        # Advance one cursor per material instead of scanning all receipts
-        # again for every delivery.
-        for receipts in open_lots:
-            while receipts and receipts[0]["last"] < first:
-                receipts.popleft()
-            for lot in receipts:
-                if lot["first"] > last:
-                    break
-                yield lot
+    def _spans(self, index):
+        """Half-open component ranges in FIFO receipt order, independent of the LOT export."""
+        end = 0
+        for n, (qty, _) in enumerate(self._lots[index], 1):
+            end += qty
+            yield f"M{index + 1}-{n}", end - qty, end
+
+    def _shipment_rows(self, materials, bad, final):
+        """Yield independent rows, holding just one cursor per material."""
+        open_lots = []
+        for index, spec in enumerate(materials):
+            source = self._spans(index)
+            open_lots.append([spec["per_unit"], source, next(source, None)])
+        first, cursor = 1, 0
+        for n, (qty, tick) in enumerate(self._shipments, 1):
+            while cursor < len(bad) and bad[cursor] == first:
+                cursor += 1
+                first += 1
+            if final and n == len(self._shipments):
+                # The last replacement kit in a closed order necessarily
+                # passed inspection. No later shipment needs the scrap cursor.
+                last = final
+            else:
+                last = first if qty == 1 else first + qty - 1
+                while cursor < len(bad) and bad[cursor] <= last:
+                    cursor += 1
+                    last += 1
+            inputs = []
+            for pos in open_lots:
+                unit, source, lot = pos
+                left, right = (first - 1) * unit, last * unit
+                while lot and lot[2] <= left:
+                    lot = next(source, None)
+                while lot and lot[1] < right:
+                    name, begin, limit = lot
+                    if begin <= left and right <= limit:
+                        # The whole shipment came from one lot of this material.
+                        count = qty * unit
+                    else:
+                        start = max(left, begin)
+                        end = min(right, limit)
+                        count = end - start
+                        if bad:
+                            a, b = start // unit + 1, (end - 1) // unit + 1
+                            i, j = bisect_left(bad, a), bisect_right(bad, b)
+                            count -= (j - i) * unit
+                            if j > i and bad[i] == a:
+                                count += start - (a - 1) * unit
+                            if j > i and bad[j - 1] == b:
+                                count += b * unit - end
+                    if count:
+                        inputs.append(dict(id=name, qty=count))
+                    if limit > right:
+                        break
+                    lot = next(source, None)
+                pos[2] = lot
+            yield dict(id=f"F{n}", tick=tick, qty=qty, first=first, last=last, inputs=inputs)
+            first = last + 1

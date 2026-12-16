@@ -1,6 +1,5 @@
 """Local digital twin. Run with Python 3.10+; no external packages needed."""
 
-import argparse
 import csv
 import gzip
 import hashlib
@@ -9,24 +8,24 @@ import json
 import os
 import sqlite3
 import struct
-import subprocess
+import sys
 import threading
 import time
 import uuid
+from codecs import BOM_UTF8
 from collections import deque
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import islice
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-from zipfile import ZipFile
+import zlib
 
 from engine import Factory, METRICS, STATIONS
-from journal import Journal, ReliableSender
+from journal import Journal, ReliableSender, encode
 from orders import Order, OrderGateway, ReceiptError
 from studio import Studio
 from telemetry import MesClient, Sender
-from vision import inspect_piece
 
 STATIC = Path(__file__).with_name("static")
 ARCHIVE = getattr(__loader__, "archive", None)
@@ -49,12 +48,83 @@ STATUS_NAMES = tuple(STATES)
 STATUS_CODE = {name: i for i, name in enumerate(STATUS_NAMES)}
 # Keep only CSV fields for historical frames, using the original float precision.
 ROW = struct.Struct(f"<{len(SAMPLES)}dB??i")
+_HEADER = struct.Struct("<qq")
+_ROWS_SIZE = ROW.size * len(STATIONS)
+_FRAME = struct.Struct(f"<qq{_ROWS_SIZE}s")
+_EMPTY = bytes(_FRAME.size)
+
+
+class History:
+    """Grow to 600 samples, then overwrite the oldest slot in place.
+
+    Keep the exact SQLite sample layout and double precision. All readers
+    run under the line lock and only materialize the requested time window.
+    """
+
+    __slots__ = ("data", "cursor")
+    maxlen = 600
+
+    def __init__(self, saved=()):
+        self.data = bytearray()
+        self.cursor = 0
+        for tick, produced, rows in saved:
+            if len(rows) != _ROWS_SIZE:
+                raise ValueError("저장된 센서 기록의 크기가 맞지 않습니다.")
+            _FRAME.pack_into(self.data, self._slot(), tick, produced, rows)
+
+    def _slot(self):
+        offset = self.cursor
+        if offset == len(self.data):
+            self.data.extend(_EMPTY)
+        self.cursor = (offset + _FRAME.size) % (_FRAME.size * self.maxlen)
+        return offset
+
+    def record(self, frame):
+        offset = self._slot()
+        _HEADER.pack_into(self.data, offset, frame["tick"], frame["produced"])
+        offset += _HEADER.size
+        for s in frame["stations"]:
+            ROW.pack_into(self.data, offset, s["temp"], s["vibration"], s["noise"],
+                          s["power"], s["score"], STATUS_CODE[s["status"]], s["fault"],
+                          s["running"], -1 if s["eta"] is None else s["eta"])
+            offset += ROW.size
+
+    def latest(self):
+        return _FRAME.unpack_from(self.data, self.cursor - _FRAME.size)
+
+    def recent(self, count):
+        start = self.cursor - min(count, len(self)) * _FRAME.size
+        view = memoryview(self.data)
+        if start < 0:
+            yield from _FRAME.iter_unpack(view[start:])
+            start = 0
+        yield from _FRAME.iter_unpack(view[start:self.cursor])
+
+    def __iter__(self):
+        return self.recent(self.maxlen)
+
+    def __len__(self):
+        return len(self.data) // _FRAME.size
+
+    def __eq__(self, other):
+        if not isinstance(other, History):
+            return NotImplemented
+        return len(self) == len(other) and all(a == b for a, b in zip(self, other))
+
+    def __sizeof__(self):
+        return object.__sizeof__(self) + sys.getsizeof(self.data) + sys.getsizeof(self.cursor)
+
+
+def _csv_stream():
+    # Let the native UTF-8 writer handle rows directly after the Excel BOM.
+    buffer = io.BytesIO()
+    buffer.write(BOM_UTF8)
+    return io.TextIOWrapper(buffer, encoding="utf-8", newline="")
 
 
 def resource(name):
     if ARCHIVE:
-        with ZipFile(ARCHIVE) as package:
-            return package.read(name)
+        return __loader__.get_data(name)
     return (STATIC.parent / name).read_bytes()
 
 
@@ -64,6 +134,47 @@ def asset(filename, compressed, modified):
     if compressed:
         data = gzip.compress(data, compresslevel=6, mtime=0)
     return data, '"' + hashlib.blake2s(data, digest_size=16).hexdigest() + '"'
+
+
+def _write_json_block(value, write):
+    if isinstance(value, dict):
+        write(b"{")
+        for index, (key, child) in enumerate(value.items()):
+            if index:
+                write(b",")
+            write(encode(key).encode() + b":")
+            _write_json_block(child, write)
+        write(b"}")
+    elif isinstance(value, (list, tuple)) or hasattr(value, "__next__"):
+        source = iter(value)
+        write(b"[")
+        first = True
+        while batch := list(islice(source, 256)):
+            if not first:
+                write(b",")
+            write(encode(batch)[1:-1].encode())
+            first = False
+        write(b"]")
+    else:
+        write(encode(value).encode())
+
+
+def encode_report(report, compressed):
+    """Write large report arrays in bounded batches, preserving wire order.
+
+    Keep only the finished (usually compressed) response for Content-Length.
+    Report values are JSON objects, scalars, or arrays of concrete rows.
+    """
+    stream = io.BytesIO()
+    compressor = zlib.compressobj(level=1, wbits=31) if compressed else None
+
+    def write(data):
+        stream.write(compressor.compress(data) if compressor else data)
+
+    _write_json_block(report, write)
+    if compressor:
+        stream.write(compressor.flush())
+    return stream.getvalue()
 
 
 def compact_plant(result):
@@ -107,12 +218,15 @@ class Lab:
         elif send and self.sender:
             self.sender.submit(self.frame)
 
+    def restore_history(self, samples):
+        self.history = History(samples)
+
     def reset(self, order=None):
         self.restored = False
         self.engine = Factory(self.seed)
         self.order = order
         self.run_id = order.run_id if order else uuid.uuid4().hex
-        self.history = deque(maxlen=600)
+        self.history = History()
         self.events = deque(maxlen=50)
         self.trials = {}
         self.paused = False
@@ -162,11 +276,9 @@ class Lab:
                     self.log(STATES[new["status"]], new["status"], new["id"])
                 if old["running"] != new["running"]:
                     self.log("공정 재개" if new["running"] else "공정 대기", "system", new["id"])
-        rows = b"".join(ROW.pack(*(s[k] for k in SAMPLES), STATUS_CODE[s["status"]],
-                                 s["fault"], s["running"], -1 if s["eta"] is None else s["eta"])
-                        for s in self.frame["stations"])
-        self.history.append((self.frame["tick"], self.frame["produced"], rows))
+        self.history.record(self.frame)
         if self.order and prev and self.frame["produced"] > prev["produced"]:
+            from vision import inspect_piece
             piece = inspect_piece(self.frame["produced"], binary=True)
             self.order.record(piece, self.frame["tick"])
             # Older synthetic OK images are exactly reproducible from their index.
@@ -267,9 +379,8 @@ class Lab:
         self.view()
         tick = self.frame["tick"]
         delta = after is not None and 0 < after <= tick and tick - after < 120
-        history = list(islice(reversed(self.history), tick - after if delta else 120))
         series = {sid: [] for sid in STATIONS}
-        for _, _, rows in reversed(history):
+        for _, _, rows in self.history.recent(tick - after if delta else 120):
             for sid, row in zip(STATIONS, ROW.iter_unpack(rows)):
                 series[sid].append(list(row[:len(SAMPLES)]))
         result = dict(**self.frame, run_id=self.run_id, paused=self.paused, speed=self.speed,
@@ -283,7 +394,7 @@ class Lab:
         return result
 
     def inspection_csv(self):
-        stream = io.StringIO(newline="")
+        stream = _csv_stream()
         writer = csv.writer(stream)
         writer.writerow(["run_id", "work_order_no", "index", "tick", "decision", "score", "reason"])
         receipt = self.order.receipt or {}
@@ -291,19 +402,22 @@ class Lab:
             writer.writerow([self.run_id, receipt.get("work_order_no", ""), piece["index"],
                              piece["tick"], "NG" if piece["rejected"] else "OK",
                              piece["score"], piece["reason"]])
-        return stream.getvalue().encode("utf-8-sig")
+        stream.flush()
+        return stream.buffer.getvalue()
 
     def export(self):
-        stream = io.StringIO(newline="")
+        stream = _csv_stream()
         writer = csv.writer(stream)
         writer.writerow(["run_id", "tick", "produced", "equipment_id", *SAMPLES,
                          "status", "injected_fault", "running", "eta_seconds"])
         for tick, produced, rows in self.history:
             for sid, row in zip(STATIONS, ROW.iter_unpack(rows)):
-                *values, status, fault, running, eta = row
-                writer.writerow([self.run_id, tick, produced, sid, *values,
-                                 STATUS_NAMES[status], fault, running, None if eta == -1 else eta])
-        return stream.getvalue().encode("utf-8-sig")
+                temp, vibration, noise, power, score, status, fault, running, eta = row
+                writer.writerow((self.run_id, tick, produced, sid, temp, vibration, noise,
+                                 power, score, STATUS_NAMES[status], fault, running,
+                                 None if eta == -1 else eta))
+        stream.flush()
+        return stream.buffer.getvalue()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -330,9 +444,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, content, mime="application/json", filename="factory-lab.csv", status=200,
               *, revision=None, etag=None, compressed=False):
-        if mime == "application/json":
-            content = json.dumps(content, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
-        if not etag and not mime.startswith("image/") and len(content) >= 1024 and self.accepts_gzip():
+        if mime == "application/json" and not isinstance(content, bytes):
+            content = encode(content).encode()
+        if not compressed and not etag and not mime.startswith("image/") and len(content) >= 1024 and self.accepts_gzip():
             content = gzip.compress(content, compresslevel=1)
             compressed = True
         if etag and self.headers.get("If-None-Match") == etag:
@@ -432,6 +546,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(result, "text/csv", "inspection.csv")
             else:
                 if result is None:
+                    from vision import inspect_piece
                     result = inspect_piece(piece["index"], binary=True)["image"]
                 self.reply(result, "image/png")
         else:
@@ -455,8 +570,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(execute(command))
             if self.path == "/api/replay":
                 from replay import execute
-                return self.reply(execute(command))
+                result = execute(command, stream=True)
+                if not isinstance(result["events"], list):
+                    compressed = self.accepts_gzip()
+                    return self.reply(encode_report(result, compressed), compressed=compressed)
+                return self.reply(result)
             if studio:
+                if command.get("action") == "trace":
+                    compressed = self.accepts_gzip()
+                    result = self.studio().control(command, encode_trace=lambda data: encode_report(data, compressed))
+                    return self.reply(result, compressed=compressed and isinstance(result, bytes))
                 result = self.studio().control(command)
                 if command["action"] == "advance" and command.get("compact") is True:
                     compact_plant(result)
@@ -536,6 +659,7 @@ def default_storage(port, client):
 
 
 def main():
+    import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--seed", type=int, default=42)
@@ -546,6 +670,7 @@ def main():
     parser.add_argument("--start-mes", action="store_true", help="Build and start the isolated Docker lab")
     args = parser.parse_args()
     if args.start_mes:
+        import subprocess
         if ARCHIVE:
             parser.error("Use the source checkout for --start-mes or connect to a running lab with --mes.")
         if args.mes:

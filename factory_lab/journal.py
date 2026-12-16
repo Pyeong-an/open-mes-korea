@@ -89,13 +89,25 @@ class Journal:
             db.execute("INSERT OR REPLACE INTO meta VALUES ('studio',?)",
                        (encode([studio.run_id, fingerprint(studio.plant)]),))
 
-    def read_studio(self):
+    def read_studio(self, apply=None):
         with self.lock:
             row = self.db.execute("SELECT value FROM meta WHERE name='studio'").fetchone()
             if row is None:
                 return None
-            actions = [dict(action=action, **json.loads(data)) for action, data in
-                       self.db.execute("SELECT action,data FROM commands ORDER BY seq")]
+            # Keep the inspectable list API for diagnostics. During normal
+            # recovery, replay each command immediately, in transaction order.
+            actions = []
+            consume = apply if apply is not None else actions.append
+            cursor = self.db.execute("SELECT action,data FROM commands ORDER BY seq")
+            previous = None
+            while batch := cursor.fetchmany(64):
+                for action, data in batch:
+                    # Scans of identical barcodes and repeated time steps are
+                    # common. These two commands contain scalar fields only.
+                    if previous != (action, data):
+                        command = dict(action=action, **json.loads(data))
+                        previous = (action, data) if action in ("receive", "advance") else None
+                    consume(command.copy() if previous else command)
             return (*json.loads(row[0]), actions)
 
     def save_line(self, lab, send=False):
@@ -126,7 +138,7 @@ class Journal:
                 db.execute("DELETE FROM totals WHERE run != ? AND run NOT IN (SELECT run FROM outbox)",
                            (lab.run_id,))
             db.execute("INSERT OR REPLACE INTO line VALUES(1,?,?)", (encode(state),rng))
-            db.execute("INSERT OR REPLACE INTO samples VALUES(?,?,?)",lab.history[-1])
+            db.execute("INSERT OR REPLACE INTO samples VALUES(?,?,?)",lab.history.latest())
             db.execute("DELETE FROM samples WHERE tick<=?", (tick-600,))
             if send:
                 if db.execute("SELECT count(*) FROM outbox").fetchone()[0] >= MAX_FRAMES:
@@ -142,7 +154,7 @@ class Journal:
             if not row:
                 return False
             state = json.loads(row[0])
-            lab.history = deque(self.db.execute("SELECT * FROM samples ORDER BY tick"), maxlen=600)
+            lab.restore_history(self.db.execute("SELECT * FROM samples ORDER BY tick"))
         lab.seed = state["seed"]
         lab.engine = f = Factory(lab.seed)
         lab.run_id = state["run"]

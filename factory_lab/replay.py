@@ -1,6 +1,5 @@
 """Read DASCEN-LF event logs. Public downloads are an explicit CLI operation only."""
 
-import argparse
 from collections import Counter
 import csv
 from datetime import datetime, timezone
@@ -8,7 +7,12 @@ from hashlib import sha256
 import io
 from pathlib import Path
 import re
-from urllib.request import urlopen
+
+
+def urlopen(*args, **kwargs):
+    """Load the optional HTTP client only for an explicit CLI download."""
+    from urllib.request import urlopen as open_url
+    return open_url(*args, **kwargs)
 
 # Patrick Jordan et al., iwb/TUM, DASCEN-LF, CC BY 4.0. See REPLAY.md.
 REVISION = "ab8f9fec35f3c210fcc248829944074b046dbe32"
@@ -25,6 +29,7 @@ FIELDS = "fauf,materialnummer,menge,arbeitsstation,eventtyp,zustand,zeitstempel,
     ","
 )
 KINDS = ("Generation", "Entry", "Exit")
+QUANTITY = re.compile("[0-9]{1,8}")
 STAMP = re.compile(
     r"(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d)(?:\.(\d{1,6}))?(Z|[+-]\d\d(?::\d\d)?)"
 )
@@ -68,23 +73,25 @@ def sample():
     return "\n".join(rows)
 
 
-def parse(text):
+def parse(text, *, stream=False):
     if (
         not isinstance(text, str)
         or len(text) > MAX_BYTES
-        or len(text.encode()) > MAX_BYTES
+        or len(raw := text.encode()) > MAX_BYTES
     ):
         raise ValueError("UTF-8 CSV 파일은 640 KiB 이하로 선택하세요.")
-    reader = csv.reader(
-        io.StringIO(text.removeprefix("\ufeff"), newline=""), strict=True
-    )
+    # Decode one line at a time; StringIO keeps a wide copy of the entire file.
+    reader = csv.reader(io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8-sig", newline=""),
+                        strict=True)
     if next(reader, []) != FIELDS:
         raise ValueError("DASCEN-LF 원본 CSV의 열 이름과 순서를 확인하세요.")
-    digest = sha256(text.encode()).hexdigest()
+    digest = sha256(raw).hexdigest()
     scenario = next(
         (name for name, expected in SCENARIOS.items() if digest == expected), None
     )
     rows, seen = [], set()
+    names = {}
+    share = names.setdefault
     previous = None
     for line in reader:
         if not line:
@@ -95,10 +102,10 @@ def parse(text):
             len(v) > 128 or not v.isprintable() for v in line
         ):
             raise ValueError(f"{reader.line_num}행의 열 수와 문자열을 확인하세요.")
-        order, part, qty, station, kind, _, raw_time, tag = line
+        order, part, qty, station, kind, status, raw_time, tag = line
         if (
-            not all(v.strip() for v in (order, part, station, tag))
-            or not re.fullmatch("[0-9]{1,8}", qty)
+            not (order.strip() and part.strip() and station.strip() and tag.strip())
+            or not QUANTITY.fullmatch(qty)
             or kind not in KINDS
         ):
             raise ValueError(
@@ -110,6 +117,11 @@ def parse(text):
             raise ValueError(
                 f"{reader.line_num}행에 시간대를 포함한 시각이 필요합니다."
             ) from exc
+        # Share repeated labels within this request only. Preserve all eight
+        # original fields (including status and quantity spelling) for duplicate checks.
+        identity = (share(order, order), share(part, part), share(qty, qty),
+                    share(station, station), share(kind, kind), share(status, status),
+                    raw_time, share(tag, tag))
         flags = []
         if previous and at < previous:
             flags.append("reversed")
@@ -120,61 +132,62 @@ def parse(text):
             flags.append("unexpected")
         if int(qty) == 0:
             flags.append("zero")
-        identity = tuple(line)
         if identity in seen:
             flags.append("duplicate")
-        seen.add(identity)
-        rows.append(
-            dict(
-                source=reader.line_num,
-                order=order,
-                part=part,
-                station=station,
-                kind=kind,
-                tag=tag,
-                qty=int(qty),
-                at=at,
-                timestamp=raw_time,
-                flags=flags,
-            )
-        )
+        else:
+            seen.add(identity)
+        rows.append((at, reader.line_num, identity, flags))
     if not rows:
         raise ValueError("재생할 기록이 없습니다.")
-    rows.sort(key=lambda row: row["at"])  # Stable for simultaneous observations.
-    start = rows[0]["at"]
+    del seen, share, names, reader, raw
+    rows.sort(key=lambda row: row[0])  # Preserve source order on equal timestamps.
+    start = rows[0][0]
     opened = {}
-    for row in rows:
-        elapsed = row.pop("at") - start
-        row["ms"] = (
-            elapsed.days * 86400 + elapsed.seconds
-        ) * 1000 + elapsed.microseconds / 1000
-        # Generation may represent a new component, not necessarily a station entry.
-        # Flag suspicious observations without removing or fabricating any events.
-        if "duplicate" in row["flags"]:
+    for _, _, fields, flags in rows:
+        if "duplicate" in flags:
             continue
-        key = (row["order"], row["part"], row["tag"], row["station"])
-        if row["kind"] == "Entry":
+        order, part, _, station, kind, _, _, tag = fields
+        if kind == "Entry":
+            key = order, part, tag, station
             if key in opened:
-                row["flags"].append("repeat")
+                flags.append("repeat")
             else:
-                opened[key] = row
-        elif row["kind"] == "Exit":
-            if opened.pop(key, None) is None:
-                row["flags"].append("noEntry")
-    for row in opened.values():
-        row["flags"].append("noExit")
+                opened[key] = flags
+        elif kind == "Exit" and opened.pop((order, part, tag, station), None) is None:
+            flags.append("noEntry")
+    for flags in opened.values():
+        flags.append("noExit")
+    del opened
     summary = dict(
         rows=len(rows),
-        duration_ms=rows[-1]["ms"],
-        orders=len({r["order"] for r in rows}),
-        events=dict(Counter(r["kind"] for r in rows)),
-        flags=dict(Counter(f for r in rows for f in r["flags"])),
-        review=sum(bool(r["flags"]) for r in rows),
+        duration_ms=_ms(rows[-1][0] - start),
+        orders=len({fields[0] for _, _, fields, _ in rows}),
+        events=dict(Counter(fields[4] for _, _, fields, _ in rows)),
+        flags=dict(Counter(f for _, _, _, flags in rows for f in flags)),
+        review=sum(bool(flags) for _, _, _, flags in rows),
     )
-    return dict(summary=summary, events=rows, scenario=scenario)
+    if stream and len(rows) >= 256:
+        events = (_event(row, start) for row in rows)
+    else:
+        # Replace the sort records, instead of retaining a second full list.
+        for i, row in enumerate(rows):
+            rows[i] = _event(row, start)
+        events = rows
+    return dict(summary=summary, events=events, scenario=scenario)
 
 
-def execute(command):
+def _ms(elapsed):
+    return (elapsed.days * 86400 + elapsed.seconds) * 1000 + elapsed.microseconds / 1000
+
+
+def _event(row, start):
+    at, source, fields, flags = row
+    order, part, qty, station, kind, _, raw_time, tag = fields
+    return dict(source=source, order=order, part=part, station=station, kind=kind,
+                tag=tag, qty=int(qty), timestamp=raw_time, flags=flags, ms=_ms(at - start))
+
+
+def execute(command, *, stream=False):
     if not isinstance(command, dict) or command.get("action") not in (
         "sample",
         "parse",
@@ -182,7 +195,7 @@ def execute(command):
         raise ValueError("재생 요청을 확인하세요.")
     demo = command["action"] == "sample"
     try:
-        return dict(parse(sample() if demo else command.get("csv")), synthetic=demo)
+        return dict(parse(sample() if demo else command.get("csv"), stream=stream), synthetic=demo)
     except (csv.Error, UnicodeError) as exc:
         raise ValueError("CSV 형식이나 문자 인코딩을 확인하세요.") from exc
 
@@ -218,6 +231,8 @@ def fetch(folder):
 
 
 if __name__ == "__main__":
+    import argparse
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--download", required=True, type=Path, help="Directory outside your checkout"
