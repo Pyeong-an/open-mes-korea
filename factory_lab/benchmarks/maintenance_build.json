@@ -1,0 +1,922 @@
+{
+  "base": "4ec1393",
+  "runtime": "404e658",
+  "baseline_bytes": 131631,
+  "compact_bytes": 158194,
+  "stdlib_bytes": 170174,
+  "old_then_new": {
+    "runs": 32,
+    "python": "3.12.10",
+    "alternate": true,
+    "results": {
+      "washer_10000": {
+        "ms": 21.7477,
+        "cpu_total_ms": 687.5,
+        "sha256": "6c4cc6d7bc016d19b75ffc5b8f54a67a032b8740dc49564a18ebf1d1e40a3af1",
+        "before_ms": 22.2429,
+        "before_cpu_total_ms": 671.88
+      },
+      "press_150s_1000": {
+        "ms": 2.2299,
+        "cpu_total_ms": 62.5,
+        "sha256": "408ed9473bc51538f72dd8b53b9b3ddbc80d7d0d3913f0aab67e39206b08f176",
+        "before_ms": 2.2387,
+        "before_cpu_total_ms": 62.5
+      },
+      "shared_vehicle_800": {
+        "ms": 18.426,
+        "cpu_total_ms": 562.5,
+        "sha256": "0020bcefb3885f0eb3836c842c85d48ebd4a1d4e59737441877a51da240d27e2",
+        "before_ms": 18.243,
+        "before_cpu_total_ms": 562.5
+      },
+      "parallel_1200": {
+        "ms": 3.8965,
+        "cpu_total_ms": 93.75,
+        "sha256": "8be2c31aa6b65d451edf2a5046cf48927145541cf7698a066c3b17fb8ca590bc",
+        "before_ms": 4.0571,
+        "before_cpu_total_ms": 62.5
+      },
+      "camera_100": {
+        "ms": 139.0674,
+        "cpu_total_ms": 4328.12,
+        "sha256": "b02afec19dd525f98204ff2c3653cc7a5f7352465a40e7f3bdceb06482f60c05",
+        "before_ms": 138.8049,
+        "before_cpu_total_ms": 4203.12
+      },
+      "stockout_year": {
+        "ms": 0.088,
+        "cpu_total_ms": 0.0,
+        "sha256": "8bbf99afa43893ffcad41c322145301d05afc6cf3a56d27734c929b6fa2706a9",
+        "before_ms": 0.0893,
+        "before_cpu_total_ms": 0.0
+      },
+      "schedule_6": {
+        "ms": 24.4167,
+        "cpu_total_ms": 687.5,
+        "sha256": "5c9ec0f6f0b18567721ff78236dbf5c4781bb2ef35b58d4737ec6d72a439d351",
+        "before_ms": 24.4098,
+        "before_cpu_total_ms": 671.88
+      },
+      "layouts_1000": {
+        "ms": 52.3922,
+        "cpu_total_ms": 1640.62,
+        "sha256": "6ccff88caf4bd7657c5d0828781a8681b030b30b53423cbcfcbec48aabd7f649",
+        "before_ms": 52.323,
+        "before_cpu_total_ms": 1703.12
+      },
+      "sensors_1200": {
+        "ms": 69.5604,
+        "cpu_total_ms": 2234.38,
+        "sha256": "9fe215ca97a2e7c9428771d606ad87814408a44e7a974303a3294dc226b1c132",
+        "before_ms": 69.9098,
+        "before_cpu_total_ms": 2046.88
+      },
+      "inspection_103": {
+        "ms": 397.4085,
+        "cpu_total_ms": 11890.62,
+        "sha256": "c5ce91df287a67c2646896d4f23cc8041b7cbf2c9922531ad132f73f8d5ecd53",
+        "before_ms": 392.0495,
+        "before_cpu_total_ms": 11968.75
+      }
+    }
+  },
+  "new_then_old": {
+    "runs": 32,
+    "python": "3.12.10",
+    "alternate": true,
+    "results": {
+      "washer_10000": {
+        "ms": 25.6486,
+        "cpu_total_ms": 750.0,
+        "sha256": "6c4cc6d7bc016d19b75ffc5b8f54a67a032b8740dc49564a18ebf1d1e40a3af1",
+        "before_ms": 24.3118,
+        "before_cpu_total_ms": 734.38
+      },
+      "press_150s_1000": {
+        "ms": 2.3477,
+        "cpu_total_ms": 46.88,
+        "sha256": "408ed9473bc51538f72dd8b53b9b3ddbc80d7d0d3913f0aab67e39206b08f176",
+        "before_ms": 2.3041,
+        "before_cpu_total_ms": 78.12
+      },
+      "shared_vehicle_800": {
+        "ms": 18.3502,
+        "cpu_total_ms": 531.25,
+        "sha256": "0020bcefb3885f0eb3836c842c85d48ebd4a1d4e59737441877a51da240d27e2",
+        "before_ms": 18.166,
+        "before_cpu_total_ms": 609.38
+      },
+      "parallel_1200": {
+        "ms": 4.0336,
+        "cpu_total_ms": 125.0,
+        "sha256": "8be2c31aa6b65d451edf2a5046cf48927145541cf7698a066c3b17fb8ca590bc",
+        "before_ms": 4.2134,
+        "before_cpu_total_ms": 93.75
+      },
+      "camera_100": {
+        "ms": 139.7426,
+        "cpu_total_ms": 4421.88,
+        "sha256": "b02afec19dd525f98204ff2c3653cc7a5f7352465a40e7f3bdceb06482f60c05",
+        "before_ms": 139.4438,
+        "before_cpu_total_ms": 4515.62
+      },
+      "stockout_year": {
+        "ms": 0.1036,
+        "cpu_total_ms": 0.0,
+        "sha256": "8bbf99afa43893ffcad41c322145301d05afc6cf3a56d27734c929b6fa2706a9",
+        "before_ms": 0.0974,
+        "before_cpu_total_ms": 0.0
+      },
+      "schedule_6": {
+        "ms": 25.6181,
+        "cpu_total_ms": 765.62,
+        "sha256": "5c9ec0f6f0b18567721ff78236dbf5c4781bb2ef35b58d4737ec6d72a439d351",
+        "before_ms": 25.2358,
+        "before_cpu_total_ms": 781.25
+      },
+      "layouts_1000": {
+        "ms": 51.5628,
+        "cpu_total_ms": 1671.88,
+        "sha256": "6ccff88caf4bd7657c5d0828781a8681b030b30b53423cbcfcbec48aabd7f649",
+        "before_ms": 52.5868,
+        "before_cpu_total_ms": 1734.38
+      },
+      "sensors_1200": {
+        "ms": 69.284,
+        "cpu_total_ms": 2203.12,
+        "sha256": "9fe215ca97a2e7c9428771d606ad87814408a44e7a974303a3294dc226b1c132",
+        "before_ms": 72.0511,
+        "before_cpu_total_ms": 2296.88
+      },
+      "inspection_103": {
+        "ms": 395.5025,
+        "cpu_total_ms": 11921.88,
+        "sha256": "c5ce91df287a67c2646896d4f23cc8041b7cbf2c9922531ad132f73f8d5ecd53",
+        "before_ms": 385.3589,
+        "before_cpu_total_ms": 11937.5
+      }
+    }
+  },
+  "windows": {
+    "runs": 7,
+    "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+    "archives": {
+      "baseline": "0bbda5534a56ed4a59a6efafbc12dc65b1beb0f34b2030321986a4a1594434db",
+      "current": "f26c3b77cd8303864a9e8011a7620198bf92682164c9a2a024b969bfddde7ffd"
+    },
+    "bytes": {
+      "baseline": [
+        {
+          "ready": {
+            "WorkingSet64": 28372992,
+            "PeakWorkingSet64": 28372992,
+            "PrivateMemorySize64": 16396288
+          },
+          "studio": {
+            "WorkingSet64": 28860416,
+            "PeakWorkingSet64": 28884992,
+            "PrivateMemorySize64": 16670720
+          },
+          "production": {
+            "WorkingSet64": 29327360,
+            "PeakWorkingSet64": 29351936,
+            "PrivateMemorySize64": 17465344
+          },
+          "trace_10000": {
+            "WorkingSet64": 29368320,
+            "PeakWorkingSet64": 29966336,
+            "PrivateMemorySize64": 17833984
+          },
+          "replay_6000": {
+            "WorkingSet64": 32665600,
+            "PeakWorkingSet64": 33525760,
+            "PrivateMemorySize64": 21209088
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28839936,
+            "PeakWorkingSet64": 28839936,
+            "PrivateMemorySize64": 17219584
+          },
+          "studio": {
+            "WorkingSet64": 29200384,
+            "PeakWorkingSet64": 29224960,
+            "PrivateMemorySize64": 17805312
+          },
+          "production": {
+            "WorkingSet64": 29384704,
+            "PeakWorkingSet64": 29409280,
+            "PrivateMemorySize64": 17805312
+          },
+          "trace_10000": {
+            "WorkingSet64": 29511680,
+            "PeakWorkingSet64": 30289920,
+            "PrivateMemorySize64": 18313216
+          },
+          "replay_6000": {
+            "WorkingSet64": 32567296,
+            "PeakWorkingSet64": 33415168,
+            "PrivateMemorySize64": 21151744
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28811264,
+            "PeakWorkingSet64": 28811264,
+            "PrivateMemorySize64": 17125376
+          },
+          "studio": {
+            "WorkingSet64": 29241344,
+            "PeakWorkingSet64": 29265920,
+            "PrivateMemorySize64": 17412096
+          },
+          "production": {
+            "WorkingSet64": 29589504,
+            "PeakWorkingSet64": 29614080,
+            "PrivateMemorySize64": 17674240
+          },
+          "trace_10000": {
+            "WorkingSet64": 29741056,
+            "PeakWorkingSet64": 30298112,
+            "PrivateMemorySize64": 19079168
+          },
+          "replay_6000": {
+            "WorkingSet64": 32403456,
+            "PeakWorkingSet64": 33480704,
+            "PrivateMemorySize64": 20946944
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28860416,
+            "PeakWorkingSet64": 28860416,
+            "PrivateMemorySize64": 17313792
+          },
+          "studio": {
+            "WorkingSet64": 29429760,
+            "PeakWorkingSet64": 29454336,
+            "PrivateMemorySize64": 17854464
+          },
+          "production": {
+            "WorkingSet64": 29597696,
+            "PeakWorkingSet64": 29622272,
+            "PrivateMemorySize64": 17854464
+          },
+          "trace_10000": {
+            "WorkingSet64": 30253056,
+            "PeakWorkingSet64": 30277632,
+            "PrivateMemorySize64": 19267584
+          },
+          "replay_6000": {
+            "WorkingSet64": 32608256,
+            "PeakWorkingSet64": 33775616,
+            "PrivateMemorySize64": 21233664
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28733440,
+            "PeakWorkingSet64": 28733440,
+            "PrivateMemorySize64": 17010688
+          },
+          "studio": {
+            "WorkingSet64": 29200384,
+            "PeakWorkingSet64": 29224960,
+            "PrivateMemorySize64": 17563648
+          },
+          "production": {
+            "WorkingSet64": 29671424,
+            "PeakWorkingSet64": 29696000,
+            "PrivateMemorySize64": 18370560
+          },
+          "trace_10000": {
+            "WorkingSet64": 29691904,
+            "PeakWorkingSet64": 30212096,
+            "PrivateMemorySize64": 18341888
+          },
+          "replay_6000": {
+            "WorkingSet64": 32604160,
+            "PeakWorkingSet64": 33853440,
+            "PrivateMemorySize64": 21069824
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28667904,
+            "PeakWorkingSet64": 28667904,
+            "PrivateMemorySize64": 17055744
+          },
+          "studio": {
+            "WorkingSet64": 29134848,
+            "PeakWorkingSet64": 29159424,
+            "PrivateMemorySize64": 17338368
+          },
+          "production": {
+            "WorkingSet64": 29413376,
+            "PeakWorkingSet64": 29437952,
+            "PrivateMemorySize64": 17870848
+          },
+          "trace_10000": {
+            "WorkingSet64": 29609984,
+            "PeakWorkingSet64": 30154752,
+            "PrivateMemorySize64": 18321408
+          },
+          "replay_6000": {
+            "WorkingSet64": 31813632,
+            "PeakWorkingSet64": 32784384,
+            "PrivateMemorySize64": 20459520
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28790784,
+            "PeakWorkingSet64": 28790784,
+            "PrivateMemorySize64": 17215488
+          },
+          "studio": {
+            "WorkingSet64": 29257728,
+            "PeakWorkingSet64": 29282304,
+            "PrivateMemorySize64": 17498112
+          },
+          "production": {
+            "WorkingSet64": 29503488,
+            "PeakWorkingSet64": 29528064,
+            "PrivateMemorySize64": 17760256
+          },
+          "trace_10000": {
+            "WorkingSet64": 29667328,
+            "PeakWorkingSet64": 30363648,
+            "PrivateMemorySize64": 18399232
+          },
+          "replay_6000": {
+            "WorkingSet64": 32612352,
+            "PeakWorkingSet64": 33718272,
+            "PrivateMemorySize64": 21700608
+          }
+        }
+      ],
+      "current": [
+        {
+          "ready": {
+            "WorkingSet64": 28905472,
+            "PeakWorkingSet64": 28905472,
+            "PrivateMemorySize64": 17481728
+          },
+          "studio": {
+            "WorkingSet64": 29327360,
+            "PeakWorkingSet64": 29351936,
+            "PrivateMemorySize64": 17502208
+          },
+          "production": {
+            "WorkingSet64": 29487104,
+            "PeakWorkingSet64": 29511680,
+            "PrivateMemorySize64": 17768448
+          },
+          "trace_10000": {
+            "WorkingSet64": 29483008,
+            "PeakWorkingSet64": 30183424,
+            "PrivateMemorySize64": 18030592
+          },
+          "replay_6000": {
+            "WorkingSet64": 32415744,
+            "PeakWorkingSet64": 33452032,
+            "PrivateMemorySize64": 20889600
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28827648,
+            "PeakWorkingSet64": 28827648,
+            "PrivateMemorySize64": 17526784
+          },
+          "studio": {
+            "WorkingSet64": 29278208,
+            "PeakWorkingSet64": 29302784,
+            "PrivateMemorySize64": 17551360
+          },
+          "production": {
+            "WorkingSet64": 29364224,
+            "PeakWorkingSet64": 29388800,
+            "PrivateMemorySize64": 17551360
+          },
+          "trace_10000": {
+            "WorkingSet64": 29433856,
+            "PeakWorkingSet64": 30019584,
+            "PrivateMemorySize64": 18042880
+          },
+          "replay_6000": {
+            "WorkingSet64": 32329728,
+            "PeakWorkingSet64": 33353728,
+            "PrivateMemorySize64": 21598208
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28557312,
+            "PeakWorkingSet64": 28594176,
+            "PrivateMemorySize64": 17047552
+          },
+          "studio": {
+            "WorkingSet64": 29032448,
+            "PeakWorkingSet64": 29057024,
+            "PrivateMemorySize64": 17334272
+          },
+          "production": {
+            "WorkingSet64": 29286400,
+            "PeakWorkingSet64": 29310976,
+            "PrivateMemorySize64": 17666048
+          },
+          "trace_10000": {
+            "WorkingSet64": 30015488,
+            "PeakWorkingSet64": 30040064,
+            "PrivateMemorySize64": 19247104
+          },
+          "replay_6000": {
+            "WorkingSet64": 32382976,
+            "PeakWorkingSet64": 33349632,
+            "PrivateMemorySize64": 21258240
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 29106176,
+            "PeakWorkingSet64": 29106176,
+            "PrivateMemorySize64": 17215488
+          },
+          "studio": {
+            "WorkingSet64": 29544448,
+            "PeakWorkingSet64": 29569024,
+            "PrivateMemorySize64": 17498112
+          },
+          "production": {
+            "WorkingSet64": 29822976,
+            "PeakWorkingSet64": 29847552,
+            "PrivateMemorySize64": 17829888
+          },
+          "trace_10000": {
+            "WorkingSet64": 30474240,
+            "PeakWorkingSet64": 30498816,
+            "PrivateMemorySize64": 19415040
+          },
+          "replay_6000": {
+            "WorkingSet64": 32460800,
+            "PeakWorkingSet64": 33628160,
+            "PrivateMemorySize64": 21368832
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28667904,
+            "PeakWorkingSet64": 28667904,
+            "PrivateMemorySize64": 16695296
+          },
+          "studio": {
+            "WorkingSet64": 29081600,
+            "PeakWorkingSet64": 29106176,
+            "PrivateMemorySize64": 16977920
+          },
+          "production": {
+            "WorkingSet64": 29409280,
+            "PeakWorkingSet64": 29433856,
+            "PrivateMemorySize64": 17281024
+          },
+          "trace_10000": {
+            "WorkingSet64": 29356032,
+            "PeakWorkingSet64": 29954048,
+            "PrivateMemorySize64": 17723392
+          },
+          "replay_6000": {
+            "WorkingSet64": 32272384,
+            "PeakWorkingSet64": 33374208,
+            "PrivateMemorySize64": 20856832
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28917760,
+            "PeakWorkingSet64": 28917760,
+            "PrivateMemorySize64": 17293312
+          },
+          "studio": {
+            "WorkingSet64": 29249536,
+            "PeakWorkingSet64": 29274112,
+            "PrivateMemorySize64": 17440768
+          },
+          "production": {
+            "WorkingSet64": 29532160,
+            "PeakWorkingSet64": 29556736,
+            "PrivateMemorySize64": 17797120
+          },
+          "trace_10000": {
+            "WorkingSet64": 29679616,
+            "PeakWorkingSet64": 30273536,
+            "PrivateMemorySize64": 18907136
+          },
+          "replay_6000": {
+            "WorkingSet64": 32276480,
+            "PeakWorkingSet64": 33316864,
+            "PrivateMemorySize64": 20639744
+          }
+        },
+        {
+          "ready": {
+            "WorkingSet64": 28712960,
+            "PeakWorkingSet64": 28712960,
+            "PrivateMemorySize64": 16990208
+          },
+          "studio": {
+            "WorkingSet64": 29085696,
+            "PeakWorkingSet64": 29110272,
+            "PrivateMemorySize64": 17010688
+          },
+          "production": {
+            "WorkingSet64": 29388800,
+            "PeakWorkingSet64": 29413376,
+            "PrivateMemorySize64": 17813504
+          },
+          "trace_10000": {
+            "WorkingSet64": 29462528,
+            "PeakWorkingSet64": 30117888,
+            "PrivateMemorySize64": 18014208
+          },
+          "replay_6000": {
+            "WorkingSet64": 32526336,
+            "PeakWorkingSet64": 33505280,
+            "PrivateMemorySize64": 21618688
+          }
+        }
+      ]
+    },
+    "medians": {
+      "baseline": {
+        "ready": {
+          "WorkingSet64": 28790784,
+          "PeakWorkingSet64": 28790784,
+          "PrivateMemorySize64": 17125376
+        },
+        "studio": {
+          "WorkingSet64": 29200384,
+          "PeakWorkingSet64": 29224960,
+          "PrivateMemorySize64": 17498112
+        },
+        "production": {
+          "WorkingSet64": 29503488,
+          "PeakWorkingSet64": 29528064,
+          "PrivateMemorySize64": 17805312
+        },
+        "trace_10000": {
+          "WorkingSet64": 29667328,
+          "PeakWorkingSet64": 30277632,
+          "PrivateMemorySize64": 18341888
+        },
+        "replay_6000": {
+          "WorkingSet64": 32604160,
+          "PeakWorkingSet64": 33525760,
+          "PrivateMemorySize64": 21151744
+        }
+      },
+      "current": {
+        "ready": {
+          "WorkingSet64": 28827648,
+          "PeakWorkingSet64": 28827648,
+          "PrivateMemorySize64": 17215488
+        },
+        "studio": {
+          "WorkingSet64": 29249536,
+          "PeakWorkingSet64": 29274112,
+          "PrivateMemorySize64": 17440768
+        },
+        "production": {
+          "WorkingSet64": 29409280,
+          "PeakWorkingSet64": 29433856,
+          "PrivateMemorySize64": 17768448
+        },
+        "trace_10000": {
+          "WorkingSet64": 29483008,
+          "PeakWorkingSet64": 30117888,
+          "PrivateMemorySize64": 18042880
+        },
+        "replay_6000": {
+          "WorkingSet64": 32382976,
+          "PeakWorkingSet64": 33374208,
+          "PrivateMemorySize64": 21258240
+        }
+      }
+    },
+    "verified": {
+      "assets": 12,
+      "advances": 32,
+      "tick": 113498,
+      "trace_sha256": "5fb4fb16ae37fb471d3c7550e5cc4f6de8077e8a6a0705d2f2bd85e502aa4eff",
+      "replay_sha256": "fa2148f0b58204510848aba602b03dedf6026307b6fa902da62b81b7c25bc5e1"
+    }
+  },
+  "memory_initial": {
+    "python": "3.12.10",
+    "runs": 11,
+    "results": {
+      "server_import": {
+        "live": 4441218,
+        "peak": 6867638,
+        "before_live": 4424076,
+        "before_peak": 6850659
+      },
+      "sensor_profiles": {
+        "live": 270522,
+        "peak": 343238,
+        "ms": 20.8959,
+        "sha256": "f09e7a41b565e44d032fd1b135854283d33644f989f3f38c00c65bef5c0a7d17",
+        "before_live": 270522,
+        "before_peak": 343238,
+        "before_ms": 22.2242
+      },
+      "line_600": {
+        "live": 122198,
+        "peak": 136970,
+        "ms": 49.9008,
+        "sha256": "bcb387ccae821ddbf1c6220c43e67244dd19b76e3b72c71bb5cd2b61f7ff390e",
+        "before_live": 122198,
+        "before_peak": 136970,
+        "before_ms": 36.9486
+      },
+      "sensor_csv": {
+        "live": 175052,
+        "peak": 341237,
+        "ms": 4.27,
+        "sha256": "bcb387ccae821ddbf1c6220c43e67244dd19b76e3b72c71bb5cd2b61f7ff390e",
+        "before_live": 175052,
+        "before_peak": 341237,
+        "before_ms": 3.6312
+      },
+      "parallel_10000": {
+        "live": 55912,
+        "peak": 86502,
+        "ms": 134.2234,
+        "sha256": "c5776005589d1cc0d16ba4613e607c1bf976a00d0c1483985d3aa7d2ca421aea",
+        "before_live": 55912,
+        "before_peak": 86502,
+        "before_ms": 47.4578
+      },
+      "restore_3000": {
+        "live": 39629,
+        "peak": 96028,
+        "ms": 40.3356,
+        "sha256": "5f9f25f14462ad6ca7a499fcb4849896f135d230fd2907210e902b8223aba105",
+        "before_live": 39629,
+        "before_peak": 96028,
+        "before_ms": 15.147
+      },
+      "restore_receipts_3000": {
+        "live": 73017,
+        "peak": 124638,
+        "ms": 15.9927,
+        "sha256": "a7c79f66767d76291452a66729188fc98113e08957720c79564ba6fa9dafdd9b",
+        "before_live": 73009,
+        "before_peak": 124630,
+        "before_ms": 10.0195
+      },
+      "parse_6000": {
+        "live": 2886639,
+        "peak": 3490962,
+        "ms": 45.3722,
+        "sha256": "9b210795b26cde507ab7a7c12269d9f06f0ff82dde7b9e9e8146f10bff049fc2",
+        "before_live": 2886639,
+        "before_peak": 3490962,
+        "before_ms": 29.3968
+      },
+      "replay_http_6000": {
+        "live": 119661,
+        "peak": 3492684,
+        "ms": 62.2182,
+        "sha256": "221ea08f93a163d05ea904ab26f9730ee2f828730309652e0f8db465ca031b57",
+        "before_live": 119661,
+        "before_peak": 3492684,
+        "before_ms": 42.0814
+      },
+      "trace_http_10000": {
+        "live": 131841,
+        "peak": 954697,
+        "ms": 33.1422,
+        "sha256": "fd4ec3be08cce79f8bb1d037ab0624055d6a821d3aecc2ec614a964cbe1bda1a",
+        "before_live": 131841,
+        "before_peak": 954697,
+        "before_ms": 27.8103
+      },
+      "lots_http_10000": {
+        "live": 113513,
+        "peak": 3242637,
+        "ms": 34.0894,
+        "sha256": "c545838f554988c8ff6d9163ef986c5ade059c48670ab69c9d6029e94e9f78ca",
+        "before_live": 113513,
+        "before_peak": 3242637,
+        "before_ms": 28.8857
+      }
+    }
+  },
+  "memory_old_then_new": {
+    "python": "3.12.10",
+    "runs": 11,
+    "results": {
+      "server_import": {
+        "live": 4441227,
+        "peak": 6867692,
+        "before_live": 4424701,
+        "before_peak": 6851313
+      },
+      "sensor_profiles": {
+        "live": 270522,
+        "peak": 343238,
+        "ms": 20.2559,
+        "sha256": "f09e7a41b565e44d032fd1b135854283d33644f989f3f38c00c65bef5c0a7d17",
+        "before_live": 270522,
+        "before_peak": 343238,
+        "before_ms": 22.5993
+      },
+      "line_600": {
+        "live": 122198,
+        "peak": 136970,
+        "ms": 38.7596,
+        "sha256": "bcb387ccae821ddbf1c6220c43e67244dd19b76e3b72c71bb5cd2b61f7ff390e",
+        "before_live": 122198,
+        "before_peak": 136970,
+        "before_ms": 46.6998
+      },
+      "sensor_csv": {
+        "live": 175052,
+        "peak": 341237,
+        "ms": 3.9368,
+        "sha256": "bcb387ccae821ddbf1c6220c43e67244dd19b76e3b72c71bb5cd2b61f7ff390e",
+        "before_live": 175052,
+        "before_peak": 341237,
+        "before_ms": 6.5188
+      },
+      "parallel_10000": {
+        "live": 55912,
+        "peak": 86502,
+        "ms": 47.2471,
+        "sha256": "c5776005589d1cc0d16ba4613e607c1bf976a00d0c1483985d3aa7d2ca421aea",
+        "before_live": 55912,
+        "before_peak": 86502,
+        "before_ms": 58.1235
+      },
+      "restore_3000": {
+        "live": 39629,
+        "peak": 96028,
+        "ms": 17.8087,
+        "sha256": "5f9f25f14462ad6ca7a499fcb4849896f135d230fd2907210e902b8223aba105",
+        "before_live": 39629,
+        "before_peak": 96028,
+        "before_ms": 20.9985
+      },
+      "restore_receipts_3000": {
+        "live": 73017,
+        "peak": 124638,
+        "ms": 11.9053,
+        "sha256": "a7c79f66767d76291452a66729188fc98113e08957720c79564ba6fa9dafdd9b",
+        "before_live": 73009,
+        "before_peak": 124630,
+        "before_ms": 15.2622
+      },
+      "parse_6000": {
+        "live": 2886639,
+        "peak": 3490962,
+        "ms": 39.5307,
+        "sha256": "9b210795b26cde507ab7a7c12269d9f06f0ff82dde7b9e9e8146f10bff049fc2",
+        "before_live": 2886639,
+        "before_peak": 3490962,
+        "before_ms": 38.3611
+      },
+      "replay_http_6000": {
+        "live": 119661,
+        "peak": 3492684,
+        "ms": 46.0675,
+        "sha256": "221ea08f93a163d05ea904ab26f9730ee2f828730309652e0f8db465ca031b57",
+        "before_live": 119661,
+        "before_peak": 3492684,
+        "before_ms": 49.6064
+      },
+      "trace_http_10000": {
+        "live": 131841,
+        "peak": 954697,
+        "ms": 35.9933,
+        "sha256": "fd4ec3be08cce79f8bb1d037ab0624055d6a821d3aecc2ec614a964cbe1bda1a",
+        "before_live": 131841,
+        "before_peak": 954697,
+        "before_ms": 34.424
+      },
+      "lots_http_10000": {
+        "live": 113513,
+        "peak": 3242637,
+        "ms": 37.1163,
+        "sha256": "c545838f554988c8ff6d9163ef986c5ade059c48670ab69c9d6029e94e9f78ca",
+        "before_live": 113513,
+        "before_peak": 3242637,
+        "before_ms": 29.6779
+      }
+    }
+  },
+  "memory_new_then_old": {
+    "python": "3.12.10",
+    "runs": 11,
+    "results": {
+      "server_import": {
+        "live": 4424734,
+        "peak": 6851311,
+        "before_live": 4441227,
+        "before_peak": 6867692
+      },
+      "sensor_profiles": {
+        "live": 270522,
+        "peak": 343238,
+        "ms": 25.6174,
+        "sha256": "f09e7a41b565e44d032fd1b135854283d33644f989f3f38c00c65bef5c0a7d17",
+        "before_live": 270522,
+        "before_peak": 343238,
+        "before_ms": 22.9704
+      },
+      "line_600": {
+        "live": 122198,
+        "peak": 136970,
+        "ms": 38.76,
+        "sha256": "bcb387ccae821ddbf1c6220c43e67244dd19b76e3b72c71bb5cd2b61f7ff390e",
+        "before_live": 122198,
+        "before_peak": 136970,
+        "before_ms": 43.7714
+      },
+      "sensor_csv": {
+        "live": 175052,
+        "peak": 341237,
+        "ms": 4.0181,
+        "sha256": "bcb387ccae821ddbf1c6220c43e67244dd19b76e3b72c71bb5cd2b61f7ff390e",
+        "before_live": 175052,
+        "before_peak": 341237,
+        "before_ms": 3.8976
+      },
+      "parallel_10000": {
+        "live": 55912,
+        "peak": 86502,
+        "ms": 50.2405,
+        "sha256": "c5776005589d1cc0d16ba4613e607c1bf976a00d0c1483985d3aa7d2ca421aea",
+        "before_live": 55912,
+        "before_peak": 86502,
+        "before_ms": 45.5199
+      },
+      "restore_3000": {
+        "live": 39629,
+        "peak": 96028,
+        "ms": 15.1629,
+        "sha256": "5f9f25f14462ad6ca7a499fcb4849896f135d230fd2907210e902b8223aba105",
+        "before_live": 39629,
+        "before_peak": 96028,
+        "before_ms": 15.2386
+      },
+      "restore_receipts_3000": {
+        "live": 73009,
+        "peak": 124630,
+        "ms": 10.5918,
+        "sha256": "a7c79f66767d76291452a66729188fc98113e08957720c79564ba6fa9dafdd9b",
+        "before_live": 73017,
+        "before_peak": 124638,
+        "before_ms": 10.6247
+      },
+      "parse_6000": {
+        "live": 2886639,
+        "peak": 3490962,
+        "ms": 38.3361,
+        "sha256": "9b210795b26cde507ab7a7c12269d9f06f0ff82dde7b9e9e8146f10bff049fc2",
+        "before_live": 2886639,
+        "before_peak": 3490962,
+        "before_ms": 33.2276
+      },
+      "replay_http_6000": {
+        "live": 119661,
+        "peak": 3492684,
+        "ms": 49.6842,
+        "sha256": "221ea08f93a163d05ea904ab26f9730ee2f828730309652e0f8db465ca031b57",
+        "before_live": 119611,
+        "before_peak": 3492684,
+        "before_ms": 43.5481
+      },
+      "trace_http_10000": {
+        "live": 131841,
+        "peak": 954697,
+        "ms": 41.4663,
+        "sha256": "fd4ec3be08cce79f8bb1d037ab0624055d6a821d3aecc2ec614a964cbe1bda1a",
+        "before_live": 131841,
+        "before_peak": 954697,
+        "before_ms": 28.5447
+      },
+      "lots_http_10000": {
+        "live": 113513,
+        "peak": 3242637,
+        "ms": 42.8904,
+        "sha256": "c545838f554988c8ff6d9163ef986c5ade059c48670ab69c9d6029e94e9f78ca",
+        "before_live": 113513,
+        "before_peak": 3242637,
+        "before_ms": 31.3539
+      }
+    }
+  }
+}

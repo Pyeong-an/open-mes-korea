@@ -107,6 +107,7 @@ Compose가 실행 중인 상태에서 저장소 루트의 별도 터미널을 �
 ```sh
 python factory_lab/verify_recovery.py
 python factory_lab/verify_maintenance.py
+python factory_lab/verify_maintenance_server.py
 python factory_lab/verify_trace.py
 python factory_lab/verify_order.py
 python factory_lab/verify_mes.py
@@ -114,6 +115,7 @@ python factory_lab/verify_mes.py
 
 | 검사 | 확인할 결과 |
 | --- | --- |
+| `verify_maintenance_server.py` | 두 탭의 동시 승인 요청을 하나만 반영한다. 고정 라인과 설계 호기에서 8건을 전송 대기 중인 임시 서버를 강제 종료하고, 재시작 후 총 14건을 MES와 대조한다. |
 | `verify_maintenance.py` | 임시 송신 프로세스를 MES 저장 직후 로컬 확인 전에 강제 종료한다. 복구와 동시 재전송 뒤 두 호기의 정비 이력 13건, 내용·순서 충돌 409, 형식 오류 422, 페이지 조회와 기존 15건 영수증을 대조한다. |
 | `verify_recovery.py` | 임시 Python 서버를 작업 도중 강제 종료하고 복구한다. 공장 설계 상태와 비전 검사 작업을 복원하고 작업지시 1건에 연결된 410틱의 영수증과 6,150개 측정값을 대조한다. |
 | `verify_trace.py` | 측정값 15건과 LOT 실적을 두 번 보내고 영수증 일치와 측정값 변경 시 409를 확인한다. 양품 20개·폐기 1개의 단일 실적, 원자재 LOT 3건과 출하 LOT 2건 사이의 연결 5건을 양방향으로 검증하고 폐기 자재 소비 2건과 잔량을 대조한다. |
