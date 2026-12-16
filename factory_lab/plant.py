@@ -122,6 +122,10 @@ def validate(config):
                 scrap_cost=_integer(config.get("scrap_cost"), 0, 10_000_000, "불량 처리비"))
     if "ops" in config:
         result["ops"] = configure(config["ops"], stations, materials)
+        if result["ops"]["camera"] and (
+                result["product"] != "washer" or result["target"] > 100
+                or not any(s["kind"] == "inspect" for s in stations)):
+            raise ValueError("합성 카메라는 검사 설비가 있는 와셔 주문 100개까지 사용하세요.")
     return result
 
 
@@ -287,7 +291,7 @@ class Plant:
         dt = 1
         while seconds and self.status == "running":
             if ops:
-                limit = ops.limit(self.tick, seconds)
+                limit = ops.limit(self.tick, seconds, self.good > self.shipped)
                 idle = self.starved()
                 if idle or ops.off(self.tick):
                     # Calendar time and staff time continue separately. No
@@ -296,6 +300,7 @@ class Plant:
                     self.tick += limit
                     seconds -= limit
                     ops.boundary(self)
+                    ops.pickup(self)
                     dt = 1
                     continue
                 dt = min(dt, limit)
@@ -361,6 +366,7 @@ class Plant:
                 outgoing = links[i + 1]
                 if (value == cycle and not outgoing.direction
                         and (i + 1 == count or queue[i + 1] < stations[i + 1]["buffer"])
+                        and not (ops and i + 1 == count and ops.full(self, int(delivered)))
                         and (not ops or ops.reserve(i + 1))):
                     if ops:
                         ops.dispatch(outgoing)
@@ -384,9 +390,15 @@ class Plant:
                 self.good += 1
                 if self.good == 1:
                     self._log("첫 완제품 입고", "normal")
-                if self.good == self.target:
+                if self.good == self.target and not (ops and ops.cfg["pickup"]):
                     self.ship()
                     return
+            if ops:
+                ops.pickup(self)
+                if self.status == "completed":
+                    return
+                if delivered and ops.cfg["pickup"]:
+                    next_dt = 1
             self._stock_status()
             dt = next_dt
 

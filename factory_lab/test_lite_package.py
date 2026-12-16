@@ -37,7 +37,7 @@ class LitePackageTests(unittest.TestCase):
         expected = {
             "__main__.py", "LICENSE", "industrial/results.json", "engine.py", "orders.py",
             "plant.py", "server.py", "studio.py", "telemetry.py", "vision.py", "journal.py", "plant_ops.py",
-            "planner.py", "replay.py",
+            "planner.py", "replay.py", "camera.py",
         }
         expected.update(f"static/{name}" for name, mime in FILES.values())
         with zipfile.ZipFile(self.bundle) as archive:

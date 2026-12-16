@@ -10,6 +10,34 @@ else:
 
 
 class OperationsTests(unittest.TestCase):
+    def test_departures_and_storage_block_the_last_transfer(self):
+        with self.assertRaises(ValueError):
+            Plant(dict(presets()[0], ops=dict(warehouse=2)))
+        for mode in ("dedicated", "shared", "crossing"):
+            for cap in (0, 1, 3):
+                for rest in (0, 30):
+                    cfg = dict(presets()[0], ops=dict(transport=mode, warehouse=cap,
+                                                       pickup=60, shift=70, rest=rest))
+                    manual, fast = Plant(cfg), Plant(cfg)
+                    fast.advance(5000)
+                    self.assertEqual(fast.status, "completed")
+                    for _ in range(fast.tick):
+                        manual.step()
+                        if cap:
+                            self.assertLessEqual(manual.good - manual.shipped, cap)
+                    self.assertEqual(manual.snapshot(), fast.snapshot())
+                    self.assertEqual(manual.lot_report(), fast.lot_report())
+                    self.assertTrue(all(t % 60 == 0 for _, t in fast.ops.shipments))
+                    if mode == "dedicated" and not rest:
+                        self.assertEqual(fast.tick, {0: 240, 1: 1200, 3: 420}[cap])
+
+    def test_first_pass_and_final_yield_after_reinspection(self):
+        p = Plant(dict(presets()[0], ops=dict(quality="rework", success_pct=100)))
+        self.assertIsNone(p.snapshot()["ops"]["first_yield"])
+        p.advance(900)
+        stats = p.snapshot()["ops"]
+        self.assertEqual((stats["first_yield"], stats["final_yield"]), (95, 100))
+
     def test_delayed_receipts_and_staff_costs(self):
         for paid in (True, False):
             cfg = presets()[1]

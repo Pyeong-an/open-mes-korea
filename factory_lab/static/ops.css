@@ -9,6 +9,9 @@
 #opsPanel h3:first-of-type{border:0;padding-top:0}
 #opsPanel h3 span{font:600 12px var(--mono);color:#008778;letter-spacing:.02em}
 #opsPanel p,#opPolicy{font-size:12px;color:#536b80;line-height:1.6;margin:8px 0}
+#opsPanel .opExam{display:flex;align-items:center;gap:12px;padding:10px 0}
+#opsPanel .opExam img{border-radius:9px;background:#eef6f7;flex-shrink:0}
+#opInspection table{min-width:380px}
 #opsPanel label{display:block;color:#425d72;font-size:12px;font-weight:500;min-width:0}
 #opsPanel input,#opsPanel select{margin-top:4px;height:35px;width:100%;font-size:13px;padding:0 8px;display:block}
 #opsPanel .opCheck{display:flex;align-items:center;gap:7px;margin:10px 0;cursor:pointer}

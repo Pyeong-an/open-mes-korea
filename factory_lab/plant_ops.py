@@ -40,8 +40,15 @@ def configure(options, stations, materials):
         return values
 
     paid = options.get("paid", True)
+    camera = options.get("camera", False)
+    if type(camera) is not bool:
+        raise ValueError("카메라 사용 여부를 확인하세요.")
     if type(paid) is not bool:
         raise ValueError("입고 대기 급여 설정을 확인하세요.")
+    capacity = number("warehouse", 0, 0, 10000, "완제품 창고 용량")
+    pickup = number("pickup", 0, 0, 86400, "출하 주기")
+    if capacity and not pickup:
+        raise ValueError("창고 용량이 유한하면 출하 주기를 1초 이상으로 설정하세요.")
     receipts, stops = [], []
     stocks = [m["stock"] for m in materials]
     for item in rows("receipts"):
@@ -64,6 +71,9 @@ def configure(options, stations, materials):
         shift=number("shift", 28800, 1, 86400, "근무 시간"),
         rest=number("rest", 0, 0, 604800, "휴무 시간"),
         paid=paid,
+        camera=camera,
+        warehouse=capacity,
+        pickup=pickup,
         quality=choice("quality", ("scrap", "rework", "hold")),
         rework_time=number("rework_time", 20, 1, 3600, "재작업 시간"),
         rework_cost=number("rework_cost", 0, 0, 10_000_000, "재작업 비용"),
@@ -99,6 +109,15 @@ class Operations:
     def __init__(self, plant):
         self.cfg = cfg = plant.config["ops"]
         self.on_time = self.off_time = self.stock_wait = self.paid_time = 0
+        self.full_time = 0
+        self.camera = None
+        if cfg["camera"]:
+            if __package__:
+                from .camera import Camera
+            else:
+                from camera import Camera
+            self.camera = Camera(plant.config["seed"], plant.stations, plant.gate)
+            self.accepted = []
         self.queue = deque()
         self.stops = deque(cfg["stops"])
         self.receipts = deque(cfg["receipts"])
@@ -180,6 +199,12 @@ class Operations:
         plant._log(f"{plant.stations[index]['name']} · {reason} {phase} {duration}초", "warning")
 
     def cycle_end(self, plant, i):
+        if self.camera and i != plant.gate:
+            # Only accepted serials continue past the inspection station.
+            ordinal = plant.cycles[i]
+            if i > plant.gate:
+                ordinal = self.accepted[ordinal - 1]
+            self.camera.sample(i, ordinal, plant.tick)
         every = self.cfg["pm_every"]
         if every and plant.cycles[i] % every == 0:
             self.service(plant, i, self.cfg["pm_time"], True)
@@ -193,9 +218,22 @@ class Operations:
             item = self.receipts.popleft()
             plant.receive(item["index"], item["qty"])
 
-    def limit(self, tick, seconds):
+    def full(self, plant, inbound=0):
+        cap = self.cfg["warehouse"]
+        return bool(cap and plant.good - plant.shipped + inbound >= cap)
+
+    def pickup(self, plant):
+        # A separate outbound crew collects available goods even during plant breaks.
+        every = self.cfg["pickup"]
+        if every and plant.good > plant.shipped and plant.tick % every == 0:
+            plant.ship()
+
+    def limit(self, tick, seconds, available=True):
         """Bound a jump by all events that change staff or material availability."""
         pos = tick % self.period
+        every = self.cfg["pickup"]
+        if every and available:
+            seconds = min(seconds, every - tick % every)
         if self.cfg["rest"]:
             seconds = min(seconds, (self.period if self.off(tick) else self.cfg["shift"]) - pos)
         if self.receipts:
@@ -207,6 +245,8 @@ class Operations:
         return seconds
 
     def account(self, plant, dt, idle):
+        if self.full(plant):
+            self.full_time += dt
         if self.off(plant.tick):
             self.off_time += dt
             return
@@ -238,7 +278,12 @@ class Operations:
             serial = self.reworking
             self.reworking = None
             self.rechecks += 1
-            if self.reinspect_rng.random() * 100 < self.cfg["success_pct"]:
+            rejected = self.reinspect_rng.random() * 100 >= self.cfg["success_pct"]
+            if self.camera:
+                rejected = self.camera.inspect(serial, plant.tick, rejected, recheck=True)
+                if not rejected:
+                    self.accepted.append(serial)
+            if not rejected:
                 self.saved += 1
                 plant._log(f"#{serial} 재검사 통과", "normal")
                 return "pass"
@@ -246,7 +291,12 @@ class Operations:
             return "scrap"
 
         plant.inspected += 1
-        if plant.seeded.random() * 100 >= plant.config["defect_pct"]:
+        rejected = plant.seeded.random() * 100 < plant.config["defect_pct"]
+        if self.camera:
+            rejected = self.camera.inspect(plant.inspected, plant.tick, rejected)
+            if not rejected:
+                self.accepted.append(plant.inspected)
+        if not rejected:
             return "pass"
         self.failed += 1
         serial = plant.inspected
@@ -299,6 +349,7 @@ class Operations:
                 self.account(plant, chunk, True)
                 plant.tick += chunk
                 self.boundary(plant)
+                self.pickup(plant)
                 seconds -= chunk
         elif kind == "plan":
             i = integer(command.get("index"), 0, len(plant.materials) - 1, "입고 자재")
@@ -326,6 +377,12 @@ class Operations:
             off_time=self.off_time,
             stock_wait=self.stock_wait,
             paid_time=self.paid_time,
+            warehouse_full=self.full(plant),
+            full_time=self.full_time,
+            first_yield=round(100 * (plant.inspected - self.failed) / plant.inspected, 2)
+            if plant.inspected else None,
+            final_yield=round(100 * plant.good / (plant.good + plant.rejected), 2)
+            if plant.good + plant.rejected else None,
             off=self.off(plant.tick),
             starved=plant.starved(),
             technician=self.technician,
@@ -338,6 +395,7 @@ class Operations:
             receipts=[r.copy() for r in self.receipts],
             lot_count=sum(map(len, self.lots)),
             shipment_count=len(self.shipments),
+            camera_count=len(self.camera.entries) if self.camera else 0,
             rework_cost=self.cfg["rework_cost"] * len(self.reworked),
         )
 
@@ -434,6 +492,7 @@ class Operations:
             stations=stations,
             scrap=bad.copy(),
             reworked=self.reworked.copy(),
+            **({"camera": self.camera.report()} if self.camera else {}),
         )
 
     @staticmethod

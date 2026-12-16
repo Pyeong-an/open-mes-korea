@@ -6,7 +6,7 @@
   const qualityLabels={scrap:"바로 폐기",rework:"자동 재작업",hold:"판정 보류"};
   const trafficLabels={dedicated:"전용 이송차",crossing:"교차로 통제",shared:"공용 이송차 1대"};
   const defaults={shift:28800,rest:0,paid:true,quality:"scrap",rework_time:20,rework_cost:0,
-    success_pct:80,transport:"dedicated",pm_every:0,pm_time:30,receipts:[],stops:[]};
+    success_pct:80,transport:"dedicated",pm_every:0,pm_time:30,warehouse:0,pickup:0,receipts:[],stops:[]};
 
   function field(label,id,value,min,max){
     return `<label>${label}<input type="number" id="${id}" value="${value}" min="${min}" max="${max}" step="1" required></label>`;
@@ -69,7 +69,11 @@
       ${title("01","품질과 물류")}
       ${grid(select("첫 검사 불합격","opQuality",qualityLabels,c.quality)+select("운반 방식","opTransport",trafficLabels,c.transport))}
       <div id="opPolicy"></div>
+      ${cfg.product==="washer"?`<label class="opCheck"><input type="checkbox" id="opCamera"${c.camera?" checked":""}>합성 와셔 사진으로 판정</label>
+      <p>검사 설비가 있는 주문 100개까지 지원합니다. 불량 확률로 사진에 균열을 만들고, 모델이 사진만 보고 판정합니다. LOT 추적에서 사진과 설비 신호를 확인하세요.</p>`:""}
       <div id="opReworkBlock">${quality}<p>검사대에서 재작업한 뒤 같은 부품을 한 번 더 검사합니다. 다시 실패하면 폐기합니다.</p></div>
+      ${grid(field("완제품 창고 용량(개)","opWarehouse",c.warehouse,0,10000)+field("출하 주기(초)","opPickup",c.pickup,0,86400))}
+      <p>용량 0은 무제한입니다. 창고가 차면 마지막 공정의 이송이 막힙니다. 주기마다 재고 전량을 출하하며 주기 0은 목표 달성 즉시 출하합니다.</p>
       ${title("02","근무와 정비")}
       ${shift}
       <label class="opCheck"><input id="opPaid" type="checkbox"${c.paid?" checked":""}>근무 중 자재 부족으로 멈춘 시간에도 급여 지급</label>
@@ -107,6 +111,8 @@
     $("opForm").onsubmit=async event=>{
       event.preventDefault();
       const ops={shift:value("opShift"),rest:value("opRest"),paid:$("opPaid").checked,
+        warehouse:value("opWarehouse"),pickup:value("opPickup"),
+        camera:!!$("opCamera")?.checked,
         quality:$("opQuality").value,transport:$("opTransport").value,
         rework_time:value("opRework"),rework_cost:value("opCost"),success_pct:value("opPct"),
         pm_every:value("opPm"),pm_time:value("opPmTime"),
@@ -136,8 +142,41 @@
   }
   const serial=x=>x?"#"+x:"—";
   const span=row=>row.first===row.last?serial(row.first):serial(row.first)+"~"+serial(row.last);
-  async function trace(){
-    const owner=$("opTrace");
+  function cameraView({camera,lots,shipments,stations,scrap}){
+    if(!camera?.inspections.length)return;
+    const root=$("opCameraView"), list=camera.inspections;
+    const options=list.map((p,i)=>[i,serial(p.serial)+(p.recheck?" 재검사":"")+" · "+(p.rejected?"불합격":"통과")]);
+    const first=list.findIndex(p=>p.rejected);
+    root.innerHTML=`<h3>합성 비전 검사 · ${list.length}회</h3>
+      <p>재검사 포함 오탐 ${camera.false_positive}회 · 균열 누락 ${camera.missed}회</p>
+      ${select("검사 기록","opInspect",Object.fromEntries(options),first<0?list.length-1:first)}
+      <div id="opInspection"></div>`;
+    const choose=$("opInspect");
+    const name=id=>stations.find(s=>s.id===id)?.name||id;
+    async function inspect(){
+      const index=Number(choose.value), p=list[index], n=p.serial;
+      const input=lots.filter(l=>l.first&&l.first<=n&&l.last>=n);
+      const out=scrap.includes(n)?"폐기":shipments.find(s=>s.first<=n&&s.last>=n)?.id||"미출하";
+      const signals=camera.samples.filter(s=>s.serial===n);
+      $("opInspection").innerHTML=`<div class="opExam">
+        <img id="opPhoto" width="96" height="96" alt="${serial(n)} 합성 와셔 사진">
+        <p>${text(name(p.station))} · ${clock(p.tick)}<br>
+        생성 조건　${p.cracked?"균열 있음":"균열 없음"}<br>
+        모델 판정　${p.rejected?"불합격":"통과"} · ${p.score}점<br>
+        ${input.map(l=>l.id).join(" / ")} → ${out}</p></div>`+
+        (signals.length?rows(["완료 시각","설비","°C","mm/s","dBA","kW","이상 점수"],
+        signals.map(s=>[clock(s.tick),name(s.station),s.temp,s.vibration,s.noise,s.power,s.score]))+
+        "<p>같은 부품이 공급·프레스·포장 공정을 마칠 때의 합성 센서 표본입니다.</p>":"");
+      const photo=$("opPhoto");
+      try{
+        const result=await request({action:"image",rev:session.rev,index});
+        if(photo.isConnected)photo.src=result.image;
+      }catch(e){if(photo.isConnected)photo.alt=e.message;}
+    }
+    choose.onchange=inspect;
+    inspect();
+  }
+  async function trace(owner){
     owner.disabled=true;
     try{
       const report=(await request({action:"trace",rev:session.rev})).trace;
@@ -148,10 +187,12 @@
        ${lots.length?select("자재 LOT 또는 출하 LOT 선택","opLot",Object.fromEntries(
           [...lots,...shipments].map(l=>[l.id,l.name?l.id+" · "+l.name:l.id+" · 출하 "+num(l.qty)+"개"])),lots[0].id):"<p>입고 기록이 없습니다.</p>"}
        <div id="opMapping"></div>
+       <div id="opCameraView"></div>${errorBox}
        ${details("공정별 실적",rows(["공정","처리","합격","재작업","폐기"],stations.map(s=>[s.name,s.processed,s.good,s.rework,s.scrap]))+
          "<p>고유 부품 수 기준입니다. 합격 수에 재검사를 통과한 제품도 포함됩니다.</p>",true)}
        ${details("부품별 처리 이력",`<p>재작업　${reworked.map(serial).join(", ")||"없음"}</p><p>폐기　${scrap.map(serial).join(", ")||"없음"}</p>`)}
        <div class="opButtons">${button("opBack","운영 현황") + button("opTraceFile","이력 JSON 저장",true)}</div>`);
+      cameraView(report);
       const inputLookup=new Map(lots.map(l=>[l.id,l]));
       function navigate(){
         const id=$("opLot").value;
@@ -175,7 +216,7 @@
       $("opBack").onclick=live;
     }catch(error){
       owner.disabled=false;
-      fail(error);
+      if($("opsError"))fail(error);else { $("modal").close();note(error.message,true); }
     }
   }
 
@@ -187,6 +228,8 @@
     }
     const complete=p.status==="completed";
     const quality=o.hold?`<div class="opHold"><b>#${o.hold} · 첫 검사 불합격</b>
+      ${c.camera?`<div class="opExam"><img id="opHoldPhoto" width="96" height="96" alt="보류한 와셔">
+      <p>외관 검사에서 균열을 감지했습니다. 빨간 테두리가 모델의 의심 부위입니다.</p></div>`:""}
       <p>재작업 시간 ${num(c.rework_time)}초 · 비용 ${won(c.rework_cost)}<br>재검사에서 다시 실패하면 폐기합니다. 폐기한 수량만큼 새 부품을 투입합니다.</p>
       <div class="opButtons">${button("opReworkNow","재작업 후 재검사",true)+button("opDiscard","폐기")}</div></div>`:"";
     const pending=o.repairs.map(r=>[cfg.stations[r.index].name,r.preventive?"예방":"수리",r.seconds+"초"]);
@@ -208,12 +251,19 @@
       ${facts([["근무",clock(o.on_time)],["휴무",clock(o.off_time)],["유급",clock(o.paid_time)],
         ["입고 대기",num(o.stock_wait)+"초"],["고장 / 예방",o.failures+" / "+o.preventive],["정비 작업",num(o.technician)+"초"]])}
       <p>첫 불합격 ${num(o.failed)}개 · 재작업 ${num(o.reworked)}개 · 재검사 통과 ${num(o.saved)}개 · 폐기 ${num(p.rejected)}개</p>
-      <p>불량 처리비에 포함된 재작업 비용은 ${won(o.rework_cost)}입니다.</p>
+      <p>첫 검사 통과율 ${o.first_yield==null?"—":o.first_yield+"%"} · 입고·폐기가 끝난 부품의 양품률 ${o.final_yield==null?"—":o.final_yield+"%"} · 재작업 비용 ${won(o.rework_cost)}</p>
+      <p>완제품 ${num(p.finished)}개 / ${c.warehouse?num(c.warehouse)+"개":"무제한"} · 창고가 가득 찬 시간 ${num(o.full_time)}초 · ${c.pickup?num(c.pickup)+"초마다 출하":"목표 달성 시 출하"}</p>
       ${button("opTrace",`LOT 추적 · 자재 ${o.lot_count}건 / 출하 ${o.shipment_count}건`,true)}
       ${details("정비와 설비별 정지",repairs,Boolean(!o.hold&&!o.starved))}
       ${!complete||pendingReceipts.length?details("자재 입고와 대기",receipts,Boolean(o.starved)):""}
       ${p.status==="running"?'<p>이 창을 열면 생산을 잠시 멈춥니다. 닫은 뒤 계속 생산을 누르세요.</p>':""}`);
-    $("opTrace").onclick=trace;
+    if($("opHoldPhoto")){
+      const photo=$("opHoldPhoto");
+      request({action:"image",index:o.camera_count-1,rev:session.rev})
+        .then(result=>{if(photo.isConnected)photo.src=result.image;})
+        .catch(e=>{if(photo.isConnected)photo.alt=e.message;});
+    }
+    $("opTrace").onclick=()=>trace($("opTrace"));
     function action(id,params){
       const el=$(id);
       if(!el)return;
@@ -239,6 +289,6 @@
     if(playing){toggle(false);render(false);}
     if(plant)live();
   }
-  window.labOps={open};
+  window.labOps={open,trace};
   $("ops").onclick=open;
 })();

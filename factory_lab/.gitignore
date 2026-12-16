@@ -1,0 +1,5 @@
+*.sqlite3
+*.sqlite3-*
+*.pyz
+__pycache__/
+devices/.venv/

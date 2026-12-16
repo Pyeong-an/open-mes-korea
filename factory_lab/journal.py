@@ -22,7 +22,10 @@ def encode(value):
 
 
 def fingerprint(plant):
-    return sha256(encode(plant.snapshot()).encode()).hexdigest()
+    digest = sha256(encode(plant.snapshot()).encode())
+    if plant.ops and plant.ops.camera:
+        digest.update(encode(plant.ops.camera.report()).encode())
+    return digest.hexdigest()
 
 
 class Journal:

@@ -177,7 +177,7 @@ function liveStock() {
     <button class="btn" data-receive="${i}">입고</button></div></div>`).join("")+
     `<div class="stockItem"><div class="row"><b>출하 가능</b><strong id="available"></strong></div>
     <div class="row"><input type="number" min="1" value="1" id="dispatch" aria-label="부분 출하량"><button class="btn" id="ship">출하</button></div></div>
-    <p class="explain">목표 수량에 도달하면 남은 완제품을 자동 출하합니다.</p>`;
+    <p class="explain">${cfg.ops?.pickup?cfg.ops.pickup+"초마다 창고의 완제품을 모두 출하합니다.":"목표 수량에 도달하면 남은 완제품을 자동 출하합니다."}</p>`;
 }
 function setupPanel() {
   const panel=$("panel");
@@ -513,7 +513,9 @@ function results() {
       (r.trace?`<p>자재 LOT ${r.trace.lots}건 · 출하 LOT ${r.trace.shipments}건 · 공정 ${r.trace.stations}개 저장</p>`:""):
     session.mes?"<p>원하면 이 실험의 품목과 최종 실적을 로컬 MES에 한 번만 기록할 수 있습니다.</p><button class='btn green' id='publish'>MES에 실적 저장</button>":
     "<p>독립 실행 모드입니다. 이 결과는 로컬 실험으로만 남습니다.</p>")+
+    (plant.ops?"<button class='btn' id='showTrace'>"+(cfg.ops.camera?"검사 사진과 LOT 보기":"LOT 추적")+"</button>":"")+
     "<button class='btn' id='download'>실험 결과 저장</button><button class='btn' id='back'>배치 바꿔 다시 실험</button>");
+  if($("showTrace"))$("showTrace").onclick=()=>window.labOps.trace($("showTrace"));
   $("actualTime").oninput=showRatio;
   if($("publish"))$("publish").onclick=async()=>{
     $("publish").disabled=true;
@@ -533,7 +535,7 @@ $("files").onclick=()=>{
   };
   $("loadFile").onclick=()=>$("import").click();
   $("restore").onclick=()=>{
-    $("modal").close();remember();install(presets.find(p=>p.product===cfg.product)||presets[0]);
+    $("modal").close();remember();install(presets.find(p=>p.product===cfg.product&&p.name===cfg.name)||presets.find(p=>p.product===cfg.product)||presets[0]);
   };
 };
 $("import").onchange=async e=>{
@@ -561,7 +563,7 @@ $("study").onclick=async()=>{
       table(data)+
       "<p><b>모델 설계 중 살펴본 부품 10개를 제외한 집계</b><br>나머지 319장의 교차 검증 예측 중 결함이 보이는 사진은 42장입니다.</p>"+
       table(data.unseen_at_design)+
-      "<p>판정 단위는 사진 한 장입니다. 이 평가는 가상 와셔나 실제 와셔 생산라인의 성능을 입증하지 않습니다. 공장 설계에서는 별도로 지정한 불량 확률을 사용합니다.</p>"+
+      "<p>판정 단위는 사진 한 장입니다. 이 평가는 실제 와셔 생산라인의 성능을 입증하지 않습니다. 공장 설계에서는 설정한 확률로 불량을 만들고, 합성 카메라를 켜면 와셔 사진을 판정합니다.</p>"+
       '<p><a href="https://www.vicos.si/resources/kolektorsdd/" target="_blank" rel="noreferrer">ViCoS · KolektorSDD</a>　CC BY-NC-SA 4.0</p>');
   }catch(e){note(e.message,true);}
 };
@@ -576,6 +578,10 @@ async function init() {
     if(Array.isArray(rows))historyRows=rows.filter(r=>r&&typeof r.cfg?.name==="string"&&Array.isArray(r.cfg.stations)&&Number.isFinite(r.tick)).slice(0,8);
     plant=session.plant;
     let config=session.config;
+    if(!config&&location.hash==="#recheck"){
+      config=clone(presets.find(p=>p.ops?.camera)||presets[0]);
+      note("생산 시작 → 빠른 진행으로 7번 와셔를 확인하세요. 보류 판정에서 재작업 또는 폐기를 선택할 수 있습니다.");
+    }
     if(!config) {
       const draft=storage("draft");
       try{config=draft?await valid(draft):clone(presets[0]);}

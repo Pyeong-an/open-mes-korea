@@ -1,6 +1,7 @@
 """Repeatable recovery tests. No external packages, system services or network."""
 
 from contextlib import closing
+import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -13,8 +14,10 @@ from unittest.mock import Mock, patch
 from journal import Journal, ReliableSender
 from orders import ReceiptError
 from plant import Plant, presets
+from planner import execute
 from server import Lab
 from studio import Studio
+from telemetry import MesClient
 
 
 class RecoveryTests(unittest.TestCase):
@@ -73,6 +76,37 @@ class RecoveryTests(unittest.TestCase):
                 Studio(journal=journal)
         with self.assertRaisesRegex(ValueError, "MES"):
             Journal(self.path, 4101)
+
+    def test_camera_trace_keeps_serial_and_recheck_after_recovery(self):
+        for choice in ("scrap", "rework"):
+            cfg = dict(presets()[0], ops=dict(quality="hold", success_pct=100,
+                                               camera=True, warehouse=3, pickup=60))
+            with self.assertRaisesRegex(ValueError, "카메라"):
+                execute(dict(config=cfg, action="compare", runs=2, due=400))
+            with closing(Journal(self.path)) as journal:
+                lab = Studio(journal=journal)
+                lab.control(dict(action="start", rev=lab.rev, config=cfg))
+                lab.control(dict(action="advance", rev=lab.rev, seconds=600))
+                self.assertEqual(lab.plant.ops.hold, 7)
+                image = lab.control(dict(action="image", index=6, rev=lab.rev))
+                self.assertTrue(image["image"].startswith("data:image/png;base64,iVBOR"))
+                lab = Studio(journal=journal)
+                lab.control(dict(action="ops", kind="resolve", decision=choice, rev=lab.rev))
+                lab.control(dict(action="advance", seconds=900, rev=lab.rev))
+                self.assertEqual(lab.plant.status, "completed")
+                fresh = Studio(journal=journal)
+                self.assertEqual(fresh.control(dict(action="image", index=6, rev=fresh.rev)), image)
+                report = fresh.control(dict(action="trace", rev=fresh.rev))["trace"]
+                self.assertEqual(report, lab.plant.lot_report())
+                camera = report["camera"]
+                checks = [e for e in camera["inspections"] if e["serial"] == 7]
+                self.assertEqual([e["rejected"] for e in checks],
+                                 [True] if choice == "scrap" else [True, False])
+                packed = [s["serial"] for s in camera["samples"] if s["station"] == "s4"]
+                self.assertEqual(len(packed), 20)
+                self.assertEqual(7 in packed, choice == "rework")
+                self.assertEqual(len(set(packed)), 20)
+                lab.control(dict(action="edit", rev=lab.rev))
 
     def test_vision_resume_is_identical_to_uninterrupted_order(self):
         reference = Lab()
@@ -149,6 +183,43 @@ class RecoveryTests(unittest.TestCase):
                 self.assertEqual(journal.counters(ident)["accepted"], 15)
                 self.assertEqual(client.confirm.call_args_list[0].args, bodies[0])
                 self.assertEqual(client.confirm.call_count, 2)
+
+    def test_partial_ambiguous_or_foreign_receipt_is_not_confirmation(self):
+        client = MesClient("http://127.0.0.1:4100", "test-token")
+        body = b'[{"tick":1}]'
+        receipt = dict(run_id="current", tick=1, stored=15, sha256=hashlib.sha256(body).hexdigest())
+        with patch("telemetry.http.client.HTTPConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            for status, data in [(202, {"accepted": 15}), (429, {"accepted": 7}),
+                                 (200, dict(receipt, stored=7)), (200, dict(receipt, tick=2)),
+                                 (200, dict(receipt, sha256="other")),
+                                 (200, dict(receipt, run_id="previous")), (200, None)]:
+                response.status = status
+                response.read.return_value = json.dumps(data).encode()
+                self.assertTrue(client.confirm("current", 1, body))
+            response.read.return_value = json.dumps(receipt).encode()
+            self.assertEqual(client.confirm("current", 1, body), "")
+
+    def test_uncertain_completion_restores_with_same_order_and_only_one_final_tick(self):
+        gateway = Mock()
+        gateway.sync.side_effect = [{"work_order_id": "w"}, ReceiptError("dropped"),
+                                    {"work_order_id": "w", "result_id": "same"}]
+        with closing(Journal(self.path)) as journal:
+            lab = Lab(Mock(), gateway=gateway, journal=journal)
+            lab.control(dict(action="start_order", run_id=lab.run_id))
+            for _ in range(410):
+                lab.step()
+            self.assertEqual(lab.order.phase, "closing")
+            self.assertEqual(journal.counters(lab.run_id)["pending"], 6150)
+            restored = Lab(Mock(), gateway=gateway, journal=journal)
+            self.assertTrue(restored.paused and restored.order.error)
+            restored.control(dict(action="retry_order", run_id=lab.run_id))
+            self.assertEqual(restored.order.phase, "completed")
+            self.assertEqual(journal.counters(lab.run_id)["pending"], 6150)
+            self.assertEqual(restored.order.receipt["result_id"], "same")
+            final = Lab(Mock(), gateway=gateway, journal=journal)
+            self.assertEqual(final.order.snapshot(), restored.order.snapshot())
+            self.assertEqual(gateway.sync.call_count, 3)
 
     def test_full_queue_rolls_back_current_tick_and_fault_injection(self):
         with closing(Journal(self.path)) as journal:

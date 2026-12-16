@@ -4,6 +4,7 @@ One process owns one experiment. Only the playing browser advances the
 clock. Two tabs cannot accidentally double-consume materials on a retry.
 """
 
+import base64
 import sqlite3
 import threading
 from uuid import uuid4
@@ -45,7 +46,11 @@ class Studio:
 
     def load(self):
         with self.lock:
-            return dict(self.snapshot(), presets=presets())
+            examples = presets()
+            examples.append(validate(dict(
+                examples[0], name="와셔 재검사와 분할 출하",
+                ops=dict(camera=True, quality="hold", success_pct=100, warehouse=3, pickup=60))))
+            return dict(self.snapshot(), presets=examples)
 
     def control(self, command):
         action = command.get("action")
@@ -56,6 +61,9 @@ class Studio:
                 raise ValueError("다른 탭에서 실험이 갱신되었습니다. 새로고침해 주세요.")
             if action == "trace" and self.plant:
                 return dict(trace=self.plant.lot_report())
+            if action == "image" and self.plant and self.plant.ops and self.plant.ops.camera:
+                content = self.plant.ops.camera.image(command.get("index"))
+                return dict(image="data:image/png;base64," + base64.b64encode(content).decode("ascii"))
             if self.journal:
                 # Fail before changing state for non-finite numbers and invalid Unicode.
                 encode(command).encode("utf-8")
