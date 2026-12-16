@@ -1,0 +1,335 @@
+"""A configurable, discrete-time line for the Factory Lab layout editor.
+
+One material kit becomes one piece. Processing follows the station list.
+Each adjacent pair of locations has a dedicated single-load shuttle that
+travels one grid unit per second, rounded up to whole ticks per leg. Routes
+are independent straight lines without obstacle or collision modelling.
+"""
+
+import math
+import random
+import re
+from collections import deque
+
+
+KINDS = ("feed", "cut", "press", "assemble", "inspect", "pack")
+INBOUND, OUTBOUND = (-1, 3), (10, 3)
+
+
+def presets():
+    """Return editable examples, with illustrative KRW prices and cycle times."""
+    def recipe(product, name, target, price, defect_pct, seed, scrap_cost, bom, route):
+        materials = [dict(name=part, per_unit=n, stock=stock, cost=cost)
+                     for part, n, stock, cost in bom]
+        stations = [dict(id=f"s{i}", name=label, kind=kind, x=x, y=y, cycle=cycle,
+                         buffer=cap, kw=kw)
+                    for i, (label, kind, x, y, cycle, cap, kw) in enumerate(route, 1)]
+        return dict(product=product, name=name, target=target, price=price,
+                    defect_pct=defect_pct, seed=seed, labor_per_hour=24000,
+                    power_per_kwh=160, scrap_cost=scrap_cost, materials=materials,
+                    stations=stations)
+
+    return [
+        recipe("washer", "스테인리스 와셔", 20, 850, 5, 78, 70,
+               [("강판 블랭크", 1, 25, 380), ("포장재", 1, 25, 50)],
+               [("소재 공급", "feed", 1, 3, 3, 3, 1.8),
+                ("프레스 성형", "press", 3, 1, 5, 2, 8.4),
+                ("외관 검사", "inspect", 6, 3, 3, 2, 0.8),
+                ("자동 포장", "pack", 8, 1, 4, 3, 2.6)]),
+        recipe("bearing", "베어링 모듈", 15, 9800, 8, 12, 350,
+               [("하우징", 1, 20, 3200), ("베어링", 2, 40, 1750), ("볼트", 4, 80, 70)],
+               [("부품 공급", "feed", 1, 2, 4, 3, 1.6),
+                ("압입", "press", 3, 4, 7, 2, 9.2),
+                ("볼트 체결", "assemble", 5, 2, 10, 2, 3.8),
+                ("회전 검사", "inspect", 7, 4, 6, 2, 1.2),
+                ("포장", "pack", 8, 1, 5, 2, 2.4)]),
+        recipe("bracket", "알루미늄 브래킷", 12, 4100, 10, 34, 130,
+               [("알루미늄 판재", 1, 16, 2350)],
+               [("판재 절단", "cut", 1, 2, 8, 2, 5.2),
+                ("절곡", "press", 4, 4, 6, 2, 7.8),
+                ("치수 검사", "inspect", 7, 2, 3, 3, 0.9)]),
+    ]
+
+
+def _integer(value, low, high, label):
+    if type(value) is not int or not low <= value <= high:
+        raise ValueError(f"{label} 값은 {low:,}~{high:,} 사이의 정수여야 합니다.")
+    return value
+
+
+def _name(value, label):
+    if (not isinstance(value, str) or not 1 <= len(value.strip()) <= 30
+            or not value.isprintable() or "<" in value or ">" in value):
+        raise ValueError(f"{label} 이름을 1~30자로 입력하세요.")
+    return value.strip()
+
+
+def _identifier(value, label):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", value):
+        raise ValueError(f"{label} ID는 영문, 숫자, 밑줄, 하이픈으로 1~32자까지 입력하세요.")
+    return value
+
+
+def _rows(value, high, label):
+    if (not isinstance(value, list) or not 1 <= len(value) <= high
+            or not all(isinstance(row, dict) for row in value)):
+        raise ValueError(f"{label} 항목을 1~{high}개 등록하세요.")
+    return value
+
+
+def validate(config):
+    """Copy only known fields. Station order, not screen position, defines flow."""
+    if not isinstance(config, dict):
+        raise ValueError("공장 설정이 올바르지 않습니다.")
+    materials = []
+    for row in _rows(config.get("materials"), 8, "자재"):
+        name = _name(row.get("name"), "자재")
+        if any(m["name"] == name for m in materials):
+            raise ValueError("자재 이름이 중복됩니다.")
+        materials.append(dict(name=name,
+                              per_unit=_integer(row.get("per_unit"), 1, 100, "소요량"),
+                              stock=_integer(row.get("stock"), 0, 100_000_000, "자재 재고"),
+                              cost=_integer(row.get("cost"), 0, 10_000_000, "자재 단가")))
+    stations = []
+    for row in _rows(config.get("stations"), 12, "설비"):
+        sid = _identifier(row.get("id"), "설비")
+        x = _integer(row.get("x"), 0, 9, "가로 좌표")
+        y = _integer(row.get("y"), 0, 5, "세로 좌표")
+        if any(s["id"] == sid for s in stations):
+            raise ValueError("설비 ID가 중복됩니다.")
+        if any((s["x"], s["y"]) == (x, y) for s in stations):
+            raise ValueError("한 칸에는 설비 한 대만 배치할 수 있습니다.")
+        if row.get("kind") not in KINDS:
+            raise ValueError("지원하지 않는 설비 종류입니다.")
+        kw = row.get("kw")
+        if type(kw) not in (int, float) or not 0 <= kw <= 1000:
+            raise ValueError("설비 전력은 0~1,000 kW 범위로 입력하세요.")
+        stations.append(dict(id=sid, name=_name(row.get("name"), "설비"),
+                             kind=row["kind"], x=x, y=y, kw=kw,
+                             cycle=_integer(row.get("cycle"), 1, 300, "작업 시간"),
+                             buffer=_integer(row.get("buffer"), 1, 50, "대기 공간")))
+    return dict(product=_identifier(config.get("product"), "제품"),
+                name=_name(config.get("name"), "제품"), stations=stations, materials=materials,
+                target=_integer(config.get("target"), 1, 10_000, "목표 수량"),
+                seed=_integer(config.get("seed"), 0, 2**31 - 1, "시드"),
+                price=_integer(config.get("price"), 0, 10_000_000, "판매 단가"),
+                defect_pct=_integer(config.get("defect_pct"), 0, 50, "불량률"),
+                labor_per_hour=_integer(config.get("labor_per_hour"), 0, 10_000_000, "시간당 인건비"),
+                power_per_kwh=_integer(config.get("power_per_kwh"), 0, 100_000, "전력 단가"),
+                scrap_cost=_integer(config.get("scrap_cost"), 0, 10_000_000, "불량 처리비"))
+
+
+class _Shuttle:
+    """An outbound trip reserves one input slot. The return trip is empty."""
+
+    def __init__(self, source, start, end):
+        self.source = source
+        self.start = start
+        self.end = end
+        self.length = math.dist(start, end)
+        self.duration = math.ceil(self.length)
+        self.position = self.direction = 0
+        self.elapsed = 0
+
+    def advance(self):
+        if not self.direction:
+            return False
+        self.elapsed += 1
+        self.position += self.direction
+        if self.position == self.duration:
+            self.direction = -1
+            return True
+        if not self.position:
+            self.direction = 0
+        return False
+
+    def snapshot(self, last):
+        p = self.position / self.duration
+        x, y = (a + (b - a) * p for a, b in zip(self.start, self.end))
+        return dict(source=self.source, dest=self.source + 1, x=x, y=y, progress=p,
+                    qty=int(self.direction == 1),
+                    kind="raw" if self.source < 0 else "finished" if self.source == last else "wip")
+
+
+class Plant:
+    """Single order. The clock freezes during stockouts and after final shipment."""
+
+    def __init__(self, config):
+        self.config = cfg = validate(config)
+        self.target = cfg["target"]
+        self.seeded = random.Random(cfg["seed"])
+        self.stations = cfg["stations"]
+        self.materials = cfg["materials"]
+        self.tick = self.started = self.inspected = self.rejected = self.good = self.shipped = 0
+        self.stock = [m["stock"] for m in self.materials]
+        self.received = [0] * len(self.materials)
+        count = len(self.stations)
+        self.queue = [0] * count
+        self.work = [None] * count
+        self.cycles = [0] * count
+        self.busy = [0] * count
+        self.gate = next((i for i, s in enumerate(self.stations) if s["kind"] == "inspect"),
+                         count - 1)
+        path = [INBOUND, *((s["x"], s["y"]) for s in self.stations), OUTBOUND]
+        self.links = [_Shuttle(i - 1, a, b) for i, (a, b) in enumerate(zip(path, path[1:]))]
+        self.events = deque(maxlen=50)
+        self.status = "running"
+        self._log(f'{cfg["name"]} · 양품 {self.target}개 생산 지시')
+        self._stock_status()
+
+    def _log(self, message, kind="system"):
+        self.events.appendleft(dict(tick=self.tick, message=message, kind=kind))
+
+    def _enough(self):
+        return all(n >= m["per_unit"] for n, m in zip(self.stock, self.materials))
+
+    def _stock_status(self):
+        # Drain the whole line before freezing. In-flight parts might be rejected.
+        if self.started == self.good + self.rejected and not self._enough():
+            if self.status != "waiting":
+                self._log("자재 부족 · 입고 대기", "warning")
+            self.status = "waiting"
+        elif self.status == "waiting":
+            self.status = "running"
+            self._log("자재 확보 · 생산 재개", "normal")
+
+    def receive(self, index, qty):
+        if self.status == "completed":
+            raise ValueError("완료된 작업입니다.")
+        _integer(index, 0, len(self.materials) - 1, "자재 번호")
+        _integer(qty, 1, 100_000_000, "입고량")
+        if self.stock[index] + qty > 100_000_000:
+            raise ValueError("자재 재고 한도를 초과합니다.")
+        self.received[index] += qty
+        self.stock[index] += qty
+        self._log(f'{self.materials[index]["name"]} {qty}개 입고')
+        self._stock_status()
+
+    def ship(self, qty=None):
+        available = self.good - self.shipped
+        if not available:
+            raise ValueError("출하할 완제품이 없습니다.")
+        if qty is None:
+            qty = available
+        self.shipped += _integer(qty, 1, available, "출하량")
+        self._log(f"완제품 {qty}개 출하", "normal")
+        if self.shipped == self.target:
+            self.status = "completed"
+            self._log(f"작업 완료 · 양품 {self.good}개, 불량 {self.rejected}개", "normal")
+
+    def _feed(self):
+        # Each reject opens exactly one replacement slot, never a whole new lot.
+        if (self.started - self.rejected >= self.target or self.links[0].direction
+                or self.queue[0] >= self.stations[0]["buffer"] or not self._enough()):
+            return
+        for i, material in enumerate(self.materials):
+            self.stock[i] -= material["per_unit"]
+        self.started += 1
+        self.links[0].direction = 1
+        if self.started == 1:
+            self._log("첫 자재 투입")
+        elif self.started > self.target:
+            self._log(f"불량 보충 생산 · {self.started - self.target}번째 추가 투입")
+
+    def _process(self):
+        for i, station in enumerate(self.stations):
+            if self.work[i] is None or self.work[i] == station["cycle"]:
+                continue
+            self.busy[i] += 1
+            self.work[i] += 1
+            if self.work[i] == station["cycle"]:
+                self.cycles[i] += 1
+                if i == self.gate:
+                    self.inspected += 1
+                    # One seeded quality decision per piece, independent of timing.
+                    if self.seeded.random() * 100 < self.config["defect_pct"]:
+                        self.rejected += 1
+                        self.work[i] = None
+                        self._log(f"검사 #{self.inspected} · 불량 분리", "critical")
+
+    def _hand_off(self):
+        # Downstream machines can empty a buffer before upstream dispatch.
+        for i in reversed(range(len(self.stations))):
+            link = self.links[i + 1]
+            if (self.work[i] == self.stations[i]["cycle"] and not link.direction
+                    and (i + 1 == len(self.stations)
+                         or self.queue[i + 1] < self.stations[i + 1]["buffer"])):
+                link.direction = 1
+                self.work[i] = None
+            if self.work[i] is None and self.queue[i]:
+                self.queue[i] -= 1
+                self.work[i] = 0
+
+    def step(self):
+        """Advance exactly one simulated second, with no wall-clock dependencies."""
+        if self.status != "running":
+            return
+        self._feed()
+        self.tick += 1
+        self._process()
+        for dest, link in enumerate(self.links):
+            if link.advance():
+                if dest < len(self.stations):
+                    self.queue[dest] += 1
+                else:
+                    self.good += 1
+                    if self.good == 1:
+                        self._log("첫 완제품 입고", "normal")
+        if self.good == self.target:
+            self.ship()
+            return
+        self._hand_off()
+        self._stock_status()
+
+    def _economics(self):
+        cfg = self.config
+        # Recognise material costs on issue, revenue on shipment. No charge
+        # for unconsumed stock. Power is the active machine load only.
+        material = self.started * sum(m["cost"] * m["per_unit"] for m in self.materials)
+        kwh = sum(t * s["kw"] for s, t in zip(self.stations, self.busy)) / 3600
+        energy = math.floor(kwh * cfg["power_per_kwh"] + 0.5)
+        labor = (self.tick * cfg["labor_per_hour"] + 1800) // 3600
+        scrap = self.rejected * cfg["scrap_cost"]
+        total = material + energy + labor + scrap
+        sales = self.shipped * cfg["price"]
+        profit = sales - total
+        return dict(material=material, energy=energy, labor=labor, scrap=scrap, total=total,
+                    sales=sales, profit=profit, kwh=round(kwh, 6),
+                    unit_cost=(total + self.good // 2) // self.good if self.good else 0,
+                    margin_pct=round(100 * profit / sales, 2) if sales else 0)
+
+    def _station(self, i, spec):
+        work = self.work[i]
+        if self.status == "completed":
+            state = "done"
+        elif work is not None:
+            state = "blocked" if work == spec["cycle"] else "busy"
+        elif self.started - self.rejected == self.target and self.cycles[i] == (
+                self.started if i <= self.gate else self.target):
+            state = "idle"
+        else:
+            state = "starved"
+        return dict(spec, state=state, progress=(work or 0) / spec["cycle"],
+                    queue=self.queue[i], cycles=self.cycles[i],
+                    utilization=round(self.busy[i] * 100 / self.tick, 1) if self.tick else 0)
+
+    def snapshot(self):
+        # "needed" is a lower bound. Later rejects may require further receipts.
+        unstarted = self.target + self.rejected - self.started
+        materials = [
+            dict(m, stock=self.stock[i], received=self.received[i], used=self.started * m["per_unit"],
+                 needed=max(0, unstarted * m["per_unit"] - self.stock[i]))
+            for i, m in enumerate(self.materials)
+        ]
+        stations = [self._station(i, s) for i, s in enumerate(self.stations)]
+        transfers = [link.snapshot(len(stations) - 1) for link in self.links
+                     if self.status == "running" and link.direction]
+        distance = sum(link.elapsed * link.length / link.duration for link in self.links)
+        return dict(tick=self.tick, status=self.status, target=self.target, started=self.started,
+                    inspected=self.inspected, good=self.good, rejected=self.rejected,
+                    finished=self.good - self.shipped, shipped=self.shipped,
+                    wip=self.started - self.good - self.rejected, extra=max(0, self.started - self.target),
+                    remaining=self.target - self.good, materials=materials, stations=stations,
+                    route_length=round(sum(link.length for link in self.links), 2),
+                    distance=round(distance, 2), transfers=transfers,
+                    events=[event.copy() for event in self.events], economics=self._economics())
