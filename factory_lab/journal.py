@@ -1,6 +1,7 @@
 """Crash-consistent local state. Only validated JSON and fixed-format numbers cross restarts."""
 from collections import deque
 from hashlib import sha256
+from itertools import islice
 import json
 from pathlib import Path
 import sqlite3
@@ -17,14 +18,62 @@ RNG = struct.Struct("<625I")
 MAX_FRAMES = 10000
 
 
-def encode(value):
-    return json.dumps(value, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+# JSONEncoder has immutable options and creates its recursion state per call.
+encode = json.JSONEncoder(separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode
 
 
-def fingerprint(plant):
-    digest = sha256(encode(plant.snapshot()).encode())
+def write_json_block(value, write, size=256):
+    if isinstance(value, dict):
+        write(b"{")
+        for index, (key, child) in enumerate(value.items()):
+            if index:
+                write(b",")
+            write(encode(key).encode() + b":")
+            write_json_block(child, write, size)
+        write(b"}")
+    elif isinstance(value, (list, tuple)) or hasattr(value, "__next__"):
+        source = iter(value)
+        write(b"[")
+        first = True
+        while batch := list(islice(source, size)):
+            if not first:
+                write(b",")
+            write(encode(batch)[1:-1].encode())
+            first = False
+        write(b"]")
+    else:
+        write(encode(value).encode())
+
+
+def fingerprint(plant, snapshot=None):
+    if snapshot is None:
+        snapshot = plant.snapshot()
+    # Hash the original field order. Split the station-heavy prefix from
+    # event and operations data to bound temporary Unicode/UTF-8 buffers.
+    if plant.ops and "stations" in snapshot:
+        prefix = {}
+        items = iter(snapshot.items())
+        for key, value in items:
+            prefix[key] = value
+            if key == "stations":
+                break
+        suffix = dict(items)
+        if suffix:
+            digest = sha256(encode(prefix)[:-1].encode())
+            digest.update(b",")
+            digest.update(encode(suffix)[1:].encode())
+        else:
+            digest = sha256(encode(prefix).encode())
+    else:
+        digest = sha256(encode(snapshot).encode())
     if plant.ops and plant.ops.camera:
-        digest.update(encode(plant.ops.camera.report()).encode())
+        report = plant.ops.camera.report(copy=False)
+        # Feed the same compact JSON to SHA-256 in bounded chunks. Camera
+        # samples can greatly outnumber inspections on a long parallel line.
+        if len(report["samples"]) <= 128:
+            digest.update(encode(report).encode())
+        else:
+            write_json_block(report, digest.update, 128)
     return digest.hexdigest()
 
 
@@ -32,6 +81,7 @@ class Journal:
     def __init__(self, path, endpoint=None):
         self.lock = threading.RLock()
         self.wake = threading.Event()
+        self._tracking = False
         path = Path(path).expanduser()
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, timeout=2, check_same_thread=False)
@@ -65,7 +115,7 @@ class Journal:
 
     def save_studio(self, studio, command):
         with self.lock, self.db as db:
-            self.write_studio(db, studio, command)
+            return self.write_studio(db, studio, command)
 
     @staticmethod
     def write_studio(db, studio, command):
@@ -82,16 +132,24 @@ class Journal:
         else:
             keys = ("seconds", "index", "qty", "kind", "duration", "decision", "delay", "lane")
             data = {k: command[k] for k in keys if k in command}
+        merge = None
         if action == "advance":
             last = db.execute("SELECT seq,action,data FROM commands ORDER BY seq DESC LIMIT 1").fetchone()
             if last and last[1] == "advance":
                 previous = json.loads(last[2])["seconds"]
                 if previous + data["seconds"] <= 3600:
-                    db.execute("DELETE FROM commands WHERE seq=?", (last[0],))
+                    merge = last[0]
                     data["seconds"] += previous
-        db.execute("INSERT INTO commands(action,data) VALUES (?,?)", (action,encode(data)))
+        if merge is not None:
+            db.execute("UPDATE commands SET data=? WHERE seq=?", (encode(data), merge))
+        else:
+            db.execute("INSERT INTO commands(action,data) VALUES (?,?)", (action, encode(data)))
+        # Return the exact state hashed here. The studio lock covers both
+        # this transaction and any later presentation-only annotations.
+        snapshot = studio.plant.snapshot()
         db.execute("INSERT OR REPLACE INTO meta VALUES ('studio',?)",
-                   (encode([studio.run_id, fingerprint(studio.plant)]),))
+                   (encode([studio.run_id, fingerprint(studio.plant, snapshot)]),))
+        return snapshot
 
     def read_studio(self, apply=None):
         with self.lock:
@@ -116,18 +174,34 @@ class Journal:
 
     def save_line(self, lab, send=False):
         f = lab.engine
-        states = [drive.rng.getstate() for drive in f.drives.values()]
+        # Pack one 625-word state at a time. Do not keep thousands of boxed
+        # integers live until the end of the SQLite transaction.
+        drives, packed = [], []
+        for drive in f.drives.values():
+            _, words, gauss = drive.rng.getstate()
+            drives.append((drive.heat, gauss))
+            packed.append(RNG.pack(*words))
+            del words
+        rng = b"".join(packed)
+        del packed
         state = dict(seed=lab.seed, run=lab.run_id, speed=lab.speed, frame=lab.frame,
                      trials=lab.trials, events=list(lab.events), buffers=f.buffers,
                      cycles=f.cycles, phase=f.phase, faults=f.faults,
-                     drives=[(d.heat, state[2]) for d,state in zip(f.drives.values(), states)],
+                     drives=drives,
                      monitors=[list(m.history) for m in f.monitors.values()])
         if lab.order:
             order = lab.order
-            state["order"] = dict(phase=order.phase, error=order.error, receipt=order.receipt,
-                                  pieces=[{k:v for k,v in item.items() if k!="image"}
-                                          for item in order.pieces])
-        rng = b"".join(RNG.pack(*s[1]) for s in states)
+            # Inspections are append-only except for thumbnail eviction. Keep
+            # a single encoded prefix per live order, never an image in SQLite.
+            order_state = dict(phase=order.phase, error=order.error, receipt=order.receipt)
+            if order.saved_count != len(order.pieces):
+                order.saved_pieces = encode([{k: v for k, v in p.items() if k != "image"}
+                                             for p in order.pieces])
+                order.saved_count = len(order.pieces)
+            data = "".join((encode(state)[:-1], ',"order":', encode(order_state)[:-1],
+                            ',"pieces":', order.saved_pieces, "}}"))
+        else:
+            data = encode(state)
         tick = f.tick
         payload = None
         if send:
@@ -141,7 +215,7 @@ class Journal:
                 db.execute("DELETE FROM samples")
                 db.execute("DELETE FROM totals WHERE run != ? AND run NOT IN (SELECT run FROM outbox)",
                            (lab.run_id,))
-            db.execute("INSERT OR REPLACE INTO line VALUES(1,?,?)", (encode(state),rng))
+            db.execute("INSERT OR REPLACE INTO line VALUES(1,?,?)", (data, rng))
             db.execute("INSERT OR REPLACE INTO samples VALUES(?,?,?)",lab.history.latest())
             db.execute("DELETE FROM samples WHERE tick<=?", (tick-600,))
             if send:
@@ -203,14 +277,37 @@ class Journal:
             else:
                 db.execute("UPDATE outbox SET delayed=1 WHERE id=? AND run=?", (seq,run))
 
+    def _track_backlog(self):
+        # One projection per exclusive SQLite connection. TEMP triggers share
+        # the outbox transaction, including rollback and interrupted retries.
+        db = self.db
+        db.execute("""CREATE TEMP TABLE IF NOT EXISTS backlog AS
+                    SELECT run,count(*) AS n,sum(delayed) AS waiting FROM outbox GROUP BY run""")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS temp.backlog_run ON backlog(run)")
+        db.execute("""CREATE TEMP TRIGGER IF NOT EXISTS enqueue AFTER INSERT ON main.outbox BEGIN
+                    INSERT INTO backlog VALUES(new.run,1,new.delayed)
+                    ON CONFLICT(run) DO UPDATE SET n=n+1,waiting=waiting+new.delayed;
+                    END""")
+        db.execute("""CREATE TEMP TRIGGER IF NOT EXISTS retry AFTER UPDATE OF delayed ON main.outbox BEGIN
+                    UPDATE backlog SET waiting=waiting+new.delayed-old.delayed WHERE run=old.run;
+                    END""")
+        db.execute("""CREATE TEMP TRIGGER IF NOT EXISTS dequeue AFTER DELETE ON main.outbox BEGIN
+                    UPDATE backlog SET n=n-1,waiting=waiting-old.delayed WHERE run=old.run;
+                    DELETE FROM backlog WHERE run=old.run AND n=0;
+                    END""")
+        # A containing savepoint can still roll back CREATE TEMP TABLE.
+        self._tracking = not db.in_transaction
+
     def counters(self, run):
         with self.lock:
-            confirmed = self.db.execute("SELECT confirmed FROM totals WHERE run=?", (run,)).fetchone()
-            n, delayed = self.db.execute(
-                "SELECT count(*),coalesce(sum(delayed),0) FROM outbox WHERE run=?", (run,)
-            ).fetchone()
-            total = self.db.execute("SELECT count(*) FROM outbox").fetchone()[0]
-        return dict(enabled=True, durable=True, accepted=confirmed[0] if confirmed else 0,
+            if not self._tracking:
+                self._track_backlog()
+            confirmed, n, delayed, total = self.db.execute("""
+                SELECT coalesce((SELECT confirmed FROM totals WHERE run=?1),0),
+                       coalesce((SELECT n FROM backlog WHERE run=?1),0),
+                       coalesce((SELECT waiting FROM backlog WHERE run=?1),0),
+                       (SELECT count(*) FROM outbox)""", (run,)).fetchone()
+        return dict(enabled=True, durable=True, accepted=confirmed,
                     pending=(n-delayed)*15, unconfirmed=delayed*15, backlog=total*15)
 
 

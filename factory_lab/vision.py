@@ -147,6 +147,17 @@ _SCAN_ROWS, _STRIPS, _CORRECTIONS = _scan_tables()
 
 def _features(pixels):
     """Locate a dark radial trace by comparing it to neighbouring surface strips."""
+    if not isinstance(pixels, (bytes, bytearray)):
+        if isinstance(pixels, (list, tuple)):
+            if len(pixels) != SIZE * SIZE or not all(type(v) is int and 0 <= v <= 255 for v in pixels):
+                raise ValueError("expected 8-bit grayscale pixels")
+        else:
+            try:
+                pixels = memoryview(pixels)
+            except TypeError:
+                raise ValueError("expected 8-bit grayscale pixels") from None
+            if pixels.ndim != 1 or pixels.format != "B":
+                raise ValueError("expected 8-bit grayscale pixels")
     if len(pixels) != SIZE * SIZE:
         raise ValueError("expected a 96 x 96 grayscale frame")
     means = [(sum(inner(frame)) / 7, sum(outer(frame)) / 7)
@@ -210,18 +221,23 @@ _PNG_END = _chunk(b"IEND", b"")
 
 def _thumbnail(pixels, box):
     """Small indexed PNG with a red inspection overlay applied only after inference."""
-    image = bytearray(pixels.translate(_LEVELS))
+    stride = SIZE + 1
+    # Each scanline starts with a zero filter byte. Draw in this buffer directly.
+    image = bytearray(stride * SIZE)
+    for i in range(SIZE):
+        image[i * stride + 1:(i + 1) * stride] = pixels[i * SIZE:(i + 1) * SIZE].translate(_LEVELS)
     if box:
         x, y, w, h = box
         stripe = bytes([64]) * w
         for row in range(h):
-            start = (y + row) * SIZE + x
+            start = (y + row) * stride + x + 1
             if w <= 4 or row < 2 or row >= h - 2:
                 image[start:start + w] = stripe
             else:
                 image[start:start + 2] = image[start + w - 2:start + w] = stripe[:2]
-    rows = b"".join(b"\0" + image[y:y + SIZE] for y in range(0, len(image), SIZE))
-    return _PNG_START + _chunk(b"IDAT", zlib.compress(rows)) + _PNG_END
+    # A 2 KiB history covers 21 nearby rows of this small camera image.
+    encoder = zlib.compressobj(wbits=11, memLevel=5)
+    return _PNG_START + _chunk(b"IDAT", encoder.compress(image) + encoder.flush()) + _PNG_END
 
 
 def inspect_piece(index: int, *, binary=False):

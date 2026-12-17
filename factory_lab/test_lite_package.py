@@ -119,7 +119,7 @@ import sys, zipfile
 sys.path.insert(0, sys.argv[1])
 from server import resource, asset, _web_index
 with zipfile.ZipFile(sys.argv[2]) as separate:
-    assert set(_web_index()) == {k for k in separate.namelist() if k.startswith('static/')}
+    assert set(_web_index()) == {k for k in separate.namelist() if k.startswith('static/') or k.endswith('.json')}
     for name in _web_index():
         assert separate.read(name) == resource(name), name
     assert (b'/twin.js' in asset('studio.html', False, 0)[0]) == ('twin.py' in separate.namelist())

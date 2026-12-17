@@ -19,11 +19,16 @@ def machines(plant):
     ops = plant.ops
     latest = {}
     if ops.camera:
+        remaining = len(ops.machine)
         for row in reversed(ops.camera.samples):
             key = row["station"], row.get("lane", 1)
-            group = latest.setdefault(key, [])
-            if len(group) < 2:
-                group.append(row)
+            if key not in latest:
+                latest[key] = [row]
+            elif len(latest[key]) == 1:
+                latest[key].append(row)
+                remaining -= 1
+                if not remaining:
+                    break
     result = []
     for slot, (index, lane) in enumerate(ops.machine):
         sid = plant.stations[index]["id"]

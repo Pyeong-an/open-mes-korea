@@ -17,16 +17,15 @@ from codecs import BOM_UTF8
 from collections import deque
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from itertools import islice
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import zlib
 
 from engine import Factory, METRICS, STATIONS
-from journal import Journal, ReliableSender, encode
+from journal import Journal, ReliableSender, encode, write_json_block
 from orders import Order, OrderGateway, ReceiptError
 from studio import Studio, twin
-from telemetry import MesClient, Sender
+from telemetry import MesClient, Sender, wire_json
 
 STATIC = Path(__file__).with_name("static")
 ARCHIVE = getattr(__loader__, "archive", None)
@@ -138,7 +137,7 @@ def _web_index():
 
 def resource(name):
     if ARCHIVE:
-        if name.startswith("static/") and (entry := _web_index().get(name)):
+        if entry := _web_index().get(name):
             number, start, end = entry
             return __loader__.get_data(f"static/{number}")[start:end]
         return __loader__.get_data(name)
@@ -158,29 +157,6 @@ def asset(filename, compressed, modified):
     return data, '"' + hashlib.blake2s(data, digest_size=16).hexdigest() + '"'
 
 
-def _write_json_block(value, write):
-    if isinstance(value, dict):
-        write(b"{")
-        for index, (key, child) in enumerate(value.items()):
-            if index:
-                write(b",")
-            write(encode(key).encode() + b":")
-            _write_json_block(child, write)
-        write(b"}")
-    elif isinstance(value, (list, tuple)) or hasattr(value, "__next__"):
-        source = iter(value)
-        write(b"[")
-        first = True
-        while batch := list(islice(source, 256)):
-            if not first:
-                write(b",")
-            write(encode(batch)[1:-1].encode())
-            first = False
-        write(b"]")
-    else:
-        write(encode(value).encode())
-
-
 def encode_report(report, compressed):
     """Write large report arrays in bounded batches, preserving wire order.
 
@@ -196,7 +172,7 @@ def encode_report(report, compressed):
     if callable(report):
         report(write)
     else:
-        _write_json_block(report, write)
+        write_json_block(report, write)
     if compressor:
         stream.write(compressor.flush())
     return stream.getvalue()
@@ -237,6 +213,7 @@ class Lab:
             except sqlite3.Error:
                 self.journal.restore_line(self)
                 self.paused = True
+                self.version += 1
                 self.storage_error = "저장 공간 또는 MES 전송 대기를 확인한 뒤 다시 시작하세요."
                 raise
             self.storage_error = ""
@@ -343,7 +320,6 @@ class Lab:
                         self.step()
                     except sqlite3.Error:
                         self.paused = True
-                        self.version += 1
                     self.next_step += 1 / self.speed
                     if self.next_step <= now:
                         # Resume after an idle viewer without replaying missed time.
@@ -513,6 +489,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def state(self, query):
         lab = self.server.lab
+        if query == "device=1":
+            # Device polling needs a consistent latest sample, never the trend,
+            # order, audit trail or the status of the delivery worker.
+            with lab.lock:
+                lab.view()
+                frame = lab.frame
+                result = dict(run_id=lab.run_id, tick=frame["tick"], produced=frame["produced"],
+                              paused=lab.paused, stations=[{k: row[k] for k in ("id", "running", *SAMPLES)}
+                                                           for row in frame["stations"]])
+            return self.reply(result)
         args = parse_qs(query)
         cursor = args.get("after", [""])[0]
         after = int(cursor) if len(cursor) <= 16 and cursor.isascii() and cursor.isdigit() else None
@@ -613,7 +599,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(400)
         studio = self.path == "/api/studio"
         try:
-            n = int(self.headers.get("Content-Length", "0"))
+            lengths = self.headers.get_all("Content-Length", [])
+            if (len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit()
+                    or "Transfer-Encoding" in self.headers):
+                raise ValueError("요청 본문 길이를 확인하세요.")
+            n = int(lengths[0])
             if not 0 < n <= LIMITS[self.path] or self.headers.get_content_type() != "application/json":
                 # A Windows socket closed with a small unread POST can reset
                 # the connection before the peer receives its 400 response.
@@ -624,7 +614,11 @@ class Handler(BaseHTTPRequestHandler):
                     except TimeoutError:
                         pass
                 raise ValueError()
-            command = json.loads(self.rfile.read(n))
+            raw = self.rfile.read(n)
+            if len(raw) != n:
+                raise ValueError("요청 본문이 잘렸습니다.")
+            command = wire_json(raw)
+            del raw
             if not isinstance(command, dict):
                 raise ValueError()
             if self.path == "/api/maintenance":

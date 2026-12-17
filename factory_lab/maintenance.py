@@ -6,7 +6,7 @@ from collections import deque
 from uuid import uuid4
 
 from advisory import PENDING, change, decide, propose
-from health import Health, VERSION
+from health import Health, VERSION, _quality
 from trial import DUE, END, IDS, OrderLine, PREVENT, REPAIR, TARGET
 
 
@@ -133,11 +133,18 @@ class Experiment:
         event = self.active.get(sid)
         if not event or event["status"] not in PENDING or event["evidence"]["source"] != "forecast":
             return None
-        tick, row, units = self.line.measurements[sid]
+        tick, row, units = self.line.measurements.get(sid, (None, None, None))
         current = self.latest[sid]
-        available = current.get("quality") == "ok" and tick == self.line.tick
+        monitor = self.monitors[sid]
+        # A cached recommendation belongs to one particular sensor packet.
+        # A replacement at the same tick must be scored before it can authorize work.
+        available = (current.get("quality") == "ok" and type(tick) is int
+                     and tick == self.line.tick == monitor.tick and not _quality(row, units)
+                     and monitor.rows and monitor.rows[-1] == tuple(row))
+        if current.get("quality") == "ok" and not available:
+            current = dict(quality="missing", reason="최신 측정과 판정이 일치하지 않습니다.")
         return dict(tick=self.line.tick, sample_tick=tick, values=row, units=units,
-                    can_approve=bool(available and current.get("recommend")),
+                    can_approve=bool(available and monitor.high and current.get("recommend")),
                     risk=current["risk"] if available else "unknown",
                     reason=current["reason"] if tick == self.line.tick else "측정 시각 불일치",
                     quality=current.get("quality"), score=current.get("score"))
@@ -254,25 +261,29 @@ class Desk:
             if action == "reveal" and self.exp:
                 self.exp.reveal()
                 return self._snapshot(history)
+            # Validate before entering the rollback path. Replaying an unchanged
+            # completed order would also erase the operator's revealed report.
+            if action == "start":
+                if self.exp and not self.exp.line.done and command.get("replace") is not True:
+                    raise ValueError("기존 주문을 중단할지 확인하세요.")
+                mode = command.get("mode")
+                seed = random.SystemRandom().randrange(5_000_000, 1 << 31) if mode == "blind" else self.seed
+                exp = Experiment(seed, mode, uuid4().hex)
+                exp.advance(1)
+            elif not self.exp or self.exp.line.done:
+                raise ValueError("새 실험을 시작하세요.")
+            previous = self.exp
             old_count = len(self.exp.events) if self.exp else 0
             old_events = []
             try:
                 if action == "start":
-                    mode = command.get("mode")
-                    seed = random.SystemRandom().randrange(5_000_000, 1 << 31) if mode == "blind" else self.seed
-                    exp = Experiment(seed, mode, uuid4().hex)
                     if self.exp and not self.exp.line.done:
-                        if command.get("replace") is not True:
-                            raise ValueError("기존 주문을 중단할지 확인하세요.")
                         for sid in list(self.exp.active):
                             self.exp.close(sid, "사용자 중단", censored=True)
                         old_events = self.exp.events[old_count:]
                     old_count = 0
                     self.exp = exp
                     self.state = dict(seed=seed, mode=mode, run_id=exp.run_id, model=VERSION, decisions=[])
-                    exp.advance(1)
-                elif not self.exp or self.exp.line.done:
-                    raise ValueError("새 실험을 시작하세요.")
                 elif action == "advance":
                     self.exp.advance(command.get("seconds"))
                 else:
@@ -289,6 +300,8 @@ class Desk:
                 self.version = self.store.save(self.version, self.state, old_events + self.exp.events[old_count:])
             except Exception:
                 self.restore()
+                if previous and previous.report and self.exp and self.exp.run_id == previous.run_id:
+                    self.exp.report = previous.report
                 raise
             return self._snapshot(history)
 

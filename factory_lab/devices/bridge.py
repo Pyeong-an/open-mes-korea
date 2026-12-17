@@ -31,7 +31,7 @@ def fetch(port):
     """Polling /api/state counts as an active viewer and advances the demo."""
     conn = http.client.HTTPConnection(HOST, port, timeout=2)
     try:
-        conn.request("GET", "/api/state")
+        conn.request("GET", "/api/state?device=1")
         response = conn.getresponse()
         if response.status != 200:
             raise ValueError("Expected a local Factory Lab snapshot")
@@ -42,7 +42,7 @@ def fetch(port):
 
 def packet(state):
     """Allow only synthetic machine values, excluding user/receipt details."""
-    if type(state["paused"]) is not bool or not isinstance(state["run_id"], str):
+    if type(state["paused"]) is not bool or not isinstance(state["run_id"], str) or not state["run_id"]:
         raise ValueError("Invalid line state")
     for key in ("tick", "produced"):
         if type(state[key]) is not int or not 0 <= state[key] < 2**32:
@@ -53,6 +53,8 @@ def packet(state):
             raise ValueError("Unexpected machine")
         values = {}
         for key, scale in SCALES.items():
+            if type(row[key]) not in (int, float):
+                raise ValueError("Expected a numeric measurement")
             value = float(row[key])
             if not math.isfinite(value) or not 0 <= value * scale <= 65535:
                 raise ValueError("Value out of simulated range")

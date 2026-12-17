@@ -49,6 +49,19 @@ class DeviceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             bridge.packet(state)
 
+    def test_device_query_omits_history_and_rejects_non_numeric_samples(self):
+        lab = Lab()
+        for _ in range(123):
+            lab.step()
+        with serve(Handler, lab=lab) as source:
+            compact = bridge.fetch(source)
+        self.assertEqual(bridge.packet(compact), bridge.packet(lab.snapshot()))
+        self.assertEqual(set(compact), {"run_id", "produced", "paused", "tick", "stations"})
+        for bad in (True, False, "0", None, float("inf"), -1):
+            compact["stations"][0]["temp"] = bad
+            with self.assertRaises(ValueError):
+                bridge.packet(compact)
+
     async def test_loopback(self):
         lab = Lab()
         with serve(Handler, lab=lab) as source:

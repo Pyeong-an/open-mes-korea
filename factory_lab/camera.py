@@ -47,10 +47,10 @@ class Camera:
         self.samples.append(dict(serial=ordinal, tick=tick, station=sid, **dict(zip(METRICS, row)),
                                  score=observation["score"], status=observation["status"]))
 
-    def report(self) -> dict:
-        """Count errors by inspection attempt, including rechecks of the same serial."""
-        return dict(inspections=[entry.copy() for entry in self.entries],
-                    samples=[sample.copy() for sample in self.samples],
+    def report(self, *, copy=True) -> dict:
+        """Return isolated records unless a synchronous reader holds the plant lock."""
+        return dict(inspections=[entry.copy() for entry in self.entries] if copy else self.entries,
+                    samples=[sample.copy() for sample in self.samples] if copy else self.samples,
                     false_positive=sum(e["rejected"] and not e["cracked"] for e in self.entries),
                     missed=sum(e["cracked"] and not e["rejected"] for e in self.entries))
 

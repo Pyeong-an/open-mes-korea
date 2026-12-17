@@ -7,6 +7,8 @@ import re
 import sqlite3
 import threading
 
+from telemetry import receipt_json
+
 
 KEY = ("run_id", "equipment_id", "lane", "event_id", "revision")
 NEXT = {
@@ -64,7 +66,7 @@ def confirm_event(client, body):
             return "HTTP 409 · 정비 이력 충돌"
         if response.status != 200:
             return f"HTTP {response.status} · 정비 이력 저장 대기"
-        receipt = json.loads(response.read(2048))
+        receipt = receipt_json(response)
         if (not isinstance(receipt, dict)
                 or receipt.get("sha256") != sha256(body).hexdigest()
                 or any(type(receipt.get(k)) is not type(event[k]) or receipt[k] != event[k] for k in KEY)):
@@ -88,6 +90,7 @@ class MaintenanceStore:
         self.stop = threading.Event()
         self.wake = threading.Event()
         self.worker = None
+        self._tracking = False
         with self.lock:
             self.db.execute("""
                 CREATE TABLE IF NOT EXISTS maintenance_state (
@@ -182,11 +185,29 @@ class MaintenanceStore:
 
     def status(self):
         with self.lock:
-            counts = dict(self.db.execute(
-                "SELECT delivery,count(*) FROM maintenance_events GROUP BY delivery"
-            ))
+            if not self._tracking:
+                # The append-only event history changes from pending to accepted.
+                # Keep delivery counts transactional, local to this connection.
+                db = self.db
+                db.execute("""CREATE TEMP TABLE IF NOT EXISTS deliveries AS
+                    SELECT count(CASE WHEN delivery='accepted' THEN 1 END) AS accepted,
+                           count(CASE WHEN delivery='pending' THEN 1 END) AS pending
+                    FROM maintenance_events""")
+                db.execute("""CREATE TEMP TRIGGER IF NOT EXISTS notify_delivery
+                    AFTER INSERT ON main.maintenance_events WHEN new.delivery!='local' BEGIN
+                    UPDATE deliveries SET accepted=accepted+(new.delivery='accepted'),
+                                          pending=pending+(new.delivery='pending');
+                    END""")
+                db.execute("""CREATE TEMP TRIGGER IF NOT EXISTS confirm_delivery
+                    AFTER UPDATE OF delivery ON main.maintenance_events BEGIN
+                    UPDATE deliveries SET accepted=accepted+(new.delivery='accepted')-(old.delivery='accepted'),
+                                          pending=pending+(new.delivery='pending')-(old.delivery='pending');
+                    END""")
+                # A failed first save may roll back the temporary schema.
+                self._tracking = not db.in_transaction
+            accepted, pending = self.db.execute("SELECT * FROM deliveries").fetchone()
             return dict(enabled=bool(self.client), durable=self.durable, error=self.error,
-                        accepted=counts.get("accepted", 0), pending=counts.get("pending", 0))
+                        accepted=accepted, pending=pending)
 
     def _pending(self):
         return self.db.execute(

@@ -3,6 +3,7 @@
 import http.client
 import hashlib
 import json
+import math
 import queue
 import threading
 from datetime import datetime, timezone
@@ -11,18 +12,49 @@ from urllib.parse import urlsplit
 from engine import METRICS
 
 
+_CHANNELS = tuple((k, v[1], k) for k, v in METRICS.items()) + (("anomaly_score", "points", "score"),)
+
+
 def measurements(frame, run_id):
     # The receiver checks the wall clock. A simulation may pause or run at 4x.
     now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
     meta = {"run_id": run_id, "tick": frame["tick"], "simulated": True}
-    units = {key: item[1] for key, item in METRICS.items()}
-    units["anomaly_score"] = "points"
     return [
-        dict(equipment_id=s["id"], metric_key=key, unit=unit,
-             value=float(s["score" if key == "anomaly_score" else key]),
-             measured_at=now, meta=meta)
-        for s in frame["stations"] for key, unit in units.items()
+        {"equipment_id": s["id"], "metric_key": key, "unit": unit, "value": float(s[field]),
+         "measured_at": now, "meta": meta}
+        for s in frame["stations"] for key, unit, field in _CHANNELS
     ]
+
+
+def _unique(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("JSON 키가 중복되었습니다.")
+    return fields
+
+
+def _finite(token):
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("유한한 수를 입력하세요.")
+    return value
+
+
+def wire_json(raw):
+    # Both commands and receipts must have a single unambiguous interpretation.
+    try:
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique,
+                          parse_constant=_finite, parse_float=_finite)
+    except RecursionError as exc:
+        raise ValueError("JSON 중첩이 너무 깊습니다.") from exc
+
+
+def receipt_json(response, limit=2048):
+    raw = response.read(limit + 1)
+    remaining = getattr(response, "length", None)
+    if len(raw) > limit or (isinstance(remaining, int) and remaining > 0):
+        raise ValueError("Incomplete or oversized receipt")
+    return wire_json(raw)
 
 
 class MesClient:
@@ -46,9 +78,10 @@ class MesClient:
             response = conn.getresponse()
             if response.status != 200:
                 return f"HTTP {response.status} · 저장 대기"
-            receipt = json.loads(response.read(2048))
+            receipt = receipt_json(response)
             if (not isinstance(receipt, dict) or receipt.get("run_id") != run
-                    or receipt.get("tick") != tick or receipt.get("stored") != 15
+                    or type(receipt.get("tick")) is not int or receipt["tick"] != tick
+                    or type(receipt.get("stored")) is not int or receipt["stored"] != 15
                     or receipt.get("sha256") != digest):
                 return "저장 영수증 불일치"
             return ""
@@ -64,7 +97,7 @@ class MesClient:
             response = conn.getresponse()
             if response.status not in (202, 429):
                 return 0, f"HTTP {response.status}"
-            data = json.loads(response.read(65536))
+            data = receipt_json(response, 65536)
             count = data.get("accepted") if isinstance(data, dict) else None
             if type(count) is not int or not 0 <= count <= len(rows):
                 return 0, "응답 형식 오류"

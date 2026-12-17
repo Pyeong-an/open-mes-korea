@@ -5,6 +5,7 @@ from array import array
 import csv
 from dataclasses import dataclass
 import json
+from operator import itemgetter
 from pathlib import Path
 from statistics import median
 
@@ -17,24 +18,29 @@ def _records(path, columns):
     """Keep paths, identifiers and row contents out of diagnostics."""
     try:
         with Path(path).open(encoding="utf-8-sig", newline="") as stream:
-            rows = csv.DictReader(stream, strict=True)
-            header = rows.fieldnames or []
+            rows = csv.reader(stream, strict=True)
+            header = next(rows, [])
             if len(set(header)) != len(header) or not set(IDENTITY + columns) <= set(header):
                 raise ValueError("CSV 열을 확인하세요. 필수 열 " + ", ".join(IDENTITY + columns))
+            identity = itemgetter(*(header.index(name) for name in IDENTITY))
+            fields = itemgetter(*(header.index(name) for name in columns))
             for row in rows:
-                key = tuple(row.get(k) for k in IDENTITY)
-                if (None in row or None in row.values()
-                        or not all(k.strip() and k == k.strip() for k in key)):
+                if not row:
+                    continue
+                if len(row) != len(header):
                     raise ValueError(f"{rows.line_num}행의 열 수와 식별자를 확인하세요.")
-                yield rows.line_num, key, row
+                key = identity(row)
+                if not key[0] or not key[1] or key[0].strip() != key[0] or key[1].strip() != key[1]:
+                    raise ValueError(f"{rows.line_num}행의 열 수와 식별자를 확인하세요.")
+                yield rows.line_num, key, fields(row)
     except (OSError, UnicodeError, csv.Error):
         raise ValueError("로컬 CSV의 읽기 권한과 UTF-8 인코딩, 구분 기호를 확인하세요.") from None
 
 
 def _tick(text, line):
-    if not (text.isascii() and text.isdecimal() and len(text) <= 18 and int(text) > 0):
+    if not (text.isascii() and text.isdecimal() and len(text) <= 18 and (tick := int(text)) > 0):
         raise ValueError(f"{line}행의 시간은 1부터 시작하는 정수 초여야 합니다.")
-    return int(text)
+    return tick
 
 
 def _flag(text, line):
@@ -45,7 +51,7 @@ def _flag(text, line):
     raise ValueError(f"{line}행의 참·거짓 값을 확인하세요.")
 
 
-@dataclass
+@dataclass(slots=True)
 class Window:
     start: int
     end: int
@@ -60,11 +66,11 @@ class Window:
 
 def _maintenance(path):
     groups = {}
-    for line, key, row in _records(path, ("start_tick", "end_tick", "label")):
-        start, end = (_tick(row[k], line) for k in ("start_tick", "end_tick"))
-        if start > end or row["label"] not in ("fault", "normal", "repair", "unverified"):
+    for line, key, (start, end, label) in _records(path, ("start_tick", "end_tick", "label")):
+        start, end = _tick(start, line), _tick(end, line)
+        if start > end or label not in ("fault", "normal", "repair", "unverified"):
             raise ValueError(f"정비 CSV {line}행의 구간과 판정값을 확인하세요.")
-        groups.setdefault(key, []).append(Window(start, end, row["label"]))
+        groups.setdefault(key, []).append(Window(start, end, label))
     if not groups:
         raise ValueError("정비 CSV에 확인 구간이 없습니다.")
     for windows in groups.values():
@@ -74,26 +80,34 @@ def _maintenance(path):
     return groups
 
 
-def _samples(path, synthetic):
-    # Two compact buffers per series, irrespective of extra sensor columns.
+def _samples(path, checks, seconds, alarms):
+    # Known windows can be scored online, including interleaved machines.
+    # Embedded labels require a second pass because lookback can move an onset.
     series = {}
+    synthetic = not checks
     fields = ("tick", "running", "status") + (("injected_fault",) if synthetic else ())
     for line, key, row in _records(path, fields):
-        if key not in series:
-            series[key] = array("Q"), bytearray()
-        ticks, flags = series[key]
-        tick = _tick(row["tick"], line)
-        if ticks and tick <= ticks[-1]:
+        cursor = series.get(key)
+        if cursor is None:
+            cursor = series[key] = (array("Q"), bytearray()) if synthetic else _Cursor(checks.get(key, ()))
+        tick = _tick(row[0], line)
+        previous = (cursor[0][-1] if cursor[0] else 0) if synthetic else cursor.tick
+        if tick <= previous:
             raise ValueError(f"센서 CSV {line}행의 중복 또는 역순 시각을 확인하세요.")
-        if row["status"] not in ("normal", "warning", "critical"):
+        if previous:
+            seconds["internal_missing"] += tick - previous - 1
+        if row[2] not in ("normal", "warning", "critical"):
             raise ValueError(f"센서 CSV {line}행의 경보 상태를 확인하세요.")
-        mask = RUNNING if _flag(row["running"], line) else 0
-        if row["status"] != "normal":
+        mask = RUNNING if _flag(row[1], line) else 0
+        if row[2] != "normal":
             mask |= ALARM
-        if synthetic and _flag(row["injected_fault"], line):
-            mask |= FAULT
-        ticks.append(tick)
-        flags.append(mask)
+        if synthetic:
+            if _flag(row[3], line):
+                mask |= FAULT
+            cursor[0].append(tick)
+            cursor[1].append(mask)
+        else:
+            cursor.score(tick, mask, seconds, alarms)
     if not series:
         raise ValueError("센서 CSV에 측정값이 없습니다.")
     return series
@@ -136,12 +150,18 @@ def _extend(windows, lookback):
     return adjusted
 
 
-def _score_series(ticks, flags, windows, seconds, alarms):
-    index = 0
-    previous = previous_mask = 0
-    for tick, mask in zip(ticks, flags):
+@dataclass(slots=True)
+class _Cursor:
+    windows: list | tuple
+    index: int = 0
+    tick: int = 0
+    mask: int = 0
+
+    def score(self, tick, mask, seconds, alarms):
+        windows, index = self.windows, self.index
         while index < len(windows) and windows[index].end < tick:
             index += 1
+        self.index = index
         win = windows[index] if index < len(windows) and windows[index].start <= tick else None
         label = win.label if win else "unverified"
         active = bool(mask & RUNNING)
@@ -153,27 +173,26 @@ def _score_series(ticks, flags, windows, seconds, alarms):
         seconds[category] += 1
         seconds["running"] += active
         if mask & ALARM:
-            if tick != previous + 1:
+            if tick != self.tick + 1:
                 alarms["unknown_start"] += 1
                 if category == "fault":
                     win.truncated = True
-            elif previous_mask & ALARM:
+            elif self.mask & ALARM:
                 alarms["continued_samples"] += 1
             else:
                 alarms[category] += 1
                 if category == "fault" and win.first is None:
                     win.first = tick
-        previous, previous_mask = tick, mask
+        self.tick, self.mask = tick, mask
 
 
 def evaluate(data, maintenance=None, lookback=0):
     """Return aggregate counts only. Ticks and interval endpoints are inclusive."""
     if type(lookback) is not int or lookback < 0:
         raise ValueError("사전 탐지 시간은 0 이상의 정수 초로 입력하세요.")
-    series = _samples(data, maintenance is None)
     checks = _maintenance(maintenance) if maintenance is not None else {}
-    if checks and series.keys().isdisjoint(checks):
-        raise ValueError("두 CSV에 일치하는 실행·설비 식별자가 없습니다.")
+    for key, windows in checks.items():
+        checks[key] = _extend(windows, lookback)
     labels = ("normal", "fault", "repair", "unverified", "idle")
     seconds = dict.fromkeys(labels, 0)
     seconds.update(running=0, internal_missing=0, missing_in_fault_windows=0)
@@ -181,14 +200,19 @@ def evaluate(data, maintenance=None, lookback=0):
     alarms.update(unknown_start=0, continued_samples=0)
     events = dict(scored=0, detected=0, missed=0, incomplete=0, pending_repair=0,
                   idle_only=0, excluded_with_alarm=0)
+    series = _samples(data, checks, seconds, alarms)
+    if checks and series.keys().isdisjoint(checks):
+        raise ValueError("두 CSV에 일치하는 실행·설비 식별자가 없습니다.")
     delays = []
-    for key in series.keys() | checks.keys():
-        ticks, flags = series.get(key, ((), ()))
-        if ticks:
-            seconds["internal_missing"] += ticks[-1] - ticks[0] + 1 - len(ticks)
-        truth = checks.get(key, []) if checks else _embedded(ticks, flags)
-        windows = _extend(truth, lookback)
-        _score_series(ticks, flags, windows, seconds, alarms)
+    for key in checks or series:
+        if checks:
+            windows = checks[key]
+        else:
+            ticks, flags = series[key]
+            windows = _extend(_embedded(ticks, flags), lookback)
+            cursor = _Cursor(windows)
+            for tick, mask in zip(ticks, flags):
+                cursor.score(tick, mask, seconds, alarms)
         for win in windows:
             if win.label != "fault":
                 continue

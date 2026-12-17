@@ -15,6 +15,7 @@ from statistics import median
 from threading import Lock
 
 from plant import INBOUND, KINDS, OUTBOUND, Plant, validate
+from plant_ops import reinspection_rng
 
 # Planning must not keep an unbounded number of CPU-bound HTTP threads alive.
 _CALCULATING = Lock()
@@ -473,10 +474,11 @@ def _schedule(command):
             trials.append(tuple(trial))
         consider(trials)
 
+    baseline = _dispatch(*resources, report=True)
     return dict(
         mode="batch",
-        baseline=_dispatch(*resources, report=True),
-        optimized=_dispatch(*resources, chosen, report=True),
+        baseline=baseline,
+        optimized=_dispatch(*resources, chosen, report=True) if chosen else baseline,
         priority=list(chosen) if chosen else None,
         candidates=1 + len(seen),
         capacity=capacity,
@@ -498,26 +500,32 @@ def _stats(times, due):
     )
 
 
-def _inspection_pattern(sample, target, defect_pct, quality):
-    """Return a bounded, exact first-pass outcome key or None to run normally.
+def _inspection_pattern(sample, target, defect_pct, quality, success_pct=80):
+    """Return a bounded exact outcome key or None to run normally.
 
     Without the camera, the primary seed influences only pass/fail decisions,
-    in FIFO order on either layout. Rework has a second RNG so bypass it.
-    Bit 0 starts as a sentinel, preserving leading passes and pattern length.
+    in FIFO order on either layout. Use one bit per first inspection and
+    one extra bit per recheck. The leading sentinel preserves initial passes.
     """
     if not defect_pct:
         return 0
-    if quality == "rework" or target > 64:
+    if target > 64:
         return None
     draw = random.Random(sample).random
+    recheck = None
     pattern = 1
     for _ in range(2 * target + 16):
         rejected = draw() * 100 < defect_pct
         pattern = (pattern << 1) | rejected
-        if rejected:
-            if quality == "hold":
-                return pattern
-        else:
+        if rejected and quality == "hold":
+            # Any manual hold precludes completion in both unattended runs.
+            return 1
+        if rejected and quality == "rework":
+            if recheck is None:
+                recheck = reinspection_rng(sample).random
+            rejected = recheck() * 100 >= success_pct
+            pattern = (pattern << 1) | rejected
+        if not rejected:
             target -= 1
             if not target:
                 return pattern
@@ -557,19 +565,23 @@ def _compare(command):
         ],
     )
     quality = ops["quality"] if ops else "scrap"
+    success = ops["success_pct"] if ops else 0
+    one_layout = config["stations"] == straight["stations"]
     pairs = {}
     current, linear = [], []
     for sample in range(seed, seed + runs):
         key = _inspection_pattern(
-            sample, config["target"], config["defect_pct"], quality
+            sample, config["target"], config["defect_pct"], quality, success
         )
         pair = pairs.get(key)
         if pair is None:
             pair = []
-            for layout in (config, straight):
+            for layout in ((config,) if one_layout else (config, straight)):
                 plant = Plant(dict(layout, seed=sample))
                 plant.advance(limit)
                 pair.append(plant.tick if plant.status == "completed" else None)
+            if one_layout:
+                pair.append(pair[0])
             if key is not None:
                 pairs[key] = pair
         current.append(pair[0])

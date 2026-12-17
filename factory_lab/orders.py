@@ -5,6 +5,8 @@ import json
 from hashlib import sha256
 from uuid import UUID
 
+from telemetry import receipt_json
+
 
 class ReceiptError(Exception):
     """The lab cannot yet confirm the remote state. Retry with the same run ID."""
@@ -13,6 +15,11 @@ class ReceiptError(Exception):
 def check_trace_size(lots, shipments, size=0):
     if lots > 512 or shipments > 512 or size > 1_000_000:
         raise ReceiptError("이력 저장 한도를 넘었습니다. LOT·출하 각 512건, 이력 1MB까지 지원합니다.")
+
+
+def _quantities(row, target, good, rejected):
+    return all(type(row.get(k)) is int and row[k] == n
+               for k, n in (("target", target), ("good", good), ("rejected", rejected)))
 
 
 class OrderGateway:
@@ -31,7 +38,7 @@ class OrderGateway:
             response = conn.getresponse()
             if response.status != 200:
                 raise ReceiptError(f"MES 응답 오류 · HTTP {response.status}")
-            data = json.loads(response.read(65536))
+            data = receipt_json(response, 65536)
             if not isinstance(data, dict):
                 raise ValueError()
             return data
@@ -55,8 +62,7 @@ class OrderGateway:
             result_id = str(UUID(str(row["result_id"])))
             core = self.request("/api/work_orders/" + work_id)["data"]
             if (row["run_id"] != run_id or row["status"] != "completed"
-                    or row["product_name"] != name or row["target"] != target
-                    or row["good"] != target or row["rejected"] != rejected
+                    or row["product_name"] != name or not _quantities(row, target, target, rejected)
                     or row["defect_code"] != "SIM_NG" or core["status"] != "completed"
                     or core["work_order_no"] != "LAB-" + run_id or core["id"] != work_id
                     or Decimal(str(core["planned_quantity"])) != target):
@@ -68,7 +74,8 @@ class OrderGateway:
         if trace is not None:
             summary = dict(sha256=sha256(body["trace"].encode()).hexdigest(), lots=len(trace["lots"]),
                            shipments=len(trace["shipments"]), stations=len(trace["stations"]))
-            if row.get("trace") != summary:
+            if row.get("trace") != summary or any(type(row["trace"][k]) is not type(v)
+                                                   for k, v in summary.items()):
                 raise ReceiptError("MES의 LOT 이력 영수증과 출하 기록이 다릅니다.")
             receipt["trace"] = summary
         return receipt
@@ -92,8 +99,8 @@ class OrderGateway:
             result_id = str(UUID(str(row["result_id"]))) if closing else None
             core = self.request("/api/work_orders/" + work_id)["data"]
             if (row["run_id"] != order.run_id or row["status"] != expected
-                    or row["target"] != order.target or row["result_id"] != result_id
-                    or row["good"] != order.good or row["rejected"] != order.rejected
+                    or row["result_id"] != result_id
+                    or not _quantities(row, order.target, order.good, order.rejected)
                     or core["status"] != expected or core["id"] != work_id
                     or row["work_order_no"] != "LAB-" + order.run_id
                     or core["work_order_no"] != row["work_order_no"]
@@ -118,6 +125,7 @@ class Order:
         self.receipt = None
         self.error = ""
         self.pieces = []
+        self.saved_count, self.saved_pieces = 0, "[]"
         self.defects = []
 
     @property

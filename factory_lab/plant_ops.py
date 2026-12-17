@@ -148,6 +148,11 @@ class _Movements:
         return zip(self.quantities, self.ticks)
 
 
+def reinspection_rng(seed):
+    """Keep planning and per-piece reinspection on the same independent stream."""
+    return random.Random(seed ^ 0xD1B54A32)
+
+
 class Operations:
     def __init__(self, plant):
         self.cfg = cfg = plant.config["ops"]
@@ -188,7 +193,7 @@ class Operations:
         self.blocked = set()
         self.hold = self.reworking = None
         self.failed = self.rechecks = self.saved = 0
-        self.reinspect_rng = random.Random(plant.config["seed"] ^ 0xD1B54A32)
+        self.reinspect_rng = reinspection_rng(plant.config["seed"])
         self._reworked = array("I")
         self._scrapped = array("I")
         self._lots = [[] for _ in plant.materials]

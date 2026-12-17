@@ -50,8 +50,9 @@ class Studio:
         else:
             self.apply(command)
 
-    def snapshot(self):
-        plant = self.plant.snapshot() if self.plant else None
+    def snapshot(self, plant=None):
+        if plant is None and self.plant:
+            plant = self.plant.snapshot()
         if twin and plant:
             twin.identify(self.plant, plant)
         return dict(rev=self.rev, run_id=self.run_id, mes=bool(self.gateway),
@@ -76,6 +77,8 @@ class Studio:
             return dict(self.snapshot(), presets=examples)
 
     def control(self, command, *, encode_trace=None):
+        if not isinstance(command, dict):
+            raise ValueError("생산 실험 요청을 확인하세요.")
         action = command.get("action")
         if action == "validate":
             return dict(config=validate(command.get("config")))
@@ -100,17 +103,18 @@ class Studio:
             if action == "edit" and self.plant and self.care and self.care.engaged:
                 command = dict(command, _end_tick=self.plant.tick)
             self.apply(command)
+            snapshot = None
             if self.care and self.care.engaged:
                 self.care.follow(self, command)
             elif self.journal:
                 try:
-                    self.journal.save_studio(self, command)
+                    snapshot = self.journal.save_studio(self, command)
                 except sqlite3.Error:
                     self.restore()
                     raise
             self.restored = False
             self.rev = uuid4().hex
-            return self.snapshot()
+            return self.snapshot(snapshot)
 
     def apply(self, command):
         action = command.get("action")

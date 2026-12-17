@@ -94,10 +94,10 @@ def _pack_web(contents):
     # Keep a cold lookup bounded. A request never extracts the full web app.
     limit = 80 * 1024
     number = 0
-    for ext in (".css", ".html", ".js"):
+    for ext in (".css", ".html", ".js", ".json"):
         block = bytearray()
         for name in sorted(contents):
-            if not name.startswith("static/") or not name.endswith(ext):
+            if not name.endswith(ext) or (ext != ".json" and not name.startswith("static/")):
                 continue
             data = contents.pop(name)
             if block and len(block) + len(data) > limit:
