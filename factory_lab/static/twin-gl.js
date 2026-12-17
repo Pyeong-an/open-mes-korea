@@ -123,7 +123,7 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
   const depth=program(base+"void main(){gl_Position=projection*vec4(world(),1.);}",
     "#version 300 es\nprecision mediump float;void main(){}");
   // Fixed geometry in two vertex buffers, four affine columns per instance.
-  function mesh(cylinder){
+  function vertices(cylinder){
     const v=[], add=(p,n)=>v.push(...p,...n);
     if(cylinder){
       for(let j=0;j<16;j++){
@@ -146,9 +146,12 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
         }
       }
     }
-    const buf=tracked("Buffer",gl.createBuffer());
+    return new Float32Array(v);
+  }
+  function mesh(cylinder){
+    const v=vertices(cylinder),buf=tracked("Buffer",gl.createBuffer());
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER,v,gl.STATIC_DRAW);
     return {buf,count:v.length/6};
   }
   const box=mesh(false),round=mesh(true);
@@ -195,8 +198,9 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     return pool;
   }
 
-  function model(){
-    const boxes=batch(box), cylinders=batch(round), tint=batch(box), ao=batch(box);
+  function model(factory=batch){
+    const boxes=factory(box,"box"), cylinders=factory(round,"cylinder");
+    const ao=factory(box,"ao"),tint=factory(box,"tint");
     const layers=[boxes,cylinders,ao,tint];
     let X,Z,k,C,S;
     const m={
@@ -251,10 +255,11 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
 
   let frame,scene,projection,sunMap,modeKey="",geometry="",frames=0;
   let width=0,height=0,px=1,texture=0,raf=0,dirty=true,rebuild=true;
+  let bakedScale=0,shadowBakes=0,visibleMachines=0;
   let home=true,shift=0,previousTick=0;
   let running=true,visible=true,started=0,duration=0,from=null;
   let yaw=-.317,pitch=.533,zoom=1,target=[0,.58,0],panX=0,panY=0;
-  let following=false,isolated=false,drag=null,pinch=0;
+  let following=false,isolated=false,drag=null,pinch=null;
   const pointers=new Map(), buttons=new Map(), media=matchMedia("(prefers-reduced-motion: reduce)");
   function coords(frame){
     const fixed=frame.source==="maintenance"||frame.source==="vision";
@@ -272,13 +277,29 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
         // A fixed-line workpiece leaves its input FIFO only when its cycle
         // completes. The in-process part is still the head of that buffer.
         const held=idx>0&&frame.buffers?.[idx-1]>0&&m.progress>0;
-        entries.push({s,m,key,lane,selected,k,a,status:art.stateOf(s,m),
+        const h=csv?(selected?1.941:["event","hold"].includes(m.state)?1.495:1.085):
+          s.kind==="press"?3.12:s.kind==="pack"?2.68:2.59;
+        entries.push({s,m,key,lane,selected,k,a,h:h*k,status:art.stateOf(s,m),
           x:x+dx*cos(a)-dz*sin(a),z:z+dx*sin(a)+dz*cos(a),
           hasPart:fixed?(idx===0?m.progress>0&&!!frame.tick:held):
             !!(m.serial!=null||["busy","blocked","rework","hold"].includes(m.state))});
       }
     }
-    return {fixed,csv,entries,layout,width:fixed?14.76:29.09,depth:fixed?5.14:16.32};
+    // Plant links connect the same coordinates as the deck. Empty returns
+    // and pickup approaches aim at the source, not the loaded destination.
+    const trips=frame.transfers||[];
+    const loads=trips.map(tr=>{
+      const x=(tr.x-4.5)*2.4,z=(tr.y-2.5)*2.4;
+      const start=layout[tr.source]||{x:-13.2,z:1.2};
+      const end=layout[tr.dest]||{x:13.2,z:1.2};
+      const aim=tr.qty?end:start,origin=tr.qty?start:end;
+      const here=hypot(aim.x-x,aim.z-z)<1e-6?origin:{x,z};
+      return {x,z,qty:tr.qty,kind:tr.kind,angle:Math.atan2(aim.z-here.z,aim.x-here.x)};
+    });
+    // Include full-height stock shelves in sight and selection checks. Unlike
+    // machines they may block a click but never receive it.
+    const obstacles=fixed||csv?entries:entries.concat(art.racks);
+    return {fixed,csv,entries,layout,trips,loads,obstacles,width:fixed?14.76:29.09,depth:fixed?5.14:16.32};
   }
 
   function camera(angle,elev,xScale,yScale,look,dx=0,dy=0){
@@ -289,7 +310,8 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     for(let j=0;j<3;j++) {
       mat[4*j]=right[j]*xScale;
       mat[4*j+1]=up[j]*yScale;
-      mat[4*j+2]=-eye[j]*.038;
+      // Cover the opposite corner of the plant when focusing an edge lane.
+      mat[4*j+2]=-eye[j]/32;
       for(let i=0;i<3;i++)mat[12+i]-=mat[4*j+i]*look[j];
     }
     return {mat,right,up,eye};
@@ -317,20 +339,27 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     px=min(max(1,width-12+shift*2)/w,(height-25)/d)*zoom*.954;
     projection=camera(yaw,pitch,px*2/width,px*2/height,target,(panX+shift)*2/width,-panY*2/height);
   }
-  function level(e){return e.k*px<36||frame.eco&&e.k*px<58;}
+  function level(e,scale=px){return e.k*scale<(frame.eco?58:36);}
   function included(e){return !isolated||e.selected;}
+  function visibilityPass(){
+    visibleMachines=0;
+    for(const e of scene.entries){
+      // Conservative relative to the complete tool sweep and selection marks.
+      const [x,y]=project(e.x,1.5*e.k,e.z),r=2.5*px*e.k;
+      e.inView=included(e)&&x>=-r&&y>=-r&&x<=width+r&&y<=height+r;
+      if(e.inView)visibleMachines++;
+      if(!scene.csv&&included(e)&&level(e)!==level(e,bakedScale))rebuild=true;
+    }
+  }
   function rebuildScene(){
     building.clear();
     building.begin(0,0,1,0,false);
-    art.deck(building,scene);
+    art.deck(building,scene,isolated);
     for(const e of scene.entries){
       if(!included(e))continue;
       building.begin(e.x,e.z,e.k,e.a,level(e));
-      if(scene.csv){
-        building.ao(0,0,3.2,3.2,.41);
-        building.b(0,.262,0,1.83,.523,1.67,0x3c5667);
-        building.b(0,.579,0,1.825,.114,1.654,0xf1f7fc);
-      }else art.machine(building,e);
+      if(scene.csv)art.record(building,e,"building");
+      else art.machine(building,e);
     }
     building.upload();
 
@@ -352,6 +381,7 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     building.draw();
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    bakedScale=px;shadowBakes++;
     rebuild=false;
   }
   function animate(t){
@@ -360,30 +390,24 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     let i=0;
     for(const e of scene.entries){
       const prev=from?.entries[i++],m=e.m;
-      if(!included(e))continue;
+      if(!e.inView)continue;
       motion.begin(e.x,e.z,e.k,e.a,level(e));
-      if(scene.csv){
-        const h=e.selected?1.306:.45;
-        motion.b(0,.635+h/2,0,1.133,h,1.093,e.selected?0x079e9a:0x8299a9);
-        if(e.selected)art.corners(motion,0,0,2.2,2.1,0xe6ac32);
-        continue;
-      }
+      if(scene.csv){art.record(motion,e,"motion");continue;}
       let p=clamp(Number(m.progress)||0,0,1);
-      if(t<1&&prev?.key===e.key&&["busy","running","rework"].includes(m.state)&&prev.m.state===m.state) {
-        const q=prev.m.progress||0,delta=(m.cycles||0)-(prev.m.cycles||0);
-        if(delta>=0&&delta<=1&&p+delta>=q) p=mix(q,p+delta,t)%1;
-      }
+      // Never replay the outgoing item as the new one, or manufacture a
+      // return stroke between two observations of a fully extended tool.
+      if(t<1&&prev?.key===e.key&&prev.m.serial===m.serial&&prev.m.cycles===m.cycles&&
+         ["busy","running","rework"].includes(m.state)&&prev.m.state===m.state&&prev.m.progress<p)
+        p=mix(prev.m.progress,p,t);
       art.activity(motion,e,p,e.selected);
     }
     motion.begin(0,0,1,0,!!frame.eco);
-    if(!isolated){
-      const trips=(frame.transfers||[]).map(tr=>{
-        const old=t<1&&tr.trip_id!=null&&from?.trips?.find(x=>x.trip_id===tr.trip_id&&x.qty===tr.qty);
-        return {x:((old?mix(old.x,tr.x,t):tr.x)-4.5)*2.4,z:((old?mix(old.y,tr.y,t):tr.y)-2.5)*2.4,
-          qty:tr.qty,kind:tr.kind};
-      });
-      art.loads(motion,frame,scene,trips);
-    }
+    if(!isolated)art.loads(motion,frame,scene,t<1?scene.loads.map((load,i)=>{
+      const tr=scene.trips[i];
+      const old=tr.trip_id!=null&&from?.trips.find(a=>a.trip_id===tr.trip_id&&a.phase===tr.phase&&
+        a.qty===tr.qty&&a.serial===tr.serial);
+      return old?{...load,x:mix((old.x-4.5)*2.4,load.x,t),z:mix((old.y-2.5)*2.4,load.z,t)}:load;
+    }):scene.loads);
     if(drag?.machine&&drag.cell)art.corners(motion,(drag.cell[0]-4.5)*2.4,(drag.cell[1]-2.5)*2.4,
       2.358,2.358,drag.invalid?0xff4428:0x04d2a1,.142);
     motion.upload();
@@ -394,24 +418,36 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     b.style.cssText="position:absolute;left:0;top:0;box-sizing:border-box;display:block;height:26px;min-height:0;"+
       "padding:0 8px;border-radius:7px;white-space:nowrap;letter-spacing:0;font:bold 12px/24px system-ui,sans-serif;"+
       "cursor:pointer;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 10px #0c20331a";
-    b.addEventListener("click",()=>select(e.s.id,e.lane));
+    const id=e.s.id,lane=e.lane;
+    b.addEventListener("click",()=>select(id,lane));
     buttons.set(e.key,b);
     root.append(b);
     return b;
   }
+  function rank(e){
+    if(e.selected)return 4;
+    if(e.status[0]===0xff4131)return 3;
+    if(e.status[2]==="!"||["queued","down","repair","repairing","hold"].includes(e.m.state))return 2;
+    return e.m.state==="event"?1:0;
+  }
   function labels(){
     const used=new Set(),placed=[];
-    const sorted=scene.entries.slice().sort((a,b)=>Number(b.selected)-Number(a.selected));
+    const sorted=scene.entries.slice().sort((a,b)=>rank(b)-rank(a));
     for (const e of sorted) {
-      if(!included(e))continue;
-      if(!e.selected&&((e.lane>1&&e.k*px<43)||width<460&&!scene.fixed))continue;
-      const [x,y]=project(e.x,(scene.csv?2.05:e.s.kind==="press"?3.26:2.81)*e.k,e.z);
+      if(!e.inView)continue;
+      if(!rank(e)&&((e.lane>1&&e.k*px<43)||width<460&&!scene.fixed))continue;
+      const [x,y]=project(e.x,e.h,e.z);
       if(x<0||y>height||x>width||y< -55)continue;
+      // A label floating on a nearer machine is actively misleading. Use the
+      // same oriented hit volumes as pointer selection, without GPU readback.
+      if(cast(e.x,e.h*.63,e.z,projection.eye)!==e)continue;
       const [color,status,symbol]=e.status;
       const compact=width<595||(!scene.fixed&&px*e.k<53&&!e.selected);
       const wide=compact?min(103,width/3-6):min(169,width*.275);
-      const top=clamp(y-30,x<185?51:5,height-30);
-      const left=clamp(x-wide/2,4,width-wide-4+(top<252?-52:0));
+      const lift=sin(pitch)*px*e.k*(scene.csv?.59:.86);
+      const top=clamp(y-31-lift,x-wide/2<min(161,width*.36)?51:5,height-(x-wide/2<270?66:30));
+      const left=clamp(x-wide/2,4,width-wide-4+(top<273?-56:0));
+      if(x<left-4||x>left+wide+4)continue;
       if(placed.some(b=>left<b[0]+b[2]&&left+wide>b[0]&&abs(b[1]-top)<28))continue;
       placed.push([left,top,wide]);
       const b=buttons.get(e.key)||label(e);
@@ -422,6 +458,8 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
       if(b.dataset.content!==value){
         b.dataset.content=value;
         b.textContent=text;b.title=name+" · "+status;
+        b.setAttribute("aria-label",b.title);
+        b.setAttribute("aria-pressed",String(e.selected));
         b.style.maxWidth=wide+"px";
         b.style.color=e.selected?"#fff":"#163849";
         b.style.background=e.selected?"#143444":"#fffffff2";
@@ -436,7 +474,7 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
   function render(now){
     raf=0;
     if(!running||!visible||document.hidden||!scene||width<35||height<45)return;
-    compose();
+    if(dirty){compose();visibilityPass();}
     if(rebuild)rebuildScene();
     const ratio=duration?clamp((now-started)/duration,0,1):1;
     animate(ratio);
@@ -471,7 +509,7 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     if(canvas.width!==w||canvas.height!==h) {
       if(canvas.width!==w)canvas.width=w;
       if(canvas.height!==h)canvas.height=h;
-      rebuild=dirty=true;
+      dirty=true;
       // ResizeObserver runs after animation callbacks. Draw in this same
       // presentation frame before the cleared default buffer reaches screen.
       cancelAnimationFrame(raf);raf=0;
@@ -481,7 +519,9 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
   function resetView(){
     home=true;zoom=1;
     target=[0,scene?.fixed?.564:.72,0];
-    panX=panY=0;isolated=following=false;rebuild=true;request();
+    panX=panY=0;
+    if(isolated)rebuild=true;
+    isolated=following=false;request();
   }
   function update(next){
     if(!running)return;
@@ -498,10 +538,32 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     }else{from=null;duration=0;}
     if(reset||changed)rebuild=true;
     geometry=shape;modeKey=key;
-    frame=next;scene=coords(next);scene.trips=next.transfers;
-    if(reset){drag=null;pointers.clear();resetView();}
+    const retarget=following&&(changed||frame.selected!==next.selected||frame.lane!==next.lane);
+    frame=next;scene=coords(next);
+    if(reset){drag=pinch=null;pointers.clear();resetView();}
+    else if(retarget)focus(frame.selected,frame.lane);
     if(changed)resize();
     request();
+  }
+  // Prefer the operator side. In a bank of parallel machines, check several
+  // sight lines to the working area before choosing a side and elevation.
+  function viewpoint(e){
+    const face=-e.a;
+    if(isolated||scene.fixed||scene.csv)return [face-.317,.419];
+    let best=-1,pose;
+    for(const tilt of [.419,.81,1.23]){
+      for(const offset of [-.317,.317,-.93,.93,-1.65,1.65,PI-.317,PI+.317]){
+        const angle=face+offset;
+        const eye=[sin(angle)*cos(tilt),sin(tilt),cos(angle)*cos(tilt)];
+        let score=0;
+        for(const dx of [0,-.68,.68])for(const y of [.74,1.45,2]){
+          if(cast(e.x+dx*e.k*cos(e.a),y*e.k,e.z+dx*e.k*sin(e.a),eye)===e)score++;
+        }
+        if(score>best){best=score;pose=[angle,tilt];}
+        if(score===9)return pose;
+      }
+    }
+    return pose;
   }
   function focus(id,lane=1){
     if(!scene)return;
@@ -510,17 +572,23 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     const old=following;
     following=home=false;
     zoom=1;panX=panY=0;
-    target=[e.x,1.28*e.k,e.z];pitch=.419;
+    target=[e.x,1.28*e.k,e.z];
+    [yaw,pitch]=viewpoint(e);
     compose();
     zoom=clamp(min(width/4.14,height/4.44)/(px*e.k),1,18);
     following=old;
-    rebuild=true;request();
+    request();
   }
   function topView(){
     resetView();home=false;yaw=0;pitch=PI/2;request();
   }
-  function zoomBy(factor){
-    zoom=clamp(zoom*factor,.53,18);panX=panY=0;rebuild=true;request();
+  function zoomBy(factor,x=width/2+shift,y=height/2,dx=0,dy=0){
+    const next=clamp(zoom*factor,.53,18);
+    if(!following){
+      panX+=dx+(x-width/2-shift-panX)*(1-next/zoom);
+      panY+=dy+(y-height/2-panY)*(1-next/zoom);
+    }
+    zoom=next;request();
   }
   function command(kind){
     const e=selected();
@@ -528,7 +596,7 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     if(kind==="rotate"){home=false;yaw+=PI/2;request();return;}
     if(kind==="isolate"){
       if(isolated)return resetView();
-      isolated=true;following=true;
+      isolated=true;following=true;rebuild=true;
     }else if(kind==="follow"){
       following=!following;
       if(!following)return;
@@ -539,18 +607,21 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
   // Orthographic selection ray: test oriented bounding boxes, nearest hit wins.
   function ray(x,y){
     const u=(x-width/2-panX-shift)/px,v=(height/2+panY-y)/px;
-    return target.map((t,i)=>t+projection.right[i]*u+projection.up[i]*v+projection.eye[i]*52);
+    return target.map((t,i)=>t+projection.right[i]*u+projection.up[i]*v);
   }
   function pick(x,y){
-    const [px,py,pz]=ray(x,y), [ex,ey,ez]=projection.eye;
+    return cast(...ray(x,y),projection.eye);
+  }
+  function cast(x,y,z,[ex,ey,ez]){
+    const px=x+52*ex,py=y+52*ey,pz=z+52*ez;
     let hit=null,depth=Infinity;
-    for(const e of scene.entries){
+    for(const e of scene.obstacles){
       if(!included(e))continue;
       const C=cos(e.a),S=sin(e.a);
-      const h=e.k*(e.s.kind==="press"?2.83:2.46);
+      const h=e.h;
       const o=[(px-e.x)*C+(pz-e.z)*S,py-h/2,(pz-e.z)*C-(px-e.x)*S];
       const d=[-C*ex-S*ez,-ey,S*ex-C*ez];
-      const extent=[1.115*e.k,h/2,.829*e.k];
+      const extent=[e.w||1.115*e.k,h/2,e.d||.829*e.k];
       let a=0,b=depth;
       for(let i=0;i<3;i++){
         if(abs(d[i])<1e-8){
@@ -562,7 +633,7 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
       }
       if(a<=b){depth=a;hit=e;}
     }
-    return hit;
+    return hit?.s?hit:null;
   }
   function cell(x,y){
     const [a,h,c]=ray(x,y),[u,v,w]=projection.eye;
@@ -574,7 +645,7 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
   }
   function spread(){
     const [a,b]=pointers.values();
-    return max(1,hypot(a[0]-b[0],a[1]-b[1]));
+    return {x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,gap:max(1,hypot(a[0]-b[0],a[1]-b[1]))};
   }
   canvas.onpointerdown=ev=>{
     if(!projection)return;
@@ -594,7 +665,9 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     }
     pointers.set(ev.pointerId,[x,y]);
     if(pointers.size>=2){
-      const gap=spread();zoomBy(gap/pinch);pinch=gap;return;
+      const next=spread();
+      zoomBy(next.gap/pinch.gap,pinch.x,pinch.y,next.x-pinch.x,next.y-pinch.y);
+      pinch=next;return;
     }
     if(!drag)return;
     const dx=x-drag.x,dy=y-drag.y;
@@ -615,14 +688,19 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
   canvas.onpointerup=ev=>{
     const d=drag;
     drag=null;pointers.delete(ev.pointerId);canvas.style.cursor="grab";
+    pinch=pointers.size>=2?spread():null;
     if(!d)return;
     if(d.machine&&d.cell&&!d.invalid&&frame.editable)move?.(d.hit.s.id,...d.cell);
     else if(!d.moved&&d.hit)select(d.hit.s.id,d.hit.lane);
     request();
   };
-  canvas.onpointercancel=ev=>{drag=null;pointers.delete(ev.pointerId);request();};
-  canvas.onwheel=ev=>{
-    ev.preventDefault();zoomBy(Math.exp(-clamp(ev.deltaY,-240,240)*.0018));
+  canvas.onpointercancel=canvas.onlostpointercapture=ev=>{
+    if(!pointers.delete(ev.pointerId))return;
+    drag=null;pinch=pointers.size>=2?spread():null;canvas.style.cursor="grab";request();
+  };
+  root.onwheel=ev=>{
+    const delta=ev.deltaY*(ev.deltaMode===1?16:ev.deltaMode===2?height:1);
+    ev.preventDefault();zoomBy(Math.exp(-clamp(delta,-240,240)*.0018),...position(ev));
   };
   canvas.oncontextmenu=ev=>ev.preventDefault();
   canvas.ondblclick=resetView;
@@ -647,7 +725,7 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
   document.addEventListener("visibilitychange",visibility);
   function stats(){
     return {frames,drawCalls,instances,machines:scene?.entries.length||0,width:canvas.width,height:canvas.height,
-      resources:free.length,software,active:!!raf,visible,following,isolated,
+      resources:free.length,software,active:!!raf,visible,following,isolated,visibleMachines,shadowBakes,
       bufferBytes:[...building.layers,...motion.layers].reduce((n,l)=>n+l.allocated,0)};
   }
   function destroy(){
@@ -664,5 +742,6 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     scene=frame=from=null;
   }
   resize();
-  return {update,resetView,topView,focus,zoomBy,command,destroy,stats};
+  return {update,resetView,topView,focus,zoomBy,command,destroy,stats,
+    snapshot:()=>({scene,frame,model,vertices})};
 };

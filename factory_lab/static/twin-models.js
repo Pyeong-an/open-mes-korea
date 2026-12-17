@@ -11,8 +11,9 @@ window.twinModels = (() => {
   const both = [-1, 1], right = PI / 2;
 
   function stateOf(s, m) {
-    if (s.risk === "high" || m.state === "failed") return [0xff4131, "위험", "!"];
-    if (s.risk === "watch") return [0xffad11, "주의", "!"];
+    const risk=m.risk??s.risk;
+    if (risk === "high" || m.state === "failed") return [0xff4131, "위험", "!"];
+    if (risk === "watch") return [0xffad11, "주의", "!"];
     switch (m.state) {
       case "queued": return [0xff9335, "정비 대기", "Ⅱ"];
       case "repair": case "repairing": case "down": return [0xe67cff, "정비 중", "+"];
@@ -24,6 +25,7 @@ window.twinModels = (() => {
       case "starved": return [0x849eb0, "투입 대기", "Ⅱ"];
       case "done": return [0x46befe, "완료", "✓"];
       case "event": return [cyan, "선택 기록", "◆"];
+      case "unknown": return [alloy, "미확인", "?"];
       case "busy": case "running": return [0x29f7ad, "가동", "▶"];
       default: return [alloy, "대기", "–"];
     }
@@ -250,6 +252,19 @@ window.twinModels = (() => {
     else bridge(g,kind);
   }
 
+  function record(g,e,layer){
+    if(layer!=="motion"){
+      g.ao(0,0,3.2,3.2,.41);
+      g.b(0,.262,0,1.83,.523,1.67,0x3c5667);
+      g.b(0,.579,0,1.825,.114,1.654,0xf1f7fc);
+    }
+    if(layer==="building")return;
+    const present=e.m.state==="event"||e.m.state==="hold";
+    const h=e.selected?1.306:present?.86:.45;
+    g.b(0,.635+h/2,0,1.133,h,1.093,e.selected?0x079e9a:present?0x3688c0:0x8299a9);
+    if(e.selected)corners(g,0,0,2.2,2.1,0xe6ac32);
+  }
+
   function activity(g,e,p,selected) {
     const {b,c,r,low}=g, {kind}=e.s, [color]=e.status;
     const work=p<.23? p/.23 : p>.77? (1-p)/.23 : 1;
@@ -325,7 +340,8 @@ window.twinModels = (() => {
     for(const i of both) g.b(x+i*a,y-.067,z,.036,.117,.046,steel);
   }
 
-  function deck(g,scene) {
+  const racks=[-4.68,-1.75].map(z=>({x:-13.2,z,a:0,w:.93,d:1.32,h:2.9}));
+  function deck(g,scene,isolated=false) {
     const {b,c,ao}=g, {width:w,depth:d,fixed,csv}=scene;
     // Cast concrete table with expansion joints and high-contrast safety margins.
     ao(.18,.29,w*1.32,d*1.67,.225,-.383);
@@ -333,7 +349,7 @@ window.twinModels = (() => {
     b(0,-.146,0,w,.155,d,0xa6b6bd);
     b(0,-.051,0,w+.005,.093,d+.006,0xcbd8dd,csv?0:3);
     edge(g,0,0,w-.327,d-.327,white,.05);
-    if(csv)return;
+    if(csv||isolated)return;
     if(fixed) {
       edge(g,0,0,w-.968,3.403,yellow,.075);
       // Floor traffic arrows and marked operator aisle.
@@ -381,7 +397,7 @@ window.twinModels = (() => {
         arrow(g,(x+x0)/2,(z+z0)/2,angle,1.55,ocean);
       });
       // Stock shelving and the outbound staging lanes are fixed location landmarks.
-      for (const z of [-4.68,-1.75]) {
+      for (const {z} of racks) {
         ao(-13.2,z,3.55,4.55,.385);
         for(const i of both)for(const j of both)b(-13.2+i*.85,1.45,z+j*1.24,.14,2.9,.14,steel);
         for(const y of [.16,1.39,2.71]) b(-13.2,y,z,1.812,.135,2.628,amber);
@@ -428,20 +444,23 @@ window.twinModels = (() => {
     const m=min(16,(f.materials||[]).reduce((n,x)=>n+(x.stock||0),0));
     for(let j=0;j<m;j++) carton(g,-13.2+(j%2-.5)*.767,.228+Math.floor(j/4)%2*1.23,
       -4.68+Math.floor(j/8)*2.93+(Math.floor(j/2)%2-.5)*1.04,1.472);
+    const low=g.low;
     for(const tr of transfers){
-      const {x,z}=tr;
-      g.ao(x,z,2.31,1.83,.411);
-      g.b(x,.189,z,1.037,.232,.617,ink);
-      g.b(x,.324,z,1.137,.163,.724,yellow);
-      g.b(x,.417,z,.983,.06,.628,steel);
-      for(const i of both)for(const j of both)g.c(x+.316*i,.119,z+.295*j,.111,.099,dark,2);
+      // Face the active leg, with a white leading light and a red tail.
+      g.begin(tr.x,tr.z,1,tr.angle,low);
+      g.ao(0,0,2.31,1.83,.411);
+      g.b(0,.189,0,1.037,.232,.617,ink);
+      g.b(0,.324,0,1.137,.163,.724,yellow);
+      g.b(0,.417,0,.983,.06,.628,steel);
+      for(const i of both)for(const j of both)g.c(.316*i,.119,.295*j,.111,.099,dark,2);
       if (tr.qty) {
-        if(tr.kind==="finished")carton(g,x,.448,z,1.327);
-        else part(g,x,.45,z,1.442);
+        if(tr.kind==="finished")carton(g,0,.448,0,1.327);
+        else part(g,0,.45,0,1.442);
       }
-      for (const i of both) g.b(x+.541*i,.302,z,.074,.109,.375,tr.qty?mint:alloy,2);
+      for (const i of both) g.b(.541*i,.36,0,.074,.109,.375,i>0?white:orange,2);
     }
+    if(transfers.length)g.begin(0,0,1,0,low);
   }
 
-  return {deck, machine, activity, loads, corners, stateOf};
+  return {deck, machine, record, activity, loads, corners, stateOf, racks};
 })();
