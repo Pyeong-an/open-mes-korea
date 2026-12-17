@@ -40,7 +40,7 @@ const twinView=window.mountTwin?.({
     viewPiece(frame.latest.index);
     $("vision").scrollIntoView({block:"nearest"});
   },
-  onToggle(on){if(!on&&state)scene.update(state,selected);}
+  onToggle(on){if(state)on?updateTwin():scene.update(state,selected);}
 });
 const modal = $("modal");
 
@@ -127,6 +127,7 @@ function eventRows(events) {
 function change(id,html) {
   if($(id).innerHTML!==html) $(id).innerHTML=html;
 }
+function updateTwin(){twinView.update(window.twinFixed(state,"vision",{selected}));}
 function render() {
   if(!state) return;
   const s=state.stations.find(v=>v.id===selected);
@@ -170,8 +171,7 @@ function render() {
   renderOrder();
   change("events",eventRows(highlights.slice(0,5))+(!state.order && state.events.length<3?
     '<li class="hint"><b>마모를 재현해 보세요</b>설비를 선택하고 마모를 시작하면 센서 변화와 AI가 감지한 시점이 이곳에 기록됩니다.</li>':""));
-  if(!twinView?.enabled) scene.update(state,selected);
-  twinView?.update(window.twinFixed(state,"vision",{selected}));
+  if(twinView?.enabled)updateTwin();else scene.update(state,selected);
   draw();
 }
 

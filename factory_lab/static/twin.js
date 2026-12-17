@@ -120,16 +120,14 @@
     </div>`;
   }
 
-  let loading;
+  const load=path=>new Promise((resolve,reject)=>{
+    const s=document.createElement("script");
+    s.src=path;s.onload=resolve;s.onerror=reject;document.head.append(s);
+  });
+  let loading,exporter;
   function renderer(){
-    const load=path=>new Promise((resolve,reject)=>{
-      const s=document.createElement("script");
-      s.src=path;s.onload=resolve;s.onerror=reject;document.head.append(s);
-    });
-    if(!loading) loading=load("/twin-models.js").then(()=>Promise.all([
-      load("/twin-gl.js"),load("/twin-export.js").catch(()=>{})
-    ])).catch(e=>{loading=null;throw e;});
-    return loading;
+    return loading??=Promise.all([load("/twin-models.js"),load("/twin-gl.js")])
+      .catch(e=>{loading=null;throw e;});
   }
   function drawScore(s){
     if(s.score==null) return s.quality&&s.quality!=="ok"?'<span>신호 확인 중 · 판정 보류</span>':"";
@@ -151,12 +149,52 @@
     root.setAttribute("aria-label","3D 디지털 트윈");
     root.innerHTML=markup(source);
     host.before(root);
-    const find=q=>root.querySelector(q),btn=k=>find('[data-tw="'+k+'"]');
+    // Only permanent controls use this lookup. Rows and options are replaceable.
+    const elements=Object.create(null);
+    const find=q=>elements[q]??=root.querySelector(q),btn=k=>find('[data-tw="'+k+'"]');
     const main=find(".tw-main"), area=find(".tw-canvas"), selection=find(".tw-focus select");
     const range=find(".tw-time input"),marks=find(".tw-time select"),message=find(".tw-message");
     const render=(q,html)=>{const el=find(q); if(el._last!==html){el.innerHTML=html;el._last=html;}};
     const text=(q,value)=>{const el=find(q);if(el.textContent!==value) el.textContent=value;};
-    const press=(n,value)=>btn(n).setAttribute("aria-pressed",String(value));
+    const press=(n,value)=>{
+      const el=btn(n);
+      if(el.getAttribute("aria-pressed")!==String(value))el.setAttribute("aria-pressed",value);
+    };
+    function rows(q,values){
+      const parent=find(q);
+      let i=0;
+      for(const [key,v] of values){
+        let el=parent.children[i++];
+        if(!el){
+          el=document.createElement("div");
+          el.append(document.createTextNode(""),document.createElement("b"));parent.append(el);
+        }
+        const label=key+(q===".tw-summary"?" ":""),value=String(v??"—");
+        if(el.firstChild.data!==label)el.firstChild.data=label;
+        if(el.lastChild.textContent!==value)el.lastChild.textContent=value;
+      }
+      while(parent.childElementCount>i)parent.lastChild.remove();
+    }
+    let lastRoutes,transport,exporting=false;
+    function updateOptions(list){
+      let i=0,changed=false;
+      for(const s of list){
+        for(const l of s.lanes){
+          const prev=slots[i],n=s.lanes.length;
+          if(!prev||prev[0]!==s.id||prev[1]!==l.lane||prev[2]!==s.name||prev[3]!==n){
+            changed=true;
+            slots[i]=[s.id,l.lane,s.name,n];
+            selection.options[i]=new Option((s.name||s.id)+(n>1?" · "+l.lane+"호기":""),i);
+          }
+          i++;
+        }
+      }
+      if(i!==slots.length){slots.length=selection.length=i;changed=true;}
+      const active=slots[selection.selectedIndex];
+      if(active?.[0]!==focused||active?.[1]!==selectedLane)
+        selection.selectedIndex=slots.findIndex(([id,n])=>id===focused&&n===selectedLane);
+      if(changed)lastRoutes=null;
+    }
     const stamp=()=>new Date().toTimeString().slice(0,8);
     let stage=null, live=null, replay=null, shown=null, point=0, timer=0, loadId=0, last="", seq=0;
     let focused=null,selectedLane=1,slots=[],enabled=false,stale=false,pending=null,wide=false,locked=[];
@@ -171,10 +209,9 @@
     function choose(id,lane=1) {
       if(!shown||!shown.stations.some(s=>s.id===id)) return;
       focused=id;selectedLane=lane;
-      if(!replay) opt.select?.(id,lane);
-      paint();
+      if(!replay&&opt.select&&!stale)opt.select(id,lane);else paint();
     }
-    selection.onchange=()=>{const row=slots[Number(selection.value)];if(row) choose(...row);};
+    selection.onchange=()=>{const row=slots[selection.selectedIndex];if(row) choose(row[0],row[1]);};
     function cameraState(){
       if(!stage)return;
       const stats=stage.stats();
@@ -204,35 +241,35 @@
       press("eco",eco);
       btn("rotate").hidden=!edit||!opt.rotate;
       btn("history").disabled=!replay&&(!live?.run_id||!!pending||!!stale);
-      btn("export").disabled=!!stale||!!pending||!window.openTwinExport;
-      btn("history").textContent=replay?"현재로":"기록 재생";
+      btn("export").disabled=!!stale||!!pending||exporting;
+      text('[data-tw="history"]',replay?"현재로":"기록 재생");
       text(".tw-label",frame.title||"");
       const mode=replay?"기록":stale?"갱신 필요":source==="csv"?"공정 기록":edit?"설계":!frame.run_id?"준비":frame.paused?"일시정지":"가동";
       text(".tw-stamp span",mode);
       text(".tw-stamp b",frame.timeLabel??(frame.tick+"초"));
       text(".tw-tip",edit?"설비 드래그로 이동 · 선택 후 방향 회전":source==="csv"?"사건 순서 · 위치 미측정":"예시 치수·동작　회전 · 휠 확대 · Shift+드래그 이동");
-      slots=[];
-      const opts=[];
-      for(const machine of list){
-        const lanes=machine.lanes?.length?machine.lanes:[{lane:1}];
-        for(const l of lanes){
-          opts.push(`<option value="${slots.length}">${esc(machine.name||machine.id)}${lanes.length>1?" · "+l.lane+"호기":""}</option>`);
-          slots.push([machine.id,l.lane]);
-        }
-      }
-      render(".tw-focus select",opts.join(""));
-      selection.value=String(slots.findIndex(([id,l])=>id===focused&&l===selectedLane));
+      updateOptions(list);
       const status=lane?.state??s?.state, risk=lane?.risk??s?.risk;
       const outdated=stale&&!replay;
       root.dataset.alarm=outdated?"unknown":status==="failed"?"high":risk||"unknown";
       text(".tw-focus strong",outdated?"확인 필요":(risks[risk]&&["watch","high"].includes(risk)?risks[risk]+" · ":"")+(states[status]||status||"—"));
+      if(replay&&s?.score!=null&&!s.trace){
+        // Build the 90-point trend only for the inspected station.
+        const index=list.indexOf(s),trace=[];
+        for(let j=Math.max(0,point-89);j<=point;j++){
+          const group=replay.frames[j].stations;
+          const v=group[index]?.id===s.id?group[index]:group.find(r=>r.id===s.id);
+          trace.push(source==="vision"?v?.score:v?.result?.score);
+        }
+        s.trace=trace;
+      }
       render(".tw-score",s?drawScore(s):"");
-      const detail=lane?.details||s?.details||[];
-      render(".tw-values",detail.map(([k,v])=>`<div>${esc(k)}<b>${esc(v)}</b></div>`).join(""));
+      const info=frame.inspectLane?.(s,lane)??lane;
+      rows(".tw-values",info?.details||s?.details||[]);
       const sample=Number.isFinite(s?.sampleTick)?"표본 "+s.sampleTick+"초":"";
       const quality=outdated?"마지막 기록 · 최신 상태 미확인":qualityLabels[s?.quality];
       root.dataset.quality=outdated?"stale":s?.quality||"unknown";
-      text(".tw-explain",[s?.id,sample,quality,lane?.note||s?.note].filter(Boolean).join(" · "));
+      text(".tw-explain",[s?.id,sample,quality,info?.note||s?.note].filter(Boolean).join(" · "));
       const photo=find(".tw-photo");
       const inspection=replay&&source==="vision"&&frame.latest;
       if(inspection){
@@ -242,10 +279,12 @@
       photo.hidden=!inspection;
       const action=btn("act");
       action.hidden=!!replay||stale||!opt.inspect||(!frame.latest&&frame.active!==focused);
-      action.textContent=source==="vision"?"검사 사진 보기":"정비 판단 보기";
-      render(".tw-summary",(frame.stats||[]).map(([k,v])=>`<div>${esc(k)} <b>${esc(v)}</b></div>`).join(""));
-      if(source==="studio"){
-        const {links,pairs,passes}=stage.snapshot().scene.routes;
+      text('[data-tw="act"]',source==="vision"?"검사 사진 보기":"정비 판단 보기");
+      rows(".tw-summary",frame.stats||[]);
+      const routes=source==="studio"&&stage.snapshot().scene.routes;
+      if(routes&&(routes!==lastRoutes||transport!==frame.transport)){
+        lastRoutes=routes;transport=frame.transport;
+        const {links,pairs,passes}=routes;
         const docks=["입고",...list.map(s=>s.name),"출하"];
         text(".tw-routes summary",`운반 구간 ${links.length}개 · 교차·겹침 ${pairs}쌍 · 다른 공정 칸 통과 ${passes}구간`);
         const info=frame.transport==="crossing"?"교차 구간은 왕복이 끝날 때까지 출발을 기다립니다.":
@@ -294,13 +333,6 @@
       const raw=replay.frames[point];
       shown=opt.replay(raw,replay.config);
       shown.version=replay.rev??replay.version;
-      if(source==="vision"||source==="maintenance"){
-        const windowFrames=replay.frames.slice(Math.max(0,point-89),point+1);
-        for(const s of shown.stations) s.trace=windowFrames.map(f=>{
-          const v=f.stations.find(r=>r.id===s.id);
-          return source==="vision"?v?.score:v?.result?.score;
-        });
-      }
       text(".tw-time output",raw.tick+"초");
       if(eventIndex!=null) marks.selectedIndex=eventIndex;
       else marks.value=String(raw.tick);
@@ -330,7 +362,7 @@
     }
     function exitReplay(){
       stop();seq++;pending?.abort();pending=null;
-      if(replay) lock(false);
+      if(replay){lock(false);marks.replaceChildren();}
       replay=null;
       if(stale)announce("");
       find(".tw-time").hidden=true;
@@ -357,7 +389,7 @@
         if(id!==seq) return;
         const abort=pending;
         expiry=setTimeout(()=>abort.abort(),20000);
-        const response=await fetch("/api/twin?"+new URLSearchParams({source,run}),{signal:abort.signal});
+        const response=await fetch("/api/twin?"+new URLSearchParams({source,run,compact:1}),{signal:abort.signal});
         const result=await response.json();
         if(id!==seq||live.run_id!==run) return;
         if(!response.ok||result.run_id!==run||result.source!==source||!Array.isArray(result.frames)||!result.frames.length)
@@ -410,7 +442,7 @@
       press("open",next);press("lite",!next);
       if(!next){
         setWide(false);exitReplay();
-        stage?.destroy();stage=null;area.replaceChildren();
+        stage?.destroy();stage=live=shown=lastRoutes=null;area.replaceChildren();
         text(".tw-label","");
         main.hidden=true;find(".tw-options").hidden=true;
         host.classList.remove("tw-hide");root.classList.remove("tw-enabled");
@@ -427,13 +459,27 @@
         stage=window.createTwinGL(area,{select:choose,lost,
           move:(...args)=>{if(!replay&&!stale&&shown?.editable) opt.move?.(...args);}});
         opt.onToggle?.(true);
-        paint();
       }catch(e){ if(id===loadId) lost(); }
     }
     const actions={lite:()=>toggle(false),open:()=>toggle(true),home:()=>stage?.resetView(),
       top:()=>stage?.topView(),zoomIn:()=>stage?.zoomBy(1.2),zoomOut:()=>stage?.zoomBy(1/1.2),
       rotate:()=>{if(shown?.editable&&!replay&&!stale)opt.rotate?.(focused);},wide:()=>setWide(!wide),
-      export:()=>window.openTwinExport({stage,root,reviewing:!!replay,stale:!!stale}),
+      async export(){
+        if(!stage||stale||pending||exporting||root.querySelector("dialog[open]"))return;
+        exporting=btn("export").disabled=true;
+        const view=stage, snapshot=view.snapshot(),reviewing=!!replay;
+        try{
+          await (exporter??=load("/twin-export.js"));
+          if(stage===view&&!stale&&!pending){
+            announce("");window.openTwinExport({snapshot,root,reviewing});
+          }
+        }catch{
+          exporter=null;
+          announce("저장 도구를 불러오지 못했습니다. 다시 시도하세요.");
+        }finally{
+          exporting=false;btn("export").disabled=!!stale||!!pending;
+        }
+      },
       resync:()=>location.reload(),
       eco:()=>{if(window.labPower) document.getElementById("eco").click();else{eco=!eco;paint();}},
       act:()=>{setWide(false);if(!replay)opt.inspect?.(shown);},history,live:exitReplay,

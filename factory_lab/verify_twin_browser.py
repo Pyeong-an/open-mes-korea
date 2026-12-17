@@ -46,7 +46,9 @@ def soak(entry, seconds, cycles, channel):
                 requests["commands"] += 1
             elif path == "/api/state":
                 requests["queries"] += 1
-            elif path in ("/twin-models.js", "/twin-gl.js", "/twin-export.js"):
+            elif path == "/twin-export.js":
+                errors.append("Exporter fetched before use")
+            elif path in ("/twin-models.js", "/twin-gl.js"):
                 requests["assets"] += 1
             elif path.startswith("/api/"):
                 errors.append(path)
@@ -99,7 +101,7 @@ def soak(entry, seconds, cycles, channel):
             raise AssertionError("Live GL resource count changed")
         elapsed = monotonic() - start
         # At 1x the original poller waits >=650 ms after each response.
-        if errors or requests["commands"] or requests["assets"] != 3 or requests["queries"] > 3 + elapsed / .65:
+        if errors or requests["commands"] or requests["assets"] != 2 or requests["queries"] > 3 + elapsed / .65:
             raise AssertionError((errors, requests, elapsed))
         if samples[-1]["listeners"] > samples[0]["listeners"]:
             raise AssertionError("Live listener count grew with toggles")

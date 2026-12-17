@@ -2,32 +2,25 @@
 // creating a second WebGL context or reading interpolated GPU state.
 (() => {
   "use strict";
-  const compact=x=>Number(x.toPrecision(7));
-  function pack(doc,binary){
-    const length=binary.reduce((n,a)=>n+a.byteLength,0);
+  const compact=x=>!x||Number.isInteger(x*1e6)&&Math.abs(x)<10?x:+x.toPrecision(7);
+  function pack(doc,binary,length){
     doc.buffers=[{byteLength:length}];
-    const data=new TextEncoder().encode(JSON.stringify(doc));
-    const size=(data.length+3)&~3;
-    const out=new Uint8Array(28+size+length),w=new DataView(out.buffer);
-    const word=(i,v)=>w.setUint32(i,v,true);
-    word(0,0x46546c67); word(4,2); word(8,out.length);
-    word(12,size); word(16,0x4e4f534a);
-    out.set(data,20); out.fill(32,20+data.length,20+size);
-    word(20+size,length); word(24+size,0x004e4942);
-    let offset=28+size;
-    for(const array of binary){
-      out.set(new Uint8Array(array.buffer,array.byteOffset,array.byteLength),offset);
-      offset+=array.byteLength;
-    }
-    return new Blob([out],{type:"model/gltf-binary"});
+    const data=new Blob([JSON.stringify(doc)]);
+    const size=(data.size+3)&~3;
+    const words=(...values)=>{
+      const view=new DataView(new ArrayBuffer(4*values.length));
+      values.forEach((x,i)=>view.setUint32(4*i,x,true));
+      return view;
+    };
+    return new Blob([words(0x46546c67,2,28+size+length,size,0x4e4f534a),data,
+      " ".repeat(size-data.size),words(length,0x004e4942),...binary],{type:"model/gltf-binary"});
   }
 
-  function build({scene,frame,model,vertices},meta,scale,angle,identify){
+  function build({scene,frame,model,meshes:unit},meta,scale,angle,identify){
     const art=window.twinModels;
-    const {nodes,meshes,materials,accessors,bufferViews}={
-      nodes:[], meshes:[], materials:[], accessors:[], bufferViews:[]
-    };
-    const binary=[],geometry=new Map(),styles=new Map(),parts=new Map();
+    const nodes=[],meshes=[],materials=[],accessors=[],bufferViews=[],binary=[];
+    const geometry=new Map(),styles=new Map(),parts=new Map();
+    let bytes=0;
     const yTurn=a=>[0,-Math.sin(a/2),0,Math.cos(a/2)];
     if(scene.routes)Object.assign(meta,{transport:frame.transport||"dedicated",links:scene.routes.links});
     const root={name:"Factory Lab",children:[],extras:meta};
@@ -36,52 +29,90 @@
     nodes.push(root);
     const doc={asset:{version:"2.0",generator:"Factory Lab"},scene:0,scenes:[{nodes:[0]}],
       nodes,meshes,materials,accessors,bufferViews};
-    function attributes(shape){
-      if(geometry.has(shape))return geometry.get(shape);
-      const v=vertices(shape==="cylinder");
-      const a={bufferView:bufferViews.length,componentType:5126,count:v.length/6,type:"VEC3"};
-      bufferViews.push({buffer:0,byteOffset:binary.reduce((n,b)=>n+b.byteLength,0),
-        byteLength:v.byteLength,byteStride:24,target:34962});
-      binary.push(v);
-      const attr={POSITION:accessors.length,NORMAL:accessors.length+1};
-      accessors.push({...a,min:[-.5,-.5,-.5],max:[.5,.5,.5]},{...a,byteOffset:12});
-      geometry.set(shape,attr);
-      return attr;
+    function view(array,byteStride){
+      binary.push(array);
+      const i=bufferViews.push({buffer:0,byteOffset:bytes,byteLength:array.byteLength,
+        byteStride,target:byteStride?34962:34963})-1;
+      bytes+=array.byteLength;
+      return i;
     }
-    function part(shape,rgb,fx){
-      const kind=shape==="tint"?"box":shape;
-      const style=rgb*16+fx,key=style*2+(kind==="box");
-      if(parts.has(key))return parts.get(key);
-      if(!styles.has(style)){
+    function base(kind){
+      if(!geometry.has(kind)){
+        const {vertices,indices}=unit[kind];
+        const a={bufferView:view(vertices,24),componentType:5126,count:vertices.length/6,type:"VEC3"};
+        const attributes={POSITION:accessors.length,NORMAL:accessors.length+1};
+        accessors.push({...a,min:[-.5,-.5,-.5],max:[.5,.5,.5]},{...a,byteOffset:12});
+        const index=accessors.push({bufferView:view(indices),componentType:5121,count:indices.length,type:"SCALAR"})-1;
+        geometry.set(kind,{attributes,indices:index});
+      }
+      return geometry.get(kind);
+    }
+    function style(rgb,fx){
+      const key=rgb*16+fx;
+      if(!styles.has(key)){
         const linear=c=>compact(c<.04045?c/12.92:((c+.055)/1.055)**2.4);
         const color=[16,8,0].map(b=>linear(((rgb>>b)&255)/255));
-        const material={pbrMetallicRoughness:{baseColorFactor:[...color,shape==="tint"?.34:1],
+        const material={pbrMetallicRoughness:{baseColorFactor:[...color,fx===4?.34:1],
           metallicFactor:fx===1?.42:.08,roughnessFactor:.58}};
-        if(shape==="tint")Object.assign(material,{alphaMode:"BLEND",doubleSided:true});
+        if(fx===4)Object.assign(material,{alphaMode:"BLEND",doubleSided:true});
         if(fx===2)material.emissiveFactor=color;
-        styles.set(style,materials.push(material)-1);
+        styles.set(key,materials.push(material)-1);
       }
-      const primitive={attributes:attributes(kind),material:styles.get(style)};
-      const mesh=meshes.push({primitives:[primitive]})-1;
-      parts.set(key,mesh);
-      return mesh;
+      return styles.get(key);
     }
-
-    let current;
-    // The AO layer contains translucent contact shadows, not physical parts.
+    let current,baked;
+    // Axis-aligned boxes share their normals and indices. A repeated body
+    // needs one position stream per part, instead of a transform per copy.
+    const positions=new Map();
+    function box(material,x,y,z,w,h,d){
+      const {indices,attributes}=base("box"),v=unit.box.vertices;
+      const key=[x,y,z,w,h,d].join();
+      if(!positions.has(key)){
+        const p=new Float32Array(v.length/2);
+        for(let i=0,j=0;i<v.length;i+=6){
+          p[j++]=x+w*v[i];p[j++]=y+h*v[i+1];p[j++]=z+d*v[i+2];
+        }
+        positions.set(key,accessors.push({bufferView:view(p,12),componentType:5126,count:p.length/3,type:"VEC3",
+          min:[x-w/2,y-h/2,z-d/2].map(compact),max:[x+w/2,y+h/2,z+d/2].map(compact)})-1);
+      }
+      const POSITION=positions.get(key);
+      baked.push({attributes:{POSITION,NORMAL:attributes.NORMAL},indices,material});
+    }
     const g=model((_,shape)=>({push(x,y,z,a,b,c,d,e,f,h,i,j,rgb,fx){
       if(shape==="ao")return;
-      const matrix=[a,b,c,0,d,e,f,0,h,i,j,0,x,y,z,1].map(compact);
-      current.children.push(nodes.push({mesh:part(shape,rgb,fx),matrix})-1);
+      const material=style(rgb,fx),round=shape==="cylinder",key=material*2+round;
+      const axis=!(b||c||d||f||h||i);
+      if(baked&&axis&&!round)return box(material,x,y,z,a,e,j);
+      if(!parts.has(key)){
+        const primitive={...base(round?"cylinder":"box"),material};
+        parts.set(key,meshes.push({primitives:[primitive]})-1);
+      }
+      const mesh=parts.get(key);
+      current.push(axis?{mesh,scale:[compact(a),compact(e),compact(j)],translation:[compact(x),compact(y),compact(z)]}:
+        {mesh,matrix:[a,b,c,0,d,e,f,0,h,i,j,0,x,y,z,1].map(compact)});
     }}));
+    const templates=new Map(),counts=new Map();
+    for(const {s} of scene.entries)counts.set(s.kind,(counts.get(s.kind)||0)+1);
+    function share(key,count,draw){
+      if(!templates.has(key)){
+        const list=current;
+        current=[];
+        if(count>=8)baked=[];
+        draw();
+        if(baked?.length)current.push({mesh:meshes.push({primitives:baked})-1});
+        baked=null;
+        templates.set(key,current);
+        current=list;
+      }
+      current.push(...templates.get(key));
+    }
     function group(node,draw){
-      current=node;
-      node.children=[];
-      const index=nodes.push(node)-1;
+      current=[];
       g.begin();
       draw();
-      if(node.children.length)root.children.push(index);
-      else nodes.pop();
+      if(!current.length)return;
+      root.children.push(nodes.push(node)-1);
+      node.children=current.map(part=>nodes.push(part)-1);
     }
     group({name:"Floor"},()=>art.deck(g,scene));
     for(const entry of scene.entries){
@@ -97,21 +128,21 @@
       const node={name:ref+"-"+lane,extras,translation:[x,0,z]};
       if(a)node.rotation=yTurn(a);
       group(node,()=>{
-        g.begin(0,0,k,0,false);
+        if(k!==1)node.scale=[k,k,k];
         if(scene.csv)art.record(g,entry);
         else{
-          art.machine(g,entry);
+          share(null,scene.entries.length,()=>art.housing(g));
+          share(s.kind,counts.get(s.kind),()=>art.machine(g,entry,true));
           art.activity(g,entry,Math.min(1,Math.max(0,Number(m.progress)||0)),entry.selected);
         }
       });
     }
     group({name:"Material flow"},()=>art.loads(g,frame,scene,scene.loads));
-    return pack(doc,binary);
+    return pack(doc,binary,bytes);
   }
 
-  window.openTwinExport=({stage,root,reviewing,stale})=>{
-    if(stale||root.querySelector("dialog.tw-export"))return;
-    const snapshot=stage.snapshot(),{scene,frame}=snapshot;
+  window.openTwinExport=({snapshot,root,reviewing})=>{
+    const {scene,frame}=snapshot;
     if(!scene?.entries.length)return;
     const [a,b]=scene.layout;
     const length=b&&!scene.csv?Math.hypot(a.x-b.x,a.z-b.z):0;

@@ -26,7 +26,20 @@ def inspect(path, count):
     lanes = [nodes[i] for i in root["children"] if "extras" in nodes[i]]
     assert len(lanes) == count == len({s["name"] for s in lanes})
     assert sum(s["extras"]["selected"] for s in lanes) == 1
-    assert len(doc["bufferViews"]) <= 2  # shared, interleaved unit meshes
+    indices = {p["indices"] for m in doc["meshes"] for p in m["primitives"]}
+    assert 1 <= len(indices) <= 2
+    # Each box shares 24 indexed corners. A cylinder needs 66 for its caps and sides.
+    access = doc["accessors"]
+    assert {access[i]["count"] for i in indices} == ({36} if count == 2 else {36, 192})
+    assert all(access[i]["componentType"] == 5121 for i in indices)
+    for mesh in doc["meshes"]:
+        for primitive in mesh["primitives"]:
+            corners = {36: 24, 192: 66}[access[primitive["indices"]]["count"]]
+            assert all(access[primitive["attributes"][attr]]["count"] == corners for attr in ("POSITION", "NORMAL"))
+    if count == 48:
+        # Every lane must reference a single common housing with multiple parts.
+        shared = set.intersection(*({nodes[i]["mesh"] for i in lane["children"]} for lane in lanes))
+        assert any(len(doc["meshes"][i]["primitives"]) > 1 for i in shared)
     reached = set()
 
     def walk(i):
@@ -35,7 +48,10 @@ def inspect(path, count):
         node = nodes[i]
         if "mesh" in node:
             assert 0 <= node["mesh"] < len(doc["meshes"])
-            assert len(node["matrix"]) == 16 and all(map(math.isfinite, node["matrix"]))
+            if "matrix" in node:
+                assert len(node["matrix"]) == 16 and all(map(math.isfinite, node["matrix"]))
+            else:
+                assert all(map(math.isfinite, node.get("scale", []) + node.get("translation", [])))
         else:
             for j in node["children"]:
                 walk(j)

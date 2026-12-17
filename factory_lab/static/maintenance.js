@@ -36,6 +36,10 @@
       newest=Math.max(newest,version);
       if(data&&newest>data.version&&!invalid)conflict("다른 탭에서 정비 실험이 변경되었습니다.");
     },
+    onToggle(enabled){
+      if(enabled){$("floor").replaceChildren();updateTwin();}
+      else if(data)renderFloor(data.experiment);
+    },
     select(id){focus=id;updateTwin();},
     replay:raw=>window.twinFixed(raw,"maintenance",{selected:focus}),
     inspect(frame){
@@ -47,7 +51,7 @@
     }
   });
   function updateTwin(){
-    if(!twin||!data)return;
+    if(!twin?.enabled||!data)return;
     const x=data.experiment, ev=x?.active.find(e=>["open","acknowledged"].includes(e.status));
     if(activeId!==ev?.event_id&&ev)focus=ev.equipment_id;
     activeId=ev?.event_id;
@@ -130,13 +134,7 @@
       <p>즉시 승인 시 <b>단순 센서 기준 ${audit.level_0}건 · AI ${audit.logistic_0}건</b>으로 AI의 우위는 확인되지 않았습니다. AI 권고를 20초 뒤 검토하면 ${audit.logistic_20}건, 별도 시험에서 고른 주기 정비는 ${audit.selected_periodic}건입니다.</p>
       <details><summary>초기 실험 ${batch.orders}건의 복구 시간과 납기</summary><p>위 비교와 다른 주문입니다. 고장 후 수리는 ${batch.means.reactive.on_time}건, 24개 주기 정비는 ${batch.means.periodic.on_time}건, 권고 즉시 승인은 ${batch.means.predictive.on_time}건이 납기를 지켰습니다. 전조가 있던 ${batch.with_precursor}건 중 ${batch.restored_before_stop}건은 비교 주문의 정지 전에 복구됐고 ${batch.restored_at_stop}건은 같은 시각, ${batch.restored_later}건은 그보다 늦었습니다. 두 실험은 승인 즉시 설비를 멈춥니다. 센서 편향은 별도 실험에만 포함됩니다.</p></details></section>`;
   }
-  function render(){
-    const x=data.experiment, d=data.delivery;
-    updateTwin();
-    $("connection").textContent=(d.enabled?`MES · 전체 정비 수신 ${d.accepted} / 대기 ${d.pending}`:"로컬 실험")+(d.durable?" · 자동 저장":" · 임시");
-    $("play").textContent=playing?"Ⅱ 일시정지":"▶ 재생";
-    $("play").disabled=$("skip").disabled=!!x?.done;
-    $("start").disabled=playing;
+  function renderFloor(x){
     if(!x){
       $("floor").innerHTML='<div class="panel"><h2>압입기가 멈추기 전에 점검할 수 있을까요?</h2><p>양품 50개를 215초 안에 출하하는 주문입니다. 재생하거나 다음 권고까지 진행하세요. 새 권고가 도착하면 자동으로 멈춥니다.</p></div>'+
         '<div class="grid">'+Object.keys(station).map(id=>card({id,state:"ready",cycles:0,trace:[]})).join("")+'</div>';
@@ -149,6 +147,16 @@
       <div><small>계획 정지</small><b>${x.summary.planned_s}</b><span>초</span></div>
       <div><small>기사 1명 · 작업</small><b>${x.queue.length}건</b><span>대기 ${x.summary.queue_s}초</span></div></div>`;
     $("floor").innerHTML=progress+'<div class="grid">'+x.stations.map(card).join("")+'</div>';
+  }
+  function render(){
+    const x=data.experiment, d=data.delivery;
+    updateTwin();
+    $("connection").textContent=(d.enabled?`MES · 전체 정비 수신 ${d.accepted} / 대기 ${d.pending}`:"로컬 실험")+(d.durable?" · 자동 저장":" · 임시");
+    $("play").textContent=playing?"Ⅱ 일시정지":"▶ 재생";
+    $("play").disabled=$("skip").disabled=!!x?.done;
+    $("start").disabled=playing;
+    if(!twin?.enabled)renderFloor(x);
+    if(!x)return;
     const last=x.first.slice(-6).map(([t,s,k])=>`${t}초 ${esc(s)} · ${name(k)}`).reverse().join("　");
     $("decisions").innerHTML=x.active.map(e=>request(e)).join("")+
       `<div class="panel"><div class="flex"><h3>${x.done?"관측 종료":x.active.length?"정비 판단 중":"최근 신호"}</h3><small class="right">${esc(x.model)} · 1초 간격 · 차트 최근 90초</small></div>

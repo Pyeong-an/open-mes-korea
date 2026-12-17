@@ -7,8 +7,8 @@ window.twinModels = (() => {
   const steel = 0x617687, dark = 0x2a4152, ink = 0x15273a, black = 0x0b1822;
   const ocean = 0x008080, mint = 0x30bcae, yellow = 0xffbf32, amber = 0xf47a18;
   const orange = 0xff5d32, cyan = 0x54f2ff, paper = 0xe3aa67, pine = 0xc18850;
-  const {sin, cos, PI, abs, max, min, hypot} = Math;
-  const both = [-1, 1], right = PI / 2;
+  const {sin, cos, PI, max, min, hypot} = Math;
+  const both = [-1, 1];
 
   function stateOf(s, m) {
     const risk=m.risk??s.risk;
@@ -102,8 +102,9 @@ window.twinModels = (() => {
     }
   }
 
+  const lightHeight=kind=>kind==="press"?2.53:kind==="feed"?1.31:kind==="pack"?2.09:1.98;
   function beacon(model,kind) {
-    const height = kind==="press" ? 2.53 : kind==="feed" ? 1.31 : kind==="pack" ? 2.09 : 1.98;
+    const height=lightHeight(kind);
     model.c(.843,height-.149,-.51,.049,.793,steel);
     model.c(.843,height+.172,-.51,.105,.074,dark);
     for(let i=0;i<3;i++) model.c(.843,height+.26+.115*i,-.51,.089,.1,[0x16584f,0x795938,0x713039][i],1,0);
@@ -243,9 +244,9 @@ window.twinModels = (() => {
     hmi(g,-.878,.735);
   }
 
-  function machine(g,entry) {
+  function machine(g,entry,bare=false) {
     const {kind}=entry.s;
-    housing(g);
+    if(!bare)housing(g);
     beacon(g,kind);
     if(kind==="feed") feeder(g);
     else if(kind==="press") press(g);
@@ -265,14 +266,15 @@ window.twinModels = (() => {
     if(e.selected)corners(g,0,0,2.2,2.1,0xe6ac32);
   }
 
+  const warnings=[0xffad11,yellow,0xff9335,0xf39d20];
   function activity(g,e,p,selected) {
     const {b,c,r,low}=g, {kind}=e.s, [color]=e.status;
     const work=p<.23? p/.23 : p>.77? (1-p)/.23 : 1;
     const step=(1-cos(2*PI*max(0,min(1,(p-.23)/.54))))/2;
     const progressX=p<.5?work-1:1-work;
     const active=e.hasPart;
-    const light=kind==="press"?2.53:kind==="feed"?1.31:kind==="pack"?2.09:1.98;
-    const index=color===0xff4131?2:[0xffad11,yellow,0xff9335,0xf39d20].includes(color)?1:0;
+    const light=lightHeight(kind);
+    const index=color===0xff4131?2:warnings.includes(color)?1:0;
     c(.843,light+.26+.115*index,-.51,.103,.104,color,1,2);
     b(0,.699,.749,1.966,.041,.022,color,2);
     if (selected||index===2) corners(g,0,0,2.405,2.068,index===2?orange:mint,.113);
@@ -298,13 +300,9 @@ window.twinModels = (() => {
       const jx=.39+span*dx, jy=1.36+(along*dy+rise*radius)/d, jz=-.426+span*dz;
       r(.39,1.36,-.426,jx,jy,jz,.153,amber);
       r(jx,jy,jz,wx,wy,wz,.125,amber);
-      for(const [x,y,z] of [[.39,1.36,-.426],[jx,jy,jz],[wx,wy,wz]]) {
-        c(x,y,z,.184,.335,amber,2,0);
-        if(!low) {
-          c(x,y,z+.163,.118,.042,dark,2);
-          c(x,y,z+.198,.087,.034,alloy,2);
-        }
-      }
+      joint(g,.39,1.36,-.426);
+      joint(g,jx,jy,jz);
+      joint(g,wx,wy,wz);
       c(wx,wy-.193,wz,.101,.241,dark);
       hClaw(g,wx,wy-.349,wz,p>.54?.128:.077);
       if(active){
@@ -335,12 +333,19 @@ window.twinModels = (() => {
     }
   }
   const mixHeight=u=>2.043-.58*u+1.77*u*(1-u);
+  function joint({c,low},x,y,z) {
+    c(x,y,z,.184,.335,amber,2,0);
+    if(!low){
+      c(x,y,z+.163,.118,.042,dark,2);
+      c(x,y,z+.198,.087,.034,alloy,2);
+    }
+  }
   function hClaw(g,x,y,z,a) {
     g.b(x,y,z,.238,.073,.08,ink);
     for(const i of both) g.b(x+i*a,y-.067,z,.036,.117,.046,steel);
   }
 
-  const racks=[-4.68,-1.75].map(z=>({x:-13.2,z,a:0,w:.93,d:1.32,h:2.9}));
+  const racks=[-4.68,-1.75].map(z=>({x:-13.2,z,C:1,S:0,w:.93,d:1.32,h:2.9}));
   // Same directed links and grid as plant._Shuttle. Common berths are
   // independent, apart from collinear overlap (plant_ops.conflicts).
   function routes(stations){
@@ -506,5 +511,5 @@ window.twinModels = (() => {
     if(transfers.length)g.begin(0,0,1,0,low);
   }
 
-  return {routes, deck, machine, record, activity, loads, corners, stateOf, racks};
+  return {routes, deck, housing, machine, record, activity, loads, corners, stateOf, racks};
 })();

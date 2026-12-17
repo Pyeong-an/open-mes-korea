@@ -9,10 +9,12 @@
   const total = values => values.reduce((sum,x)=>sum+x,0);
   const units = n => num(n)+"개";
 
-  function laneInfo(s,lane,index,p,care,history) {
+  // Details are only requested for the visible inspector, including lane changes in replay.
+  function laneInfo(s,lane,p,care,history) {
+    const index=s.index;
     const ops=p?.ops, number=lane.lane;
     const detail=[["공정",kinds[s.kind]+" · "+s.cycle+"초"],["위치",s.x+" × "+s.y+" · "+(s.facing||0)+"°"]];
-    if(!p)return {...lane,state:"idle",progress:0,cycles:0,details:detail,note:"설계 미리보기 · 장비 크기는 예시입니다."};
+    if(!p)return {details:detail,note:"설계 미리보기 · 장비 크기는 예시입니다."};
     const sample=care?.machines?.find(m=>m.equipment_id===s.id&&m.lane===number);
     const event=care?.active?.find(e=>e.equipment_id===s.id&&e.lane===number);
     const service=ops?.repairs?.find(r=>r.index===index&&(r.lane||1)===number);
@@ -47,7 +49,7 @@
         ["이상 점수",received.score+" / 100"]);
       note="부품 완료 시점의 불규칙 표본 · 1초 주기 예측 보류";
     }else if(sample)note="이 호기의 센서 표본 없음 · 예측 보류";
-    return {...lane,queued,down,details:detail,note,sampleTick:received?.tick,score:received?.score};
+    return {details:detail,note};
   }
 
   function productionNotice(p,stations){
@@ -83,15 +85,19 @@
   function studioFrame(raw,config,{id,lane,paused,speed,care,history=false}){
     const p=raw.plant, ops=p?.ops;
     const stations=config.stations.map((spec,i)=>{
-      const s={...spec,...p?.stations[i]};
-      const n=config.ops?.parallel?.[s.id];
-      const lanes=(s.lanes||(!p&&Number.isInteger(n)&&n>=2&&n<=4
-        ?Array.from({length:n},(_,i)=>({lane:i+1}))
-        :[{lane:1,state:s.state,progress:s.progress,cycles:s.cycles,serial:s.serial,utilization:s.utilization}]))
-        .map(l=>laneInfo(s,l,i,p,care,history));
-      const focus=lanes.find(l=>s.id===id&&l.lane===lane)||lanes[0];
-      return {...s,rotation:s.facing||0,lanes,state:s.state||"idle",progress:s.progress??0,
-        cycles:s.cycles||0,queue:s.queue||0,risk:"unknown",details:focus.details,note:focus.note};
+      const s=p?.stations[i]||spec;
+      const n=config.ops?.parallel?.[spec.id];
+      let lanes=s.lanes;
+      if(!p)lanes=Array.from({length:Number.isInteger(n)&&n>=2&&n<=4?n:1},(_,j)=>({lane:j+1,state:"idle",progress:0,cycles:0}));
+      else if(!lanes)lanes=[{lane:1,state:s.state,progress:s.progress,cycles:s.cycles,
+        serial:s.serial,utilization:s.utilization,queued:ops?.queued?.[i],down:ops?.down?.[i]}];
+      else if(Array.isArray(lanes[0]))lanes=lanes.map(([lane,serial,cycles,state,progress,down,queued,utilization])=>
+        ({lane,serial,cycles,state,progress,down,queued,utilization}));
+      if(care)lanes=lanes.map(l=>{
+        const sample=care.machines?.find(m=>m.equipment_id===spec.id&&m.lane===l.lane)?.sample;
+        return sample?{...l,sampleTick:sample.tick,score:sample.score}:l;
+      });
+      return {...spec,...s,index:i,lanes,rotation:spec.facing||0,risk:"unknown"};
     });
     const picked=stations.find(s=>s.id===id)||stations[0];
     const transfers=(p?.transfers||[]).map(t=>({
@@ -113,6 +119,7 @@
       speed,selected:picked.id,lane:picked.lanes.some(l=>l.lane===lane)?lane:1,
       editable:!p&&!history,stations,buffers:[],transfers,materials:p?.materials||config.materials,
       shipped:p?.shipped??0,good:p?.good??0,rejected:p?.rejected??0,finished:p?.finished??0,
+      inspectLane:(s,l)=>laneInfo(s,l,p,care,history),
       title:config.name,stats,notice:productionNotice(p,stations),
       meta:history?"설계 실험 기록":!p?"10 × 6 격자 · 설계 미리보기":mes+" · 시드 "+config.seed
     };
@@ -172,7 +179,7 @@
       },
       onToggle(enabled){
         feet.hidden=enabled;
-        syncActions(enabled);
+        if(enabled)update();else{syncActions(false);updateFloor();}
       }
     });
     function stale(reason){
@@ -197,7 +204,8 @@
         revision=session.rev;
         view.received?.();
       }
-      syncActions(view.enabled);
+      if(!view.enabled)return;
+      syncActions(true);
       view.update(studioFrame(session,cfg,{
         id:selected,lane:key===selected?slot:1,care,paused:!playing,speed:Number($("speed").value)
       }));
@@ -244,6 +252,7 @@
       return "<p>"+basis+"<br>"+changes+"</p>";
     }
     return {
+      get enabled(){return view.enabled;},
       get reviewing(){return view.reviewing;},
       get invalid(){return invalid;},
       changed(rev){view.changed("studio",rev);},
@@ -256,16 +265,19 @@
   // Stable event indexes make arbitrary seeks independent of prior play order.
   window.createCsvTwin=(host,flags)=>{
     const labels={Generation:"생성",Entry:"진입",Exit:"이탈"};
-    let events=[],sites=[],positions=new Map(),source,runId,pos=-1,counts,picked,tie;
+    let events=[],sites=[],positions=new Map(),source,runId,pos=-1,counts,picked,tie,cache=[];
     const view=window.mountTwin({
       source:"csv",host,compact:true,
       select(id){picked=id;paint();},
-      pause(){},onToggle(){},onReplay(){}
+      onToggle(on){if(on)paint();else release();}
     });
     function reset(rows,run,name){
       events=rows;source=name;runId="csv-"+run;
-      sites=[];positions=new Map();pos=-1;
-      rows.forEach((row,index)=>{
+      release();pos=-1;
+    }
+    function release(){sites=[];positions.clear();cache=[];picked=null;}
+    function indexSites(){
+      events.forEach((row,index)=>{
         let site=positions.get(row.station);
         if(!site){
           site={id:"site"+sites.length,name:row.station,order:sites.length,indices:[]};
@@ -285,8 +297,10 @@
       return events[site.indices[low-1]];
     }
     function paint(){
-      if(pos<0)return;
+      if(pos<0||!view.enabled)return;
+      if(!sites.length)indexSites();
       const current=events[pos],site=positions.get(current.station);
+      picked??=site.id;
       // Large files page by the active event instead of dropping locations.
       const page=Math.floor(site.order/60)*60,group=sites.slice(page,page+60);
       const cols=Math.min(10,Math.ceil(Math.sqrt(group.length*1.6)));
@@ -295,6 +309,8 @@
         const event=latest(s);
         // At a shared instant highlight only records reached by this seek.
         const state=event?.ms===current.ms?(event.flags.length?"hold":"event"):"idle";
+        const prev=cache[i];
+        if(prev?.site===s&&prev.event===event&&prev.row.state===state)return prev.row;
         const details=event?[
           ["이벤트",labels[event.kind]+" · 원본 "+event.source+"행"],
           ["시각",event.timestamp],["주문",event.order],["부품",event.part],
@@ -302,11 +318,13 @@
           ["검토 사유",event.flags.map(f=>flags[f]).join(" · ")||"없음"]
         ]:[["이벤트","이 시각까지 기록 없음"]];
         const note="선택한 시점까지의 마지막 기록 · 위치와 기계 상태는 미측정";
-        return {id:s.id,name:s.name,kind:"marker",rotation:0,
+        const row={id:s.id,name:s.name,kind:"marker",rotation:0,
           x:Math.round(4.5+(i%cols-(cols-1)/2)*Math.min(3,9/Math.max(1,cols-1))),
           y:Math.round(2.5+(Math.floor(i/cols)-(rows-1)/2)*Math.min(2,5/Math.max(1,rows-1))),
           state,progress:0,cycles:0,queue:0,risk:"unknown",details,note,
           lanes:[{lane:1,state,progress:0,cycles:0,details,note}]};
+        cache[i]={site:s,event,row};
+        return row;
       });
       const range=sites.length>60?" · 지점 "+(page+1)+"~"+(page+group.length)+" / "+sites.length:"";
       view.update({
@@ -321,7 +339,7 @@
     return {
       reset,
       update(index,totals,position){
-        pos=index;counts=totals;tie=position;picked=positions.get(events[index].station).id;
+        pos=index;counts=totals;tie=position;picked=null;
         paint();
       },
       destroy(){view.destroy();events=sites=[];positions.clear();}

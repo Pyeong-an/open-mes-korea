@@ -62,7 +62,7 @@ MOTION = """async () => {
   await frame();
   check(draws.at(-1)[1]>=.1&&draws.at(-1)[1]<.5,"missing same-part interpolation");
   check(trips.at(-1)[0].x < -8.4,"missing same-trip interpolation");
-  const {scene,model,vertices}=stage.snapshot();
+  const {scene,model,meshes}=stage.snapshot();
   const near=(a,b)=>Math.abs(a-b)<1e-5;
   check(near(scene.loads[0].x,-8.4)&&near(scene.loads[0].angle,0),"snapshot lagged display clock");
   update(2,2,.75,2);
@@ -82,7 +82,26 @@ MOTION = """async () => {
   sink.begin();
   for(const state of ["idle","event","hold"])art.record(sink,{m:{state}},"motion");
   check(boxes[1][7]===boxes[2][7]&&boxes[1][7]>boxes[0][7],"same-time CSV bars hidden");
-  check(vertices(false).length===216&&vertices(true).length===1152,"wrong vertex layout");
+  for(const [name,count,size] of [["box",24,36],["cylinder",66,192]]){
+    const {vertices:v,indices:idx}=meshes[name];
+    check(v.length===6*count&&idx.length===size&&Math.max(...idx)<count,"wrong indexed layout");
+    for(let i=0;i<size;i+=3){
+      const a=idx[i]*6,b=idx[i+1]*6,c=idx[i+2]*6;
+      const u=[0,1,2].map(k=>v[b+k]-v[a+k]),w=[0,1,2].map(k=>v[c+k]-v[a+k]);
+      const d=v[a+3]*(u[1]*w[2]-u[2]*w[1])+v[a+4]*(u[2]*w[0]-u[0]*w[2])
+              +v[a+5]*(u[0]*w[1]-u[1]*w[0]);
+      check(d>0,"inverted triangle or degenerate face");
+    }
+  }
+  update(5,2,1,2,0);
+  await frame();
+  const frozen=stage.stats();
+  await frame();await frame();
+  check(!frozen.active&&frozen.frames===stage.stats().frames,"stationary transition kept drawing");
+  check(frozen.shadowBits===24&&frozen.stagingBytes<frozen.bufferBytes,"retained static staging buffers");
+  stage.update({...data,eco:true});
+  await frame();
+  check(stage.stats().shadowBits===16,"eco shadow format");
   check(stage.stats().resources===resources,"snapshot allocated GPU objects");
   const gl=document.querySelector("canvas").getContext("webgl2");
   check(gl.getError()===gl.NO_ERROR,"WebGL error");

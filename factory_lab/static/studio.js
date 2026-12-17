@@ -381,13 +381,16 @@ function render(full=false) {
   if(full){setupPanel();compare();}
   progress();
 }
+function updateFloor(){
+  floor.update(cfg,plant?{...plant,paused:!playing,speed:Number($("speed").value)}:null,selected,!plant);
+}
 function progress() {
   if(plant){
     put("hint",`검사 ${plant.inspected}개 · 투입 ${plant.started}개 · 완제품 재고 ${plant.finished}개`);
     put("distance","누적 운반 "+num(plant.distance)+"칸");
     livePanel();
   }
-  floor.update(cfg,plant?{...plant,paused:!playing,speed:Number($("speed").value)}:null,selected,!plant);
+  if(!studioView?.enabled)updateFloor();
   studioView?.update();
   paintStats();
 }
