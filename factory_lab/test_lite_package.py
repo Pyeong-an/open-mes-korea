@@ -81,6 +81,32 @@ class LitePackageTests(unittest.TestCase):
                 self.assertEqual(packed.read(name), standard.read(name))
         self.assertIn(b"--mes", self.run_python(path, "--help").stdout)
 
+    def test_offline_twin_is_opt_in_and_self_contained(self):
+        from build_lite import TWIN_SOURCES
+        full = self.directory / "twin.pyz"
+        build(full, twin=True)
+        with zipfile.ZipFile(full) as twin, zipfile.ZipFile(self.bundle) as lite:
+            self.assertEqual(set(twin.namelist()) - set(lite.namelist()), set(TWIN_SOURCES))
+            self.assertFalse(set(lite.namelist()).intersection(TWIN_SOURCES))
+            self.assertIsNone(twin.testzip())
+        script = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import server
+active = sys.argv[2] == '1'
+assert (server.twin is not None) == active
+for name in ('index.html', 'studio.html', 'maintenance.html'):
+    content = server.asset(name, False, 0)[0]
+    assert (b'/twin.js' in content) == active
+    assert (b'/twin-studio.js' in content) == (active and name == 'studio.html')
+    assert b'/twin-gl.js' not in content
+if active:
+    for name, _ in server.TWIN_FILES.values():
+        assert server.asset(name, False, 0)[0]
+"""
+        self.run_python("-c", script, self.bundle, "0")
+        self.run_python("-c", script, full, "1")
+
     def test_failed_optimization_leaves_existing_artifact_untouched(self):
         output = self.directory / "last-good.pyz"
         output.write_bytes(self.bundle.read_bytes())

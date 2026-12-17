@@ -27,6 +27,8 @@ SOURCES = (
     "benchmarks/policies.json",
 )
 ENTRY = b"from server import main\nmain()\n"
+TWIN_SOURCES = ("twin.py", "static/twin.css", "static/twin.js", "static/twin-models.js",
+                "static/twin-gl.js", "static/twin-studio.js")
 
 
 def _compact(name, data, esbuild):
@@ -86,15 +88,17 @@ def _standard_zip(path, files):
             archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
 
 
-def build(output, *, source=False, esbuild=None, zopfli=False):
+def build(output, *, source=False, esbuild=None, zopfli=False, twin=False):
     """Package just the runtime, assets, evaluation summary and license."""
     files = {name: ROOT / name for name in SOURCES}
+    if twin:
+        files.update({name: ROOT / name for name in TWIN_SOURCES})
     files["LICENSE"] = ROOT.parent / "LICENSE"
 
     output = Path(output)
     if source and esbuild is not None:
         raise ValueError("--source cannot be used with --esbuild")
-    if output.resolve() in files.values() or output.resolve() in (
+    if output.resolve() in files.values() or output.resolve() in {ROOT / name for name in TWIN_SOURCES} or output.resolve() in (
         Path(__file__).resolve(), ROOT / "compact_python.py", ROOT / "compact_web.py",
     ) or (esbuild is not None and output.resolve() == Path(esbuild).resolve()):
         raise ValueError("Output would overwrite a packaged source file")
@@ -123,9 +127,10 @@ def main():
     mode.add_argument("--source", action="store_true", help="Keep original LF sources for debugging")
     mode.add_argument("--esbuild", type=Path, help="Trusted local esbuild 0.25.12 executable")
     parser.add_argument("--zopfli", action="store_true", help="Spend more build time on DEFLATE")
+    parser.add_argument("--twin", action="store_true", help="Include the offline 3D renderer and replay")
     args = parser.parse_args()
     try:
-        build(args.output, source=args.source, esbuild=args.esbuild, zopfli=args.zopfli)
+        build(args.output, source=args.source, esbuild=args.esbuild, zopfli=args.zopfli, twin=args.twin)
     except ValueError as exc:
         parser.error(str(exc))
     print(f"{args.output} ({args.output.stat().st_size:,} bytes)")

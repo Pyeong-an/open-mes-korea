@@ -25,6 +25,21 @@ const clock = t => [Math.floor(t/3600), Math.floor(t/60)%60,t%60].map(v=>String(
 const fixed = (k,v) => v.toFixed(k==="vibration"||k==="power"?2:1);
 let state, selected="PRESS-02", hover=null, busy=false, requestId=0;
 const scene = window.createFactoryScene($("scene"), select);
+const twinView=window.mountTwin?.({
+  source:"vision",host:$("scene"),select,
+  pause:async()=>{
+    if(!state.paused) await control("pause",{value:true});
+    return state.paused;
+  },
+  replay:raw=>window.twinFixed(raw,"vision",{selected}),
+  inspect(frame){
+    if(!frame.latest||state.run_id!==frame.run_id)return;
+    diagnostics=false;
+    viewPiece(frame.latest.index);
+    $("vision").scrollIntoView({block:"nearest"});
+  },
+  onToggle(on){if(!on&&state)scene.update(state,selected);}
+});
 const modal = $("modal");
 
 function select(id) {
@@ -48,9 +63,10 @@ function showModal(title, html) {
 }
 $("close").onclick=()=>modal.close();
 modal.onclick=e=>{if(e.target===modal && !modal.matches(":hover")) modal.close();};
-$("home").onclick=()=>scene.resetView();
-$("minus").onclick=()=>scene.zoomBy(1/1.2);
-$("plus").onclick=()=>scene.zoomBy(1.2);
+const viewport=()=>twinView?.enabled?twinView:scene;
+$("home").onclick=()=>viewport().resetView();
+$("minus").onclick=()=>viewport().zoomBy(1/1.2);
+$("plus").onclick=()=>viewport().zoomBy(1.2);
 $("metric").onchange=render;
 $("pause").onclick=()=>control("pause",{value:!state.paused});
 document.querySelectorAll("[data-speed]").forEach(b=>b.onclick=()=>control("speed",{value:Number(b.dataset.speed)}));
@@ -152,7 +168,8 @@ function render() {
   renderOrder();
   change("events",eventRows(highlights.slice(0,5))+(!state.order && state.events.length<3?
     '<li class="hint"><b>마모를 재현해 보세요</b>설비를 선택하고 마모를 시작하면 센서 변화와 AI가 감지한 시점이 이곳에 기록됩니다.</li>':""));
-  scene.update(state,selected);
+  if(!twinView?.enabled) scene.update(state,selected);
+  twinView?.update(window.twinFixed(state,"vision",{selected}));
   draw();
 }
 
@@ -234,8 +251,9 @@ async function refresh(command) {
     const cursor=previous&&revision?"?run="+previous.run_id+"&after="+previous.tick:"";
     const response=await fetch(command?"/api/control":"/api/state"+cursor,command?
       {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)}:
-      {headers:revision?{"X-Lab-Revision":revision}:{}});
-    if(ticket!==requestId||response.status===204) return;
+      {headers:revision?{"X-Lab-Revision":revision}:{},signal:AbortSignal.timeout(5000)});
+    if(ticket!==requestId) return;
+    if(response.status===204){twinView?.received();return;}
     if(!response.ok) throw Error("HTTP "+response.status);
     const data=await response.json();
     if(ticket!==requestId) return;
@@ -248,6 +266,7 @@ async function refresh(command) {
     revision=response.headers.get("X-Lab-Revision")||"";
     $("error").hidden=true;
     state=data;
+    twinView?.received();
     const restored=$("recoveryNote");
     restored.textContent=data.storage_error||(data.restored?
       (data.order?.phase==="completed"?"완료된 작업 기록을 복원했습니다.":"마지막 저장 지점에서 복원했습니다. 작업 상태를 확인한 뒤 이어서 진행하세요."):"");
@@ -256,16 +275,17 @@ async function refresh(command) {
   } catch(error) {
     if(ticket!==requestId) return;
     revision="";
+    twinView?.stale();
     $("error").textContent="데이터를 갱신하지 못했습니다. 로컬 서버를 확인해 주세요.";
     $("error").hidden=false;
     $("mesText").textContent="연결 확인 필요";
     $("mes").className="bad";
     if(state) scene.update({...state,paused:true},selected);
-    console.error(error);
+    console.warn("상태 수신 중단",error);
   }
 }
 async function control(action,options={}) {
-  if(busy || !state) return;
+  if(busy || !state || twinView?.reviewing) return;
   busy=true;
   try {await refresh({action,...options});}
   finally {busy=false;schedulePoll();}

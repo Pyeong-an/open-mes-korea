@@ -586,12 +586,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local():
             return
-        if self.path not in LIMITS or self.headers.get_content_type() != "application/json":
+        if self.path not in LIMITS:
             return self.send_error(400)
         studio = self.path == "/api/studio"
         try:
             n = int(self.headers.get("Content-Length", "0"))
-            if not 0 < n <= LIMITS[self.path]:
+            if not 0 < n <= LIMITS[self.path] or self.headers.get_content_type() != "application/json":
+                # A Windows socket closed with a small unread POST can reset
+                # the connection before the peer receives its 400 response.
+                if 0 < n <= 2048:
+                    self.connection.settimeout(.25)
+                    try:
+                        self.rfile.read(n)
+                    except TimeoutError:
+                        pass
                 raise ValueError()
             command = json.loads(self.rfile.read(n))
             if not isinstance(command, dict):

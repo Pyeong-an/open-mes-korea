@@ -32,6 +32,7 @@
           <div>이탈<b id="rpExit"></b></div><div>검토 대상<b id="rpReview"></b></div>
         </div>
       </div>
+      <div id="rpScene" hidden></div>
       <div class="rpTools">
         <b>최근 기록</b><select id="rpFilter" aria-label="검토할 이벤트"></select>
         <button id="rpFind" class="btn">다음 찾기</button>
@@ -54,7 +55,7 @@
   const flags={reversed:"시각 역행",duplicate:"동일 행",test:"시험 표기",zero:"수량 0",unexpected:"주문 범위 밖",
                repeat:"연속 진입",noEntry:"진입 짝 없음",noExit:"이탈 짝 없음"};
   const fmt=new Intl.NumberFormat("ko-KR").format;
-  let events=[],pos=-1,timer=0,run=0,due=0,counts,loading=false;
+  let events=[],pos=-1,timer=0,run=0,due=0,counts,loading=false,scene;
   function draw(index) {
     if(index<pos||pos<0){
       pos=-1;
@@ -84,6 +85,7 @@
       body.append(tr);
     }
     $("Rows").replaceChildren(body);
+    scene?.update(pos,counts);
     $("Play").textContent=timer?"일시정지":pos===events.length-1?"다시 재생":"재생";
     $("Play").disabled=events.length<2;
   }
@@ -140,8 +142,10 @@
     for(const [flag,n] of entries)$("Filter").add(new Option(flags[flag]+" "+fmt(n),flag));
     $("Find").disabled=$("Filter").disabled=!s.review;
     $("Flags").textContent=entries.map(([k,v])=>flags[k]+" "+fmt(v)+"건").join(" · ")||"표시할 항목이 없습니다.";
-    draw(0);
     $("View").hidden=false;
+    scene??=window.createCsvTwin?.($("Scene"),flags);
+    scene?.reset(events,run,$("Source").textContent);
+    draw(0);
   }
   async function load(file){
     const request=++run;
@@ -164,7 +168,10 @@
       if(run===request)$("Notice").textContent=error instanceof TypeError?"UTF-8 파일과 로컬 서버 상태를 확인하세요.":error.message;
     }finally{if(run===request)loading=false;}
   }
-  document.getElementById("replay").addEventListener("click",()=>{
+  document.getElementById("replay").addEventListener("click",async()=>{
+    if(busy&&!await busy)return;
+    if(document.querySelector("dialog[open]")||studioView?.reviewing)return;
+    if(playing){toggle(false);render();}
     dialog.showModal();
     if(!loading)load();
   });
@@ -179,6 +186,7 @@
   document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
   dialog.onclose=()=>{
     run++;stop();loading=false;events=[];pos=-1;
+    scene?.destroy();scene=null;
     $("Rows").replaceChildren();
     $("Source").textContent=$("Detail").textContent=$("Time").textContent="";
     $("View").hidden=true;

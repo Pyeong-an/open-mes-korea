@@ -14,8 +14,31 @@
   const station = {"FEED-01":"공급", "PRESS-02":"압입", "PACK-03":"포장"};
   const tabs = ["live","cycle","history","evidence"];
   let data, cycle, busy = false, playing = false, timer, tab;
+  let focus="PRESS-02", activeId, requestId=0;
+  const twin=window.mountTwin?.({
+    source:"maintenance",host:$("floor"),pause:()=>{pause();return !busy;},
+    select(id){focus=id;},
+    replay:raw=>window.twinFixed(raw,"maintenance",{selected:focus}),
+    inspect(frame){
+      const ev=data.experiment?.active.find(e=>e.equipment_id===frame.active);
+      if(!ev||frame.run_id!==data.experiment.run_id)return;
+      const row=$("decisions").querySelector('[data-event="'+ev.event_id+'"]');
+      row?.scrollIntoView({block:"center"});
+      row?.querySelector("button:enabled")?.focus({preventScroll:true});
+    }
+  });
+  function updateTwin(){
+    if(!twin||!data)return;
+    const x=data.experiment, ev=x?.active.find(e=>["open","acknowledged"].includes(e.status));
+    if(activeId!==ev?.event_id&&ev)focus=ev.equipment_id;
+    activeId=ev?.event_id;
+    const mode=x?Array.from($("mode").options).find(o=>o.value===x.mode).textContent:"첫 주문 준비";
+    twin.update(window.twinFixed(x,"maintenance",{selected:focus,mode,playing,
+      speed:Number($("speed").value),delivery:data.delivery}));
+  }
   const api = async (path, body) => {
-    const r = await fetch("/api/"+path, body ? {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
+    const options=body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{};
+    const r = await fetch("/api/"+path,{...options,signal:AbortSignal.timeout(15000)});
     const result = await r.json();
     if (!r.ok) throw new Error(result.error || "다시 시도해 주세요.");
     return result;
@@ -90,6 +113,7 @@
   }
   function render(){
     const x=data.experiment, d=data.delivery;
+    updateTwin();
     $("connection").textContent=(d.enabled?`MES · 수신 ${d.accepted} / 대기 ${d.pending}`:"로컬 실험")+(d.durable?" · 자동 저장":" · 임시");
     $("play").textContent=playing?"Ⅱ 일시정지":"▶ 재생";
     $("play").disabled=$("skip").disabled=!!x?.done;
@@ -119,10 +143,24 @@
       cycle.active.map(e=>request(e,true)).join("")+
       cycle.machines.map((m,i)=>{
         const s=m.sample, active=cycle.active.some(e=>e.equipment_id===m.equipment_id&&e.lane===m.lane);
-        return `<div class="panel"><div class="flex"><h3>${esc(m.name)} · ${esc(m.equipment_id)}</h3>${badge("hold")}
+        return `<div class="panel" id="lane-${i}" tabindex="-1"><div class="flex"><h3>${esc(m.name)} · ${esc(m.equipment_id)}</h3>${badge("hold")}
           <button class="right" data-action="propose" data-index="${i}" ${active||m.blocked||cycle.complete?"disabled":""}>점검 요청</button></div>
           <p>${s?`${s.tick}초 측정 · 직전 간격 ${esc(m.gap)}초 · 진동 ${s.vibration} mm/s · 기존 이상 점수 ${s.score}`:"센서 표본 없음"}</p></div>`;
       }).join("");
+  }
+  function focusMachine(){
+    const q=new URLSearchParams(location.search);
+    if(!q.has("run"))return;
+    const i=cycle.machines.findIndex(m=>m.equipment_id===q.get("equipment")&&m.lane===Number(q.get("lane")));
+    if(q.get("run")!==cycle.run_id||i<0){
+      $("alert").textContent="선택한 실행 또는 호기가 바뀌었습니다. 공장 설계에서 다시 선택하세요.";
+      $("alert").hidden=false;
+      $("cycle").querySelectorAll("button:not([data-action=reload])").forEach(b=>b.disabled=true);
+      return;
+    }
+    const panel=$("lane-"+i);
+    panel.focus({preventScroll:true});
+    panel.scrollIntoView({block:"center"});
   }
   function history(){
     const err=data.delivery.error;
@@ -137,12 +175,15 @@
 
   function pause(){
     clearTimeout(timer);
+    const changed=playing;
     playing=false;
+    if(changed)updateTwin();
     $("play").textContent="▶ 재생";
     $("start").disabled=false;
   }
   async function openTab(){
     pause();
+    const id=++requestId;
     tab=tabs.includes(location.hash.slice(1))?location.hash.slice(1):"live";
     for(const id of tabs){
       $(id).hidden=tab!==id;
@@ -154,13 +195,17 @@
     try{
       const screen=tab;
       const view=await api(tab==="history"?"maintenance":"maintenance?history=0");
-      if(screen!==tab) return;
+      if(screen!==tab||id!==requestId) return;
       data=view;
+      twin?.received();
       if(data.experiment) $("mode").value=data.experiment.mode;
       render();
       if(tab==="cycle"){
-        cycle=await api("studio-care");
+        const result=await api("studio-care");
+        if(id!==requestId)return;
+        cycle=result;
         renderCycle();
+        focusMachine();
       }else if(tab==="history") history();
       else if(tab==="evidence"){
         const {studies}=await api("evidence");
@@ -169,15 +214,17 @@
           <p><a class="link" target="_blank" rel="noreferrer" href="${esc(s.source)}">자료 및 출처 ↗</a></p></article>`).join("")+
           '<p class="foot">각 자료의 측정 간격과 정답이 달라 합성 라인의 30초 예측 성적과 합산하지 않습니다.</p>';
       }
-    }catch(e){fail(e);}
+    }catch(e){if(id===requestId)fail(e);}
   }
   function fail(e){
     pause();
+    if(e instanceof TypeError||e.name==="TimeoutError")twin?.stale();
     $("alert").textContent=e.message;
     $("alert").hidden=false;
   }
   async function send(body){
-    if(busy || !data) return;
+    if(busy || !data || twin?.reviewing) return;
+    requestId++;
     busy=true;
     $("alert").hidden=true;
     try{
@@ -187,13 +234,14 @@
       }else{
         const old=data.experiment;
         data=await api("maintenance",{...body,version:data.version,history:false});
+        twin?.received();
         if(tab!=="live") return openTab();
         const x=data.experiment;
         if(x.done || x.active.some(e=>e.status==="open"&&!old?.active.some(v=>v.event_id===e.event_id&&v.revision===e.revision))) pause();
         render();
         if(tab==="live" && !playing && matchMedia("(max-width:760px)").matches) {
           if(x.done) $("results").scrollIntoView({block:"nearest"});
-          else if(x.active.length) $("decisions").scrollIntoView({block:"nearest"});
+          else if(x.active.length&&!twin?.enabled) $("decisions").scrollIntoView({block:"nearest"});
         }
       }
     }catch(e){

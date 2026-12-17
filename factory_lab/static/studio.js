@@ -16,6 +16,7 @@ const profiles={feed:[3,1.8],cut:[6,5.2],press:[5,8.4],assemble:[8,3.8],inspect:
 const statusLabels={running:"생산 중",completed:"출하 완료",waiting:"입고 대기"};
 let cfg,session,plant,presets,selected,tab="equipment",historyRows=[],undo=[];
 let playing=false,busy=null,elapsed=0,lastTime=0,timer;
+let studioView;
 const floor=window.createPlantFloor($("floor"),{select:selectStation,move:moveStation});
 
 function note(message,alert=false) {
@@ -71,19 +72,20 @@ function remember() {
   if(undo.length>40)undo.shift();
 }
 function modify(action,full=true) {
-  if(plant||busy)return;
+  if(plant||busy||studioView?.reviewing)return;
   remember();
   action();
   storage("draft",cfg);
   render(full);
 }
-function selectStation(id) {
+function selectStation(id,lane=1) {
   if(!cfg.stations.some(s=>s.id===id))return;
+  studioView?.select(id,lane);
   selected=id;tab="equipment";
   render(true);
 }
 function moveStation(id,x,y) {
-  if(plant)return;
+  if(plant||!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>9||y<0||y>5)return;
   if(cfg.stations.some(s=>s.x===x&&s.y===y&&s.id!==id)){
     note("빈 칸으로 옮겨 주세요.",true);render(false);return;
   }
@@ -291,7 +293,8 @@ function compare() {
 function saveRow() {
   if(historyRows.some(row=>row.id===session.run_id))return;
   const {good,rejected,distance,tick,economics:{total,profit}}=plant;
-  historyRows.unshift({id:session.run_id,cfg:clone(cfg),good,rejected,distance,tick,total,profit});
+  historyRows.unshift({id:session.run_id,cfg:clone(cfg),good,rejected,distance,tick,total,profit,
+    ...studioView?.totals(plant)});
   historyRows.length=Math.min(8,historyRows.length);
   storage("history",historyRows);
 }
@@ -384,6 +387,7 @@ function progress() {
     livePanel();
   }
   floor.update(cfg,plant?{...plant,paused:!playing,speed:Number($("speed").value)}:null,selected,!plant);
+  studioView?.update();
   paintStats();
 }
 function toggle(on){
@@ -398,6 +402,7 @@ async function act(action,fields={}) {
   while(busy){
     if(!await busy||session.run_id!==run)return false;
   }
+  if(studioView?.reviewing)return false;
   busy=sendAction(action,fields);
   try{return await busy;}
   finally{busy=null;schedule();}
@@ -425,18 +430,22 @@ async function sendAction(action,fields) {
     else render(true);
     if(plant?.status==="completed"&&(transitioned||action==="publish"))results();
     return true;
-  } catch(e){toggle(false);note(e.message,true);render(false);return false;}
+  } catch(e){
+    toggle(false);note(e.message,true);render(false);
+    if(e instanceof TypeError||e instanceof SyntaxError||e.message.includes("다른 탭"))studioView?.stale();
+    return false;
+  }
 }
 // Sleep until the simulation can move a full second, batching ticks at
 // higher speeds without reducing simulated time or polling a paused tab.
 function schedule(){
   clearTimeout(timer);
-  if(!playing||document.hidden||busy||plant?.status!=="running")return;
+  if(!playing||document.hidden||busy||studioView?.reviewing||plant?.status!=="running")return;
   const delay=Math.max(window.labPower?.eco?250:105,(1-elapsed)*1000/Number($("speed").value));
   timer=setTimeout(pulse,Math.max(1,Math.ceil(lastTime+delay-performance.now())));
 }
 function pulse(){
-  if(!playing||document.hidden||busy||plant?.status!=="running")return;
+  if(!playing||document.hidden||busy||studioView?.reviewing||plant?.status!=="running")return;
   const now=performance.now();
   elapsed+=Math.min(1250,now-lastTime)*Number($("speed").value)/1000;
   lastTime=now;
@@ -527,14 +536,14 @@ $("modal").addEventListener("close",()=>{
 });
 function results() {
   const e=plant.economics,r=session.receipt;
-  const signature=c=>JSON.stringify({...c,stations:c.stations.map(({x,y,...s})=>s)});
+  const signature=c=>JSON.stringify({...c,stations:c.stations.map(({x,y,facing,...s})=>s)});
   const previous=historyRows.find(row=>row.id!==session.run_id&&row.cfg.stations.length===cfg.stations.length&&signature(cfg)===signature(row.cfg));
   const delta=n=>(n>0?"+":"")+num(n);
   const comparison=previous?`<p>같은 생산 조건의 직전 실험 대비<br>시간 <b>${delta(plant.tick-previous.tick)}초</b> · 운반 <b>${delta(plant.distance-previous.distance)}칸</b> · 손익 <b>${delta(e.profit-previous.profit)}원</b></p>`:"";
   const rows=[["총투입 / 불량",plant.started+"개 / "+plant.rejected+"개"],["양품 출하",plant.shipped+"개"],
     ["시간 / 이송 거리",clock(plant.tick)+" / "+num(plant.distance)+"칸"],["매출 / 비용",won(e.sales)+" / "+won(e.total)]];
   modal("출하 완료 · "+cfg.name,rows.map(([k,v])=>`<div class="row">${k}<b>${v}</b></div>`).join("")+
-    `<div class="summary">실험 손익 <b>${won(e.profit)}</b></div>`+comparison+fieldComparison()+
+    `<div class="summary">실험 손익 <b>${won(e.profit)}</b></div>`+comparison+(studioView?.comparison(previous)||"")+fieldComparison()+
     (r?`<p>MES 저장 확인 · 양품 ${r.good}개, 불량 ${r.rejected}개</p><code>${r.work_order_no}</code>`+
       (r.trace?`<p>자재 LOT ${r.trace.lots}건 · 출하 LOT ${r.trace.shipments}건 · 공정 ${r.trace.stations}개 저장</p>`:""):
     session.mes?"<p>원하면 이 실험의 품목과 최종 실적을 로컬 MES에 한 번만 기록할 수 있습니다.</p><button class='btn green' id='publish'>MES에 실적 저장</button>":
@@ -624,6 +633,7 @@ async function init() {
     }
     if(plant?.status==="waiting")tab="stock";
     cfg=config;selected=cfg.stations[0].id;
+    studioView=window.createStudioTwin?.();
     if(plant?.status==="completed")saveRow();
     if(session.restored&&plant?.status!=="completed")note("마지막 저장 지점에서 복원했습니다. 수량을 확인한 뒤 생산을 이어 가세요.");
     render(true);
