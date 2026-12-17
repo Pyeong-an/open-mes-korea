@@ -162,14 +162,32 @@ def exercise(page, url, folder):
     assert len({tuple(s["translation"]) for s in lanes}) == 48
     assert all(s["extras"]["lane"] == i % 4 + 1 for i, s in enumerate(lanes))
     assert lanes[34]["extras"]["state"] in ("down", "failed", "repair")
+    # Hold the first lazy script request while replacing the CSV underneath it.
+    page.goto(url + "/studio")
+    delayed = []
+    page.route("**/twin-export.js", lambda route: delayed.append(route), times=1)
     page.click("#replay")
     page.click('.tw-csv [data-tw="open"]')
+    page.wait_for_selector(".tw-csv canvas")
+    with page.expect_request("**/twin-export.js"):
+        page.click(".tw-csv [data-tw=export]")
     raw = b"""fauf,materialnummer,menge,arbeitsstation,eventtyp,zustand,zeitstempel,tag_id
 Secret01,SecretX,1,SecretA,Generation,,2025-01-01 01:00:00+01,SecretTag
 Secret02,SecretY,1,SecretB,Generation,,2025-01-01 00:00:00+00,SecretOther
 """
     page.set_input_files("#rpFile", {"name": "Secret.csv", "mimeType": "text/csv", "buffer": raw})
     page.wait_for_selector('#rpSource:has-text("Secret.csv")')
+    assert len(delayed) == 1
+    delayed[0].continue_()
+    page.wait_for_selector(".tw-csv [data-tw=export]:enabled")
+    assert page.evaluate("typeof openTwinExport==='function'")
+    assert not page.locator(".tw-export").count(), "old CSV export reopened after replacement"
+    choice = page.locator(".tw-csv .tw-focus select")
+    choice.select_option("1")
+    page.click(".tw-csv [data-tw=lite]")
+    page.click(".tw-csv [data-tw=open]")
+    page.wait_for_selector(".tw-csv canvas")
+    assert choice.input_value() == "1"
     page.click("#rpTieLast")
     page.click(".tw-csv [data-tw=export]")
     assert page.locator(".tw-export section").is_hidden()

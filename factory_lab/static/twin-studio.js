@@ -195,12 +195,10 @@
         run=session.run_id;key=null;slot=1;
       }
       if(care&&care.rev!==session.rev)care=null;
+      // A reopened renderer still needs the last local frame during a revision conflict.
       if(invalid){
         if(playing)toggle(false);
-        syncActions(view.enabled);
-        return;
-      }
-      if(revision!==session.rev){
+      }else if(revision!==session.rev){
         revision=session.rev;
         view.received?.();
       }
@@ -273,9 +271,9 @@
     });
     function reset(rows,run,name){
       events=rows;source=name;runId="csv-"+run;
-      release();pos=-1;
+      release();pos=-1;picked=null;
     }
-    function release(){sites=[];positions.clear();cache=[];picked=null;}
+    function release(){sites=[];positions.clear();cache=[];}
     function indexSites(){
       events.forEach((row,index)=>{
         let site=positions.get(row.station);

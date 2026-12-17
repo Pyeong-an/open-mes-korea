@@ -467,10 +467,12 @@
       async export(){
         if(!stage||stale||pending||exporting||root.querySelector("dialog[open]"))return;
         exporting=btn("export").disabled=true;
-        const view=stage, snapshot=view.snapshot(),reviewing=!!replay;
+        const view=stage, snapshot=view.snapshot(),reviewing=!!replay,request=seq;
         try{
           await (exporter??=load("/twin-export.js"));
-          if(stage===view&&!stale&&!pending){
+          // The clock may advance while loading. A different run or mode invalidates the request.
+          if(stage===view&&request===seq&&shown?.run_id===snapshot.frame?.run_id&&
+             !stale&&!pending&&!root.closest("[hidden]")){
             announce("");window.openTwinExport({snapshot,root,reviewing});
           }
         }catch{

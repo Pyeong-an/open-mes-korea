@@ -73,6 +73,18 @@ def quality(page):
     print("PASS sample and simulation clocks and all seven collection faults", flush=True)
 
 
+def reopen_outdated(page, expected_tick):
+    tool(page, "lite")
+    tool(page, "open")
+    page.wait_for_selector(".tw-studio canvas")
+    until(page, "studioView.stats()?.frames > 0", seconds=3)
+    assert page.locator(".tw-studio").get_attribute("data-mode") == "offline"
+    assert page.locator(".tw-studio").get_attribute("data-tick") == str(expected_tick)
+    assert page.locator(".tw-studio [data-tw=export]").is_disabled()
+    assert page.locator(".tw-studio [data-tw=history]").is_disabled()
+    assert page.locator(".tw-studio [data-tw=resync]").is_visible()
+
+
 def studio(operator, peer, url):
     operator.goto(url + "/studio?twin=1")
     painted(operator)
@@ -86,6 +98,7 @@ def studio(operator, peer, url):
         return act('advance',{seconds:21});
     }""")
     operator.wait_for_selector('.tw-message:has-text("설계는 파일로")')
+    reopen_outdated(operator, 0)
     assert operator.evaluate("cfg.stations[0].facing") == local
     assert not operator.evaluate("act('start',{config:cfg})")
     refresh(operator)
@@ -95,6 +108,7 @@ def studio(operator, peer, url):
     peer.goto(url + "/maintenance#cycle")
     peer.locator("[data-action=propose]:enabled").first.click()
     operator.wait_for_selector('.tw-message:has-text("다른 탭")')
+    reopen_outdated(operator, 21)
     assert operator.locator("#cycleSignal").is_disabled()
     assert operator.locator("#cycleSignal + a").is_hidden()
     assert not operator.evaluate("act('advance',{seconds:1})")
