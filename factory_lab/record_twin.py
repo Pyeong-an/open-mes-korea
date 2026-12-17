@@ -157,12 +157,29 @@ def film(page, base, sink, preview):
     hold(1.5)
     tool(page, "rotate")
     hold(1.5)
+    page.evaluate("""() => {
+      const draft=structuredClone(cfg), points=[[0,1],[7,4],[7,1],[0,4],[8,2]];
+      draft.stations.forEach((s,i)=>{[s.x,s.y]=points[i];});
+      install(draft);
+    }""")
+    page.click(".tw-routes summary")
+    title("11　운반 구간", "배치를 바꿔 교차하는 구간을 찾습니다. 편도 시간에는 대기와 우회가 빠져 있습니다.",
+          ".tw-routes", 650)
+    hold(3)
+    page.click(".tw-routes summary")
+    page.evaluate("install(presets[5])")
     tool(page, "home")
     page.click("#play")
     until(page, "!!plant && plant.tick>=1")
-    title("11　병렬 생산", "자재와 재공품, 병렬 설비와 운반차의 상태를 같은 생산 시계로 확인합니다.", ".tw-studio", 68)
+    title("12　병렬 생산", "자재와 재공품, 병렬 설비와 운반차의 상태를 같은 생산 시계로 확인합니다.", ".tw-studio", 68)
     live(3)
     orbit(63)
+    title("13　장면 저장", "저장 창을 연 시점의 전체 배치를 상태와 함께 GLB 한 파일에 담습니다.", ".tw-studio", 68)
+    tool(page, "export")
+    page.wait_for_selector(".tw-export")
+    hold(3)
+    page.keyboard.press("Escape")
+    page.wait_for_selector(".tw-export", state="detached")
     title("Factory Lab　3D", "가상 데이터 시연입니다. 실측 치수와 센서 연결은 현장 검증이 필요합니다.", ".tw-studio", 68)
     live(3)
     return total

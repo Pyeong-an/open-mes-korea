@@ -1,0 +1,541 @@
+{
+  "runtime_commit": "af4baa7d07f7f390571081e743cdcfa11537956c",
+  "tests": {
+    "lab": 225,
+    "industrial": 81,
+    "devices": 2
+  },
+  "studio": {
+    "layouts": 257,
+    "links": 1910,
+    "shipment_ticks": 15831
+  },
+  "demo_order": {
+    "frames": 410,
+    "mes_values": 6150,
+    "good": 100,
+    "rejected": [
+      17,
+      52,
+      88
+    ],
+    "interrupted": true,
+    "orders": 1
+  },
+  "history": {
+    "before": {
+      "bytes": 1243312,
+      "changes": 845
+    },
+    "vision": {
+      "frames": 410,
+      "peak_bytes": 1473294,
+      "json_bytes": 380000,
+      "gzip_bytes": 46175
+    },
+    "maintenance": {
+      "frames": 211,
+      "peak_bytes": 898569,
+      "json_bytes": 357411,
+      "gzip_bytes": 25058
+    },
+    "studio": {
+      "frames": 175,
+      "peak_bytes": 4866784,
+      "json_bytes": 1528312,
+      "gzip_bytes": 59373
+    },
+    "after": {
+      "bytes": 1243312,
+      "changes": 845
+    }
+  },
+  "startup": {
+    "full": {
+      "size_bytes": 202974,
+      "sha256": "f2670c09725cd4b2d06ca9256a59eb7fb0d7f4c9d3592f3bba737ebfab008adb",
+      "median_ms": 404.38,
+      "raw_ms": [
+        376.15,
+        389.4,
+        344.21,
+        419.47,
+        404.38,
+        453.61,
+        484.28
+      ]
+    },
+    "lite": {
+      "size_bytes": 162556,
+      "sha256": "970d17725f150a122b354fa26457d78c61ac0bc246805248214d99bc0bdcd5bb",
+      "median_ms": 422.28,
+      "raw_ms": [
+        424.04,
+        432.25,
+        345.05,
+        357.87,
+        355.89,
+        422.28,
+        634.81
+      ]
+    }
+  },
+  "render": [
+    {
+      "channel": "msedge",
+      "version": "159.0.4402.55",
+      "requested": "default",
+      "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+      "os": "Windows-11-10.0.26300-SP0",
+      "renderer_sha256": "4e9d7fb0a123f03b5c6e66524fc0333fce7a301190a618642fb3d5ef96a923df"
+    },
+    {
+      "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "eco": false,
+      "css": [
+        1920,
+        1080
+      ],
+      "pixels": [
+        1920,
+        1080
+      ],
+      "machines": 3,
+      "frames": 361,
+      "ms": 6016.6,
+      "fps": 60,
+      "avg_ms": 16.67,
+      "p95_ms": 16.8,
+      "draw_calls": 2166,
+      "buffer_bytes": 57344,
+      "software": false,
+      "target_fps": 30
+    },
+    {
+      "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "eco": true,
+      "css": [
+        1920,
+        1080
+      ],
+      "pixels": [
+        989,
+        556
+      ],
+      "machines": 48,
+      "frames": 360,
+      "ms": 6000,
+      "fps": 60,
+      "avg_ms": 16.67,
+      "p95_ms": 16.8,
+      "draw_calls": 2160,
+      "buffer_bytes": 204800,
+      "software": false,
+      "target_fps": 15
+    },
+    {
+      "channel": "msedge",
+      "version": "159.0.4402.55",
+      "requested": "software",
+      "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+      "os": "Windows-11-10.0.26300-SP0",
+      "renderer_sha256": "4e9d7fb0a123f03b5c6e66524fc0333fce7a301190a618642fb3d5ef96a923df"
+    },
+    {
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "eco": false,
+      "css": [
+        1920,
+        1080
+      ],
+      "pixels": [
+        894,
+        503
+      ],
+      "machines": 3,
+      "frames": 253,
+      "ms": 6016.4,
+      "fps": 42.05,
+      "avg_ms": 23.78,
+      "p95_ms": 33.4,
+      "draw_calls": 1518,
+      "buffer_bytes": 57344,
+      "software": true,
+      "target_fps": 30
+    },
+    {
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "eco": true,
+      "css": [
+        1920,
+        1080
+      ],
+      "pixels": [
+        822,
+        462
+      ],
+      "machines": 48,
+      "frames": 129,
+      "ms": 6016.5,
+      "fps": 21.44,
+      "avg_ms": 46.64,
+      "p95_ms": 50.1,
+      "draw_calls": 774,
+      "buffer_bytes": 204800,
+      "software": true,
+      "target_fps": 15
+    }
+  ],
+  "browser": {
+    "check": "PASS 90 seconds and 50 round trips",
+    "samples": [
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "version": "159.0.4402.55"
+      },
+      {
+        "frames": 1,
+        "drawCalls": 8,
+        "instances": 978,
+        "machines": 3,
+        "width": 825,
+        "height": 390,
+        "resources": 22,
+        "software": false,
+        "active": false,
+        "visible": true,
+        "following": false,
+        "isolated": false,
+        "visibleMachines": 3,
+        "shadowBakes": 1,
+        "bufferBytes": 57344,
+        "tick": 1,
+        "attached": 1,
+        "dom": 372,
+        "phase": "start",
+        "n": 0,
+        "queries": 1,
+        "commands": 0,
+        "assets": 3,
+        "heap": 2424696,
+        "listeners": 99
+      },
+      {
+        "frames": 2904,
+        "drawCalls": 17426,
+        "instances": 1526463,
+        "machines": 3,
+        "width": 825,
+        "height": 390,
+        "resources": 22,
+        "software": false,
+        "active": true,
+        "visible": true,
+        "following": false,
+        "isolated": false,
+        "visibleMachines": 3,
+        "shadowBakes": 1,
+        "bufferBytes": 57344,
+        "tick": 61,
+        "attached": 1,
+        "dom": 372,
+        "phase": "continuous",
+        "n": 60.0,
+        "queries": 91,
+        "commands": 0,
+        "assets": 3,
+        "heap": 2874292,
+        "listeners": 99
+      },
+      {
+        "frames": 4378,
+        "drawCalls": 26270,
+        "instances": 2301128,
+        "machines": 3,
+        "width": 825,
+        "height": 390,
+        "resources": 22,
+        "software": false,
+        "active": true,
+        "visible": true,
+        "following": false,
+        "isolated": false,
+        "visibleMachines": 3,
+        "shadowBakes": 1,
+        "bufferBytes": 57344,
+        "tick": 91,
+        "attached": 1,
+        "dom": 372,
+        "phase": "continuous",
+        "n": 90.0,
+        "queries": 136,
+        "commands": 0,
+        "assets": 3,
+        "heap": 2885376,
+        "listeners": 99
+      },
+      {
+        "frames": 2,
+        "drawCalls": 14,
+        "instances": 1499,
+        "machines": 3,
+        "width": 825,
+        "height": 390,
+        "resources": 22,
+        "software": false,
+        "active": false,
+        "visible": true,
+        "following": false,
+        "isolated": false,
+        "visibleMachines": 3,
+        "shadowBakes": 1,
+        "bufferBytes": 57344,
+        "tick": 91,
+        "attached": 1,
+        "dom": 372,
+        "phase": "toggle",
+        "n": 1,
+        "queries": 136,
+        "commands": 0,
+        "assets": 3,
+        "heap": 3070140,
+        "listeners": 99
+      },
+      {
+        "frames": 2,
+        "drawCalls": 14,
+        "instances": 1499,
+        "machines": 3,
+        "width": 825,
+        "height": 390,
+        "resources": 22,
+        "software": false,
+        "active": false,
+        "visible": true,
+        "following": false,
+        "isolated": false,
+        "visibleMachines": 3,
+        "shadowBakes": 1,
+        "bufferBytes": 57344,
+        "tick": 91,
+        "attached": 1,
+        "dom": 372,
+        "phase": "toggle",
+        "n": 3,
+        "queries": 136,
+        "commands": 0,
+        "assets": 3,
+        "heap": 3294876,
+        "listeners": 99
+      },
+      {
+        "frames": 2,
+        "drawCalls": 14,
+        "instances": 1499,
+        "machines": 3,
+        "width": 825,
+        "height": 390,
+        "resources": 22,
+        "software": false,
+        "active": false,
+        "visible": true,
+        "following": false,
+        "isolated": false,
+        "visibleMachines": 3,
+        "shadowBakes": 1,
+        "bufferBytes": 57344,
+        "tick": 92,
+        "attached": 1,
+        "dom": 372,
+        "phase": "toggle",
+        "n": 10,
+        "queries": 138,
+        "commands": 0,
+        "assets": 3,
+        "heap": 3417292,
+        "listeners": 99
+      },
+      {
+        "frames": 2,
+        "drawCalls": 14,
+        "instances": 1507,
+        "machines": 3,
+        "width": 825,
+        "height": 390,
+        "resources": 22,
+        "software": false,
+        "active": false,
+        "visible": true,
+        "following": false,
+        "isolated": false,
+        "visibleMachines": 3,
+        "shadowBakes": 1,
+        "bufferBytes": 57344,
+        "tick": 93,
+        "attached": 1,
+        "dom": 372,
+        "phase": "toggle",
+        "n": 20,
+        "queries": 140,
+        "commands": 0,
+        "assets": 3,
+        "heap": 3536632,
+        "listeners": 99
+      },
+      {
+        "frames": 3,
+        "drawCalls": 20,
+        "instances": 2024,
+        "machines": 3,
+        "width": 825,
+        "height": 390,
+        "resources": 22,
+        "software": false,
+        "active": false,
+        "visible": true,
+        "following": false,
+        "isolated": false,
+        "visibleMachines": 3,
+        "shadowBakes": 1,
+        "bufferBytes": 57344,
+        "tick": 95,
+        "attached": 1,
+        "dom": 372,
+        "phase": "toggle",
+        "n": 30,
+        "queries": 142,
+        "commands": 0,
+        "assets": 3,
+        "heap": 3696104,
+        "listeners": 99
+      },
+      {
+        "frames": 3,
+        "drawCalls": 20,
+        "instances": 2024,
+        "machines": 3,
+        "width": 825,
+        "height": 390,
+        "resources": 22,
+        "software": false,
+        "active": true,
+        "visible": true,
+        "following": false,
+        "isolated": false,
+        "visibleMachines": 3,
+        "shadowBakes": 1,
+        "bufferBytes": 57344,
+        "tick": 96,
+        "attached": 1,
+        "dom": 372,
+        "phase": "toggle",
+        "n": 40,
+        "queries": 144,
+        "commands": 0,
+        "assets": 3,
+        "heap": 3711760,
+        "listeners": 99
+      },
+      {
+        "frames": 3,
+        "drawCalls": 20,
+        "instances": 2036,
+        "machines": 3,
+        "width": 825,
+        "height": 390,
+        "resources": 22,
+        "software": false,
+        "active": false,
+        "visible": true,
+        "following": false,
+        "isolated": false,
+        "visibleMachines": 3,
+        "shadowBakes": 1,
+        "bufferBytes": 57344,
+        "tick": 97,
+        "attached": 1,
+        "dom": 372,
+        "phase": "toggle",
+        "n": 50,
+        "queries": 146,
+        "commands": 0,
+        "assets": 3,
+        "heap": 3781020,
+        "listeners": 99
+      }
+    ]
+  },
+  "glb": [
+    {
+      "source": "vision",
+      "bytes": 59368,
+      "meshes": 521,
+      "lanes": 3,
+      "validatorVersion": "2.0.0-dev.3.10",
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 0,
+      "numHints": 0
+    },
+    {
+      "source": "maintenance",
+      "bytes": 59052,
+      "meshes": 513,
+      "lanes": 3,
+      "validatorVersion": "2.0.0-dev.3.10",
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 0,
+      "numHints": 0
+    },
+    {
+      "source": "studio",
+      "bytes": 546716,
+      "meshes": 5300,
+      "lanes": 48,
+      "validatorVersion": "2.0.0-dev.3.10",
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 0,
+      "numHints": 0
+    },
+    {
+      "source": "csv",
+      "bytes": 5460,
+      "meshes": 21,
+      "lanes": 2,
+      "validatorVersion": "2.0.0-dev.3.10",
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 0,
+      "numHints": 0
+    }
+  ],
+  "final": {
+    "runtime_change": "Only checkbox and route numbering CSS changed after the benchmark.",
+    "rechecked": [
+      "export",
+      "routes",
+      "Khronos",
+      "Three.js",
+      "360px dialog",
+      "studio",
+      "lab",
+      "industrial",
+      "ruff",
+      "recording"
+    ],
+    "full": {
+      "size_bytes": 203009,
+      "sha256": "cc29a99edd932f835d6e771659075e6f3b5d4c084a4602867e97b0b48468c9ae"
+    },
+    "lite": {
+      "size_bytes": 162556,
+      "sha256": "970d17725f150a122b354fa26457d78c61ac0bc246805248214d99bc0bdcd5bb"
+    },
+    "standard_bytes": {
+      "full": 221755,
+      "lite": 175164
+    }
+  }
+}

@@ -1,8 +1,8 @@
-> **개인 포크 · [Factory Lab 실행 안내](factory_lab/README.md) · [3D 디지털 트윈](factory_lab/TWIN.md) · [22개 검증 항목](factory_lab/TWIN_CHECKS.md)**
+> **개인 포크 · [Factory Lab 실행 안내](factory_lab/README.md) · [3D 디지털 트윈](factory_lab/TWIN.md) · [22개 검증 항목](factory_lab/TWIN_CHECKS.md) · [공개 로그 대조와 GLB 검증](factory_lab/TWIN_REVIEW.md)**
 >
 > 설비를 직접 배치하고 자재 입고부터 생산·검사·출하까지 시뮬레이션합니다. 배치별 원가와 손익을 비교하고 선택한 실적을 로컬 Open MES Korea에 기록할 수 있습니다. [설계 화면](factory_lab/studio.png) · [산업 이미지 평가](factory_lab/industrial/README.md)
 >
-> **현장 검증 참여**　[출하 시간 오차](https://github.com/Pyeong-an/open-mes-korea/issues/1) · [와셔 검사 오탐과 누락](https://github.com/Pyeong-an/open-mes-korea/issues/2) · [저사양 PC 실행과 성능 측정](factory_lab/PERFORMANCE.md)
+> **현장 검증 참여**　[출하 시간 오차](https://github.com/Pyeong-an/open-mes-korea/issues/1) · [와셔 검사 오탐과 누락](https://github.com/Pyeong-an/open-mes-korea/issues/2) · [호기·시각 대응](https://github.com/Pyeong-an/open-mes-korea/issues/6) · [적재·공차 운반](https://github.com/Pyeong-an/open-mes-korea/issues/7) · [저사양 PC 실행과 성능 측정](factory_lab/PERFORMANCE.md)
 
 <div align="center">
 

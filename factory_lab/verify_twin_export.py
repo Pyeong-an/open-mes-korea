@@ -135,8 +135,11 @@ def exercise(page, url, folder):
     samples(page, 6)
     page.click(".tw-routes summary")
     assert page.locator(".tw-routes li").count() == 13
+    assert page.locator(".tw-routes li").first.evaluate("e=>getComputedStyle(e).listStyleType") == "decimal"
     tool(page, "isolate")
     tool(page, "export")
+    box = page.locator(".tw-export input[type=checkbox]").bounding_box()
+    assert box["width"] == box["height"] == 16
     root, lanes = save("studio", 48)
     assert root["extras"]["tick"] == 6 and "cell9" not in json.dumps(lanes)
     assert len(root["extras"]["links"]) == 13

@@ -169,13 +169,13 @@ PO-01,Z,1,C,Generation,,2025-01-01 00:00:00.000001+00,z
             raise AssertionError(f"{action} advanced to the wrong row")
 
 
-def audit(folder, channel):
+def audit(folder, channel, entry):
     sys.path.insert(0, str(ROOT))
     from replay import REVISION, SCENARIOS
     from verify_twin_browser import serve, sync_playwright
 
     reports = []
-    with serve(ROOT / "server.py") as url, sync_playwright() as playwright:
+    with serve(entry) as url, sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, channel=channel)
         try:
             page = browser.new_page(viewport={"width": 1280, "height": 900})
@@ -214,5 +214,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--channel", default="msedge")
+    parser.add_argument("--entry", type=Path, default=ROOT / "server.py")
     args = parser.parse_args()
-    print(json.dumps(audit(args.folder, args.channel), indent=2))
+    print(json.dumps(audit(args.folder, args.channel, args.entry), indent=2))

@@ -1,5 +1,7 @@
 # Factory Lab 3D 검증 기록
 
+[후속 검증과 최신 수치](TWIN_REVIEW.md)에서 호기 추적, 기록 대조, GLB, 운반 경로와 변경된 패키지를 확인하세요. 아래 22개 항목과 측정치는 [첫 구현](https://github.com/Pyeong-an/open-mes-korea/commit/293555c)을 기준으로 보존했습니다.
+
 2026-12-17 · 개인 포크 `feat/factory-lab` · [실행 및 시연 순서](TWIN.md) · [측정 원자료](benchmarks/twin.json)
 
 인수 범위는 가상 설비 3D, 모의 주문과 AI 판단, 기록 재생, 로컬 Docker MES 연동입니다. 실제 설비와 대조해야 하는 항목은 21·22번에서 따로 표시했습니다. 아래 숫자는 이 PC와 예제에서 측정한 값입니다.
