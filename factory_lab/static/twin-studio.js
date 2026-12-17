@@ -40,13 +40,14 @@
       !ops?"호기별 센서 기록 없음 · 운영 설정 미적용":"호기별 표본 미확인 · 1초 주기 예측 보류";
     if(received){
       detail.push(["표본 시각",num(received.tick)+"초 · #"+received.serial],
+        ["표본 경과",num(p.tick-received.tick)+"초"],
         ["직전 표본 간격",sample.gap==null?"미확인":num(sample.gap)+"초"],
         ["온도 · 진동",received.temp+" °C · "+received.vibration+" mm/s"],
         ["소음 · 전력",received.noise+" dBA · "+received.power+" kW"],
         ["이상 점수",received.score+" / 100"]);
       note="부품 완료 시점의 불규칙 표본 · 1초 주기 예측 보류";
     }else if(sample)note="이 호기의 센서 표본 없음 · 예측 보류";
-    return {...lane,queued,down,details:detail,note};
+    return {...lane,queued,down,details:detail,note,sampleTick:received?.tick,score:received?.score};
   }
 
   function productionNotice(p,stations){
@@ -108,7 +109,7 @@
     ];
     const mes=raw.receipt?"MES 실적 수신 확인":raw.mes?"MES 실적 미전송":"독립 실행";
     return {
-      source:"studio",run_id:raw.run_id,tick:p?.tick??0,paused:paused||p?.status!=="running",
+      source:"studio",run_id:raw.run_id,version:raw.rev,tick:p?.tick??0,paused:paused||p?.status!=="running",
       speed,selected:picked.id,lane:picked.lanes.some(l=>l.lane===lane)?lane:1,
       editable:!p&&!history,stations,buffers:[],transfers,materials:p?.materials||config.materials,
       shipped:p?.shipped??0,good:p?.good??0,rejected:p?.rejected??0,finished:p?.finished??0,
@@ -122,7 +123,7 @@
   }
 
   window.createStudioTwin=()=>{
-    let key=null,slot=1,run=null,care=null,requestId=0,reviewing=false,invalid=null,revision;
+    let key=null,slot=1,run=null,care=null,requestId=0,reviewing=false,invalid=false,revision;
     const host=$("floor"),feet=host.nextElementSibling;
     const actions=document.createElement("div");
     actions.className="labTools";
@@ -139,11 +140,11 @@
       actions.hidden=!enabled||!plant?.ops||reviewing;
       if(actions.hidden)return;
       const link=actions.querySelector("a");
-      link.hidden=playing||plant.status==="completed"||invalid!==null;
+      link.hidden=playing||plant.status==="completed"||invalid;
       if(!link.hidden)link.href="/maintenance?"+new URLSearchParams({
         run,equipment:selected,lane:key===selected?slot:1
       })+"#cycle";
-      $("cycleSignal").disabled=!!care||invalid!==null;
+      $("cycleSignal").disabled=!!care||invalid;
       put("cycleSignal",care?"측정 확인됨":playing?"멈추고 측정 확인":"호기별 측정 확인");
     }
     function rotate(id){
@@ -159,6 +160,11 @@
     }
     const view=window.mountTwin({
       source:"studio",host,select:selectStation,move:moveStation,rotate,pause,replay,
+      conflict:stale,
+      peer(source,version){
+        if(!invalid&&source==="studio"&&typeof version==="string"&&version!==session.rev)
+          stale("다른 탭에서 설계 실험이 변경되었습니다.");
+      },
       onReplay(active){
         reviewing=active;
         if(active)pause();
@@ -169,24 +175,29 @@
         syncActions(enabled);
       }
     });
-    function stale(){
-      invalid=session.rev;
+    function stale(reason){
+      invalid=true;
+      requestId++;
       care=null;
+      pause();
       syncActions(view.enabled);
-      view.stale();
+      view.stale(!plant?(reason||"서버 연결을 확인하세요.")+" 현재 설계는 파일로 저장한 뒤 새로고침하세요.":reason);
     }
     function update(){
       if(run!==session.run_id){
         run=session.run_id;key=null;slot=1;
       }
       if(care&&care.rev!==session.rev)care=null;
-      if(invalid!==session.rev)invalid=null;
+      if(invalid){
+        if(playing)toggle(false);
+        syncActions(view.enabled);
+        return;
+      }
       if(revision!==session.rev){
         revision=session.rev;
         view.received?.();
       }
       syncActions(view.enabled);
-      if(invalid!==null)return view.stale();
       view.update(studioFrame(session,cfg,{
         id:selected,lane:key===selected?slot:1,care,paused:!playing,speed:Number($("speed").value)
       }));
@@ -195,17 +206,17 @@
     // Read historical cycle-end evidence only on explicit request, never poll 1 Hz.
     $("cycleSignal").onclick=async()=>{
       if(await pause()===false)return;
-      if(reviewing||!view.enabled||!plant?.ops)return;
+      if(view.reviewing||invalid||!view.enabled||!plant?.ops)return;
       const request=++requestId,rev=session.rev;
       $("cycleSignal").disabled=true;
       try{
         const response=await fetch("/api/studio-care",{signal:AbortSignal.timeout(15000)});
         const data=await response.json();
-        if(request!==requestId||session.rev!==rev||reviewing||!view.enabled)return;
+        if(request!==requestId||session.rev!==rev||view.reviewing||!view.enabled)return;
         if(!response.ok)throw Error(data.error||"정비 상태를 읽을 수 없습니다.");
         if(data.run_id!==run||data.rev!==rev||data.tick!==plant.tick){
-          stale();
-          throw Error("다른 탭에서 설계 실험이 변경되었습니다. 새로고침해 주세요.");
+          stale("다른 탭에서 설계 실험이 변경되었습니다.");
+          return;
         }
         care=data;
         view.received?.();
@@ -233,7 +244,9 @@
       return "<p>"+basis+"<br>"+changes+"</p>";
     }
     return {
-      get reviewing(){return reviewing;},
+      get reviewing(){return view.reviewing;},
+      get invalid(){return invalid;},
+      changed(rev){view.changed("studio",rev);},
       select(id,lane){key=id;slot=lane;},
       stats:()=>view.stats(),update,stale,totals,comparison
     };
@@ -243,7 +256,7 @@
   // Stable event indexes make arbitrary seeks independent of prior play order.
   window.createCsvTwin=(host,flags)=>{
     const labels={Generation:"생성",Entry:"진입",Exit:"이탈"};
-    let events=[],sites=[],positions=new Map(),source,runId,pos=-1,counts,picked;
+    let events=[],sites=[],positions=new Map(),source,runId,pos=-1,counts,picked,tie;
     const view=window.mountTwin({
       source:"csv",host,compact:true,
       select(id){picked=id;paint();},
@@ -280,7 +293,8 @@
       const rows=Math.ceil(group.length/cols);
       const stations=group.map((s,i)=>{
         const event=latest(s);
-        const state=s===site?(current.flags.length?"hold":"event"):"idle";
+        // At a shared instant highlight only records reached by this seek.
+        const state=event?.ms===current.ms?(event.flags.length?"hold":"event"):"idle";
         const details=event?[
           ["이벤트",labels[event.kind]+" · 원본 "+event.source+"행"],
           ["시각",event.timestamp],["주문",event.order],["부품",event.part],
@@ -296,16 +310,18 @@
       });
       const range=sites.length>60?" · 지점 "+(page+1)+"~"+(page+group.length)+" / "+sites.length:"";
       view.update({
-        source:"csv",run_id:runId,tick:current.ms/1000,timeLabel:current.timestamp,paused:true,seek:true,speed:1,
+        source:"csv",run_id:runId,row:current.source,tick:current.ms/1000,timeLabel:current.timestamp,paused:true,seek:true,speed:1,
         selected:picked,lane:1,editable:false,stations,buffers:[],transfers:[],materials:[],
-        title:"공정 기록",meta:source+range,notice:"지점은 첫 등장 순서로 배치한 도식입니다. 실제 위치·이동 경로·센서값은 제공되지 않습니다.",
+        title:"공정 기록",meta:source+range,
+        notice:(tie?tie+" · 현재 행까지의 지점을 강조합니다. 원본 순서이며 실제 선후 관계는 미확인입니다. ":"")+
+          "지점은 첫 등장 순서로 배치한 도식입니다. 실제 위치·이동 경로·센서값은 제공되지 않습니다.",
         stats:[["현재 행",current.source],["시각",current.timestamp],["이벤트",labels[current.kind]],["검토 대상",counts.Review+"건"]]
       });
     }
     return {
       reset,
-      update(index,totals){
-        pos=index;counts=totals;picked=positions.get(events[index].station).id;
+      update(index,totals,position){
+        pos=index;counts=totals;tie=position;picked=positions.get(events[index].station).id;
         paint();
       },
       destroy(){view.destroy();events=sites=[];positions.clear();}

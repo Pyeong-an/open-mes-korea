@@ -28,7 +28,7 @@ SOURCES = (
 )
 ENTRY = b"from server import main\nmain()\n"
 TWIN_SOURCES = ("twin.py", "static/twin.css", "static/twin.js", "static/twin-models.js",
-                "static/twin-gl.js", "static/twin-studio.js")
+                "static/twin-gl.js", "static/twin-studio.js", "static/twin-export.js")
 
 
 def _compact(name, data, esbuild):

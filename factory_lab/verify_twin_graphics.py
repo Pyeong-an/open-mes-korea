@@ -91,10 +91,27 @@ MOTION = """async () => {
 }"""
 
 
+def pinch(page, x, y):
+    """Send two simultaneous touches through Chromium, then tap the same point."""
+    cdp = page.context.new_cdp_session(page)
+    try:
+        for event, gap in (("touchStart", 20), ("touchMove", 45), ("touchMove", 95), ("touchEnd", 0)):
+            points = [{"x": x + i * gap, "y": y, "id": i + 1} for i in (-1, 1)] if gap else []
+            cdp.send("Input.dispatchTouchEvent", {"type": event, "touchPoints": points})
+            page.evaluate("frame()")
+        assert not page.evaluate("picks")
+        assert page.evaluate("stage.stats().visibleMachines") < 48
+        page.touchscreen.tap(x, y)
+        assert page.evaluate("picks") == [["M0", 1]]
+    finally:
+        cdp.detach()
+
+
 def verify(entry, channel):
     with serve(entry) as url, sync_playwright() as p:
         browser = p.chromium.launch(headless=True, channel=channel)
-        page = browser.new_page(viewport={"width": 1000, "height": 600}, reduced_motion="no-preference")
+        page = browser.new_page(viewport={"width": 1000, "height": 600}, has_touch=True,
+                                reduced_motion="no-preference")
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.set_content('<div id="fixture" style="position:absolute;inset:0"></div>')
@@ -104,12 +121,13 @@ def verify(entry, channel):
             page.add_script_tag(content=response.text())
         count = page.evaluate(SETUP)
         # A rack and three neighbouring feeders can obstruct the back lane.
-        for machine, lane in (("M0", 1), ("M8", 3), ("M5", 4), ("M11", 2)):
+        for i in range(48):
+            machine, lane = f"M{i // 4}", i % 4 + 1
             page.evaluate("""async ([selected,lane])=>{
-                stage.update({...data, selected,lane});await frame();
+                stage.update({...data, selected,lane});await frame();picks.length=0;
             }""", [machine, lane])
             page.mouse.click(500, 300)
-            assert page.evaluate("picks.at(-1)") == [machine, lane]
+            assert page.evaluate("picks") == [[machine, lane]], (machine, lane)
         print(f"PASS 48 lanes, alert priority, follow picks, {count} motion bounds in view, cached shadows")
         page.evaluate("async ()=>{stage.command('isolate');await frame();}")
         assert page.evaluate("stage.stats().visibleMachines") == 1
@@ -123,10 +141,12 @@ def verify(entry, channel):
             page.evaluate("frame()")
         page.mouse.click(*cursor)
         assert page.evaluate("picks.at(-1)") == ["M0", 1]
+        page.evaluate("async ()=>{stage.topView();await frame();picks.length=0;}")
+        pinch(page, *cursor)
         page.evaluate(MOTION)
         assert not errors, errors
         browser.close()
-        print("PASS cursor zoom, cycle, serial, transfer, CSV, CPU geometry, WebGL cleanup")
+        print("PASS wheel and pinch zoom, cycle, serial, transfer, CSV, CPU geometry, WebGL cleanup")
 
 
 if __name__ == "__main__":

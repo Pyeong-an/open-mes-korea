@@ -20,12 +20,21 @@
         <input type="range" id="rpSlider" aria-label="이벤트 위치" min="1" step="1" value="1">
         <div class="rpTools">
           <button class="btn green" id="rpPlay">재생</button>
-          <button class="btn" id="rpNext">한 건씩</button>
+          <button class="btn" id="rpPrev">이전 건</button>
+          <button class="btn" id="rpNext">다음 건</button>
           <select id="rpRate" aria-label="기록 재생 배속">
             <option value="1">1×</option><option value="8" selected>8×</option>
             <option value="64">64×</option><option value="256">256×</option>
           </select>
           <label><input type="checkbox" id="rpCompress" checked> 긴 간격 10초로 줄이기</label>
+        </div>
+        <div id="rpTies" hidden>
+          <div class="rpTools">
+            <b id="rpTiePosition"></b>
+            <button class="btn" id="rpTieFirst" aria-label="같은 시각 첫 건">첫 건</button>
+            <button class="btn" id="rpTieLast" aria-label="같은 시각 끝 건">끝 건</button>
+            <span class="rpInfo">원본 행 순서로 표시하며 실제 선후 관계는 알 수 없습니다.</span>
+          </div>
         </div>
         <div class="rpTotals">
           <div>생성<b id="rpGeneration"></b></div><div>진입<b id="rpEntry"></b></div>
@@ -34,7 +43,7 @@
       </div>
       <div id="rpScene" hidden></div>
       <div class="rpTools">
-        <b>최근 기록</b><select id="rpFilter" aria-label="검토할 이벤트"></select>
+        <b>최근 기록</b><select id="rpFilter" aria-label="찾을 이벤트"></select>
         <button id="rpFind" class="btn">다음 찾기</button>
       </div>
       <div class="rpGrid"><table><thead><tr><th>원본 행</th><th>주문</th><th>부품</th><th>지점</th><th>이벤트</th><th>검토 사유</th></tr></thead>
@@ -55,11 +64,16 @@
   const flags={reversed:"시각 역행",duplicate:"동일 행",test:"시험 표기",zero:"수량 0",unexpected:"주문 범위 밖",
                repeat:"연속 진입",noEntry:"진입 짝 없음",noExit:"이탈 짝 없음"};
   const fmt=new Intl.NumberFormat("ko-KR").format;
-  let events=[],pos=-1,timer=0,run=0,due=0,counts,loading=false,scene;
+  let events=[],ties=[],pos=-1,timer=0,run=0,due=0,counts,loading=false,scene;
   function draw(index) {
-    if(index<pos||pos<0){
+    if(pos<0||pos-index>index+1){
       pos=-1;
       counts={Generation:0,Entry:0,Exit:0,Review:0};
+    }
+    while(pos>index){
+      const row=events[pos--];
+      counts[row.kind]--;
+      if(row.flags.length)counts.Review--;
     }
     for(;pos<index;){
       const row=events[++pos];
@@ -71,7 +85,13 @@
     $("Time").textContent=current.timestamp;
     $("Count").textContent=fmt(pos+1)+" / "+fmt(events.length)+"건";
     $("Slider").value=String(pos+1);
+    $("Prev").disabled=pos===0;
     $("Next").disabled=pos===events.length-1;
+    const tie=ties[pos];
+    const position=tie?"같은 시각 "+fmt(pos-tie.first+1)+" / "+fmt(tie.last-tie.first+1)+"건":"이 시각 한 건";
+    $("TiePosition").textContent=position;
+    $("TieFirst").disabled=!tie||pos===tie.first;
+    $("TieLast").disabled=!tie||pos===tie.last;
     $("Detail").textContent="태그 "+current.tag+" · 수량 "+fmt(current.qty)+" · 시간순으로 정렬한 이벤트 건수입니다.";
     const body=document.createDocumentFragment();
     for(let i=pos;i>=0&&i>pos-6;i--){
@@ -85,7 +105,7 @@
       body.append(tr);
     }
     $("Rows").replaceChildren(body);
-    scene?.update(pos,counts);
+    scene?.update(pos,counts,tie?position:"");
     $("Play").textContent=timer?"일시정지":pos===events.length-1?"다시 재생":"재생";
     $("Play").disabled=events.length<2;
   }
@@ -120,27 +140,47 @@
     draw(index);
   }
   $("Play").onclick=()=>timer?stop():start();
+  $("Prev").onclick=()=>jump(Math.max(0,pos-1));
   $("Next").onclick=()=>jump(Math.min(events.length-1,pos+1));
+  $("TieFirst").onclick=()=>jump(ties[pos].first);
+  $("TieLast").onclick=()=>jump(ties[pos].last);
   $("Slider").oninput=()=>jump(Number($("Slider").value)-1);
   $("Rate").onchange=$("Compress").onchange=()=>{if(timer){stop();start();}};
   $("Find").onclick=()=>{
     const flag=$("Filter").value;
     for(let step=1;step<=events.length;step++){
       const index=(pos+step)%events.length, reasons=events[index].flags;
-      if(flag?reasons.includes(flag):reasons.length){jump(index);break;}
+      if(flag==="ties"?ties[index]?.first===index:flag?reasons.includes(flag):reasons.length){jump(index);break;}
     }
   };
   function display(data,source){
     events=data.events;
     pos=-1;
+    // Elapsed time is normalized by the parser. Equal instants can have
+    // different spellings and offsets. Ties are not data-quality warnings.
+    ties=new Array(events.length);
+    let groups=0;
+    for(let first=0;first<events.length;){
+      let end=first+1;
+      while(end<events.length&&events[end].ms===events[first].ms)end++;
+      if(end>first+1){
+        ties.fill({first,last:end-1},first,end);
+        groups++;
+      }
+      first=end;
+    }
+    $("Ties").hidden=!groups;
     const s=data.summary;
     $("Source").textContent=data.scenario?"DASCEN-LF · 시나리오 "+data.scenario.slice(0,2)+" · 원본 일치":source;
     $("Slider").max=String(events.length);
     $("Quality").textContent=`전체 ${fmt(s.rows)}건 · 주문 표기 ${fmt(s.orders)}종 · 검토 대상 ${fmt(s.review)}건`;
     const entries=Object.entries(s.flags);
     $("Filter").replaceChildren(new Option("모든 검토 대상",""));
+    $("Filter").options[0].disabled=!s.review;
     for(const [flag,n] of entries)$("Filter").add(new Option(flags[flag]+" "+fmt(n),flag));
-    $("Find").disabled=$("Filter").disabled=!s.review;
+    if(groups)$("Filter").add(new Option("같은 시각 "+fmt(groups)+"묶음","ties"));
+    if(groups&&!s.review)$("Filter").value="ties";
+    $("Find").disabled=$("Filter").disabled=!s.review&&!groups;
     $("Flags").textContent=entries.map(([k,v])=>flags[k]+" "+fmt(v)+"건").join(" · ")||"표시할 항목이 없습니다.";
     $("View").hidden=false;
     scene??=window.createCsvTwin?.($("Scene"),flags);
@@ -185,7 +225,7 @@
   $("Close").onclick=()=>dialog.close();
   document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
   dialog.onclose=()=>{
-    run++;stop();loading=false;events=[];pos=-1;
+    run++;stop();loading=false;events=[];ties=[];pos=-1;
     scene?.destroy();scene=null;
     $("Rows").replaceChildren();
     $("Source").textContent=$("Detail").textContent=$("Time").textContent="";

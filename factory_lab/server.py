@@ -38,7 +38,7 @@ FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/c
          "/scene.js": ("scene.js", "text/javascript"), "/app.js": ("app.js", "text/javascript")}
 SAMPLES = (*METRICS, "score")
 TWIN_FILES = {"/twin.css": ("twin.css", "text/css")}
-for stem in ("twin", "twin-models", "twin-gl", "twin-studio"):
+for stem in ("twin", "twin-models", "twin-gl", "twin-studio", "twin-export"):
     TWIN_FILES[f"/{stem}.js"] = (f"{stem}.js", "text/javascript")
 FILES["/maintenance"] = ("maintenance.html", "text/html")
 for tool in ("planner", "replay", "ops", "maintenance"):

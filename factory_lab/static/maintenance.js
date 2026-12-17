@@ -14,9 +14,28 @@
   const station = {"FEED-01":"공급", "PRESS-02":"압입", "PACK-03":"포장"};
   const tabs = ["live","cycle","history","evidence"];
   let data, cycle, busy = false, playing = false, timer, tab;
-  let focus="PRESS-02", activeId, requestId=0;
+  let focus="PRESS-02", activeId, requestId=0, invalid=false, newest=0, cycleInvalid=false;
+  function conflict(reason){
+    invalid=true;
+    pause();
+    twin.stale(reason);
+    $("live").querySelectorAll("button:not(.tw button)").forEach(b=>b.disabled=true);
+  }
+  function changedCycle(){
+    cycleInvalid=true;
+    $("alert").textContent="다른 탭에서 설계 실험이 변경되었습니다. 새로고침해 주세요.";
+    $("alert").hidden=false;
+    $("cycle").querySelectorAll("button:not([data-action=reload])").forEach(b=>b.disabled=true);
+  }
   const twin=window.mountTwin?.({
     source:"maintenance",host:$("floor"),pause:()=>{pause();return !busy;},
+    conflict,
+    peer(source,version){
+      if(source==="studio"&&tab==="cycle"&&typeof version==="string"&&version!==cycle?.rev)changedCycle();
+      if(source!=="maintenance"||!Number.isSafeInteger(version))return;
+      newest=Math.max(newest,version);
+      if(data&&newest>data.version&&!invalid)conflict("다른 탭에서 정비 실험이 변경되었습니다.");
+    },
     select(id){focus=id;updateTwin();},
     replay:raw=>window.twinFixed(raw,"maintenance",{selected:focus}),
     inspect(frame){
@@ -34,7 +53,7 @@
     activeId=ev?.event_id;
     const mode=x?Array.from($("mode").options).find(o=>o.value===x.mode).textContent:"첫 주문 준비";
     twin.update(window.twinFixed(x,"maintenance",{selected:focus,mode,playing,
-      speed:Number($("speed").value),delivery:data.delivery}));
+      speed:Number($("speed").value),delivery:data.delivery,version:data.version}));
   }
   const api = async (path, body) => {
     const options=body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{};
@@ -179,7 +198,7 @@
     playing=false;
     if(changed)updateTwin();
     $("play").textContent="▶ 재생";
-    $("start").disabled=false;
+    $("start").disabled=invalid;
   }
   async function openTab(){
     pause();
@@ -197,15 +216,19 @@
       const view=await api(tab==="history"?"maintenance":"maintenance?history=0");
       if(screen!==tab||id!==requestId) return;
       data=view;
+      invalid=false;
       twin?.received();
       if(data.experiment) $("mode").value=data.experiment.mode;
       render();
+      if(newest>data.version)conflict("다른 탭에서 정비 실험이 변경되었습니다.");
       if(tab==="cycle"){
+        cycleInvalid=false;
         const result=await api("studio-care");
         if(id!==requestId)return;
         cycle=result;
         renderCycle();
         focusMachine();
+        if(cycleInvalid)changedCycle();
       }else if(tab==="history") history();
       else if(tab==="evidence"){
         const {studies}=await api("evidence");
@@ -223,19 +246,26 @@
     $("alert").hidden=false;
   }
   async function send(body){
-    if(busy || !data || twin?.reviewing) return;
-    requestId++;
+    if(busy || !data || twin?.reviewing || (tab==="cycle"?cycleInvalid:invalid)) return;
+    const id=++requestId;
     busy=true;
     $("alert").hidden=true;
     try{
       if(tab==="cycle"){
-        cycle=await api("studio-care",{...body,rev:cycle.rev});
+        const result=await api("studio-care",{...body,rev:cycle.rev});
+        twin?.changed("studio",result.rev);
+        if(id!==requestId)return openTab();
+        cycle=result;
         renderCycle();
+        if(cycleInvalid)changedCycle();
       }else{
         const old=data.experiment;
-        data=await api("maintenance",{...body,version:data.version,history:false});
+        const result=await api("maintenance",{...body,version:data.version,history:false});
+        if(body.action!=="reveal")twin?.changed("maintenance",result.version);
+        if(id!==requestId||tab!=="live")return openTab();
+        if(invalid||newest>result.version)return;
+        data=result;
         twin?.received();
-        if(tab!=="live") return openTab();
         const x=data.experiment;
         if(x.done || x.active.some(e=>e.status==="open"&&!old?.active.some(v=>v.event_id===e.event_id&&v.revision===e.revision))) pause();
         render();
@@ -265,15 +295,15 @@
   $("start").onclick=()=>{if(data) begin();};
   $("play").onclick=async()=>{
     if(playing) return pause();
-    if(!data||busy) return;
+    if(!data||busy||invalid||twin?.reviewing) return;
     if(!data.experiment) await begin();
-    if(!data.experiment || tab!=="live") return;
+    if(!data.experiment || tab!=="live" || invalid) return;
     playing=true;
     run();
   };
   $("skip").onclick=async()=>{
     pause();
-    if(!data||busy) return;
+    if(!data||busy||invalid||twin?.reviewing) return;
     if(!data.experiment) await begin();
     if(data.experiment && tab==="live") await send({action:"advance",seconds:275});
   };

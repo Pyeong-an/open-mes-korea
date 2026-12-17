@@ -403,7 +403,7 @@ async function act(action,fields={}) {
   while(busy){
     if(!await busy||session.run_id!==run)return false;
   }
-  if(studioView?.reviewing)return false;
+  if(studioView?.reviewing||studioView?.invalid)return false;
   busy=sendAction(action,fields);
   try{return await busy;}
   finally{busy=null;schedule();}
@@ -413,6 +413,7 @@ async function sendAction(action,fields) {
     const before=plant?.status;
     if(action==="advance")fields.compact=true;
     session=await request({action,...fields,rev:session.rev});
+    studioView?.changed(session.rev);
     plant=session.plant;
     if(action==="start"){
       cfg=session.config;storage("draft",cfg);
@@ -433,7 +434,8 @@ async function sendAction(action,fields) {
     return true;
   } catch(e){
     toggle(false);note(e.message,true);render(false);
-    if(e instanceof TypeError||e instanceof SyntaxError||e.name==="TimeoutError"||e.message.includes("다른 탭"))studioView?.stale();
+    if(e instanceof TypeError||e instanceof SyntaxError||e.name==="TimeoutError"||e.message.includes("다른 탭"))
+      studioView?.stale(e.message.includes("다른 탭")?e.message:undefined);
     return false;
   }
 }
@@ -464,6 +466,7 @@ document.addEventListener("visibilitychange",resetClock);
 $("speed").onchange=resetClock;
 window.labPower?.onChange(schedule);
 $("play").onclick=()=>{
+  if(studioView?.reviewing||studioView?.invalid)return;
   if(!plant)return act("start",{config:cfg});
   if(plant.status==="completed")return results();
   if(plant.ops?.hold)return $("ops").click();

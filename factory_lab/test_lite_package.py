@@ -99,7 +99,7 @@ for name in ('index.html', 'studio.html', 'maintenance.html'):
     content = server.asset(name, False, 0)[0]
     assert (b'/twin.js' in content) == active
     assert (b'/twin-studio.js' in content) == (active and name == 'studio.html')
-    assert b'/twin-gl.js' not in content
+    assert b'/twin-gl.js' not in content and b'/twin-export.js' not in content
 if active:
     for name, _ in server.TWIN_FILES.values():
         assert server.asset(name, False, 0)[0]

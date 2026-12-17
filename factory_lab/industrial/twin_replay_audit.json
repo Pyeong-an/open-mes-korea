@@ -1,0 +1,58 @@
+{
+  "dataset": "Patrick Jordan et al., TUM, DASCEN-LF (CC BY 4.0)",
+  "source": "https://github.com/iwb/ce-dascen-lf-data/tree/ab8f9fec35f3c210fcc248829944074b046dbe32/scenarios",
+  "scope": "CSV vs UI and WebGL inputs, forward and backward seeks. No physical or pixel validation.",
+  "scenarios": [
+    {
+      "scenario": "01",
+      "events": 477,
+      "stations": 10,
+      "ties": 112,
+      "tied_rows": 251,
+      "multi_site_ties": 112
+    },
+    {
+      "scenario": "02",
+      "events": 723,
+      "stations": 13,
+      "ties": 185,
+      "tied_rows": 426,
+      "multi_site_ties": 185
+    },
+    {
+      "scenario": "03",
+      "events": 1235,
+      "stations": 13,
+      "ties": 231,
+      "tied_rows": 519,
+      "multi_site_ties": 230
+    },
+    {
+      "scenario": "04",
+      "events": 788,
+      "stations": 13,
+      "ties": 172,
+      "tied_rows": 397,
+      "multi_site_ties": 172
+    },
+    {
+      "scenario": "05",
+      "events": 986,
+      "stations": 13,
+      "ties": 207,
+      "tied_rows": 464,
+      "multi_site_ties": 206
+    },
+    {
+      "scenario": "06",
+      "events": 563,
+      "stations": 13,
+      "ties": 134,
+      "tied_rows": 307,
+      "multi_site_ties": 134
+    }
+  ],
+  "events": 4772,
+  "verified_seeks": 9544,
+  "verified_station_states": 121210
+}

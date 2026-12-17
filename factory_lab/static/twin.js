@@ -7,6 +7,8 @@
     hold:"보류",queued:"기사 대기",down:"정비",repair:"정비",idle:"대기",failed:"기능 정지",
     off:"비근무",rework:"재작업",done:"완료",unknown:"미확인",event:"기록"};
   const risks = {high:"위험",watch:"주의",low:"정상",unknown:"판단 보류"};
+  const qualityLabels = {ok:"신호 유효",warmup:"표본 수집 중",time:"시각 오류",reversed:"시간 역전",
+    duplicate:"시각 중복",gap:"표본 공백",unit:"단위 불일치",missing:"표본 누락",range:"범위 이상",stuck:"고정값"};
   const esc = s => String(s ?? "—").replaceAll("&","&amp;").replaceAll("<","&lt;")
     .replaceAll(">","&gt;").replaceAll('"',"&quot;");
   const unit = (v,u) => v==null ? "—" : v+" "+u;
@@ -23,7 +25,7 @@
   }
   const receipt = (d,care) => !d?.enabled ? "MES 미연결" :
     `MES ${care?"전체 정비":"현재 실행"} · ${d.error?"전송 오류 · ":""}수신 ${d.accepted??0} · 대기 ${(d.pending||0)+(d.unconfirmed||0)}`;
-  function fixed(a,source,{playing=false,speed=1,selected="PRESS-02",delivery=null,mode=""}={}) {
+  function fixed(a,source,{playing=false,speed=1,selected="PRESS-02",delivery=null,mode="",version}={}) {
     const care=source==="maintenance", tick=a?.tick??0, o=a?.order;
     const buffers=a?.buffers || [], good=care?a?.summary?.good:o?.good;
     const parts=care?null:a?.parts||partFlow(a);
@@ -43,7 +45,7 @@
         rotation:0, state,progress:phase,cycles:s.cycles||0,queue:buffers[i]??0,risk:risk||"unknown",
         lanes:[{lane:1,state,progress:phase,cycles:s.cycles||0}],details,trace,score:care?r.score:s.score,
         note:[care?r.reason:s.reason,care?r.advice:s.advice,care?null:"정상 50점 미만 · 위험 80점 이상"].filter(Boolean).join(" · "),
-        quality:care?r.quality:(raw.every(Number.isFinite)?"ok":"missing")};
+        sampleTick:care?s.sample_tick:tick,quality:care?r.quality:(raw.every(Number.isFinite)?"ok":"missing")};
     });
     const latest=o?.latest;
     const summary=a?.summary, decisions=a?.active?.filter(e=>["open","acknowledged"].includes(e.status));
@@ -54,7 +56,7 @@
       "새 주문을 시작하거나 다음 권고까지 진행하세요.") :
       (latest?`검사 #${latest.index} · ${serial(latest.index)} · ${latest.rejected?"불량 분리":"양품"}`:
         "결과물의 식별자는 초기 재공품 4개부터 선입선출로 계산합니다.");
-    return {source,run_id:a?.run_id,tick,speed:care?speed:a?.speed||1,paused:care?!playing||!!a?.done:!!a?.paused,
+    return {source,run_id:a?.run_id,version,tick,speed:care?speed:a?.speed||1,paused:care?!playing||!!a?.done:!!a?.paused,
       selected,lane:1,stations,buffers,parts,good,transfers:[],title:care?mode||"AI 예지보전":"비전 검사 라인",
       stats:care?[["양품",`${good??0} / ${a?.target||50}`],["공정 대기",unit(a?buffers[0]+buffers[1]:null,"개")],
         ["정비 요청",unit(a?.queue?.length,"건")],["기사 대기",unit(summary?.queue_s,"초")]]:
@@ -80,8 +82,10 @@
     </div><span class="tw-label"></span><div class="tw-options" hidden>
       <button type="button" data-tw="eco" aria-pressed="false">절전</button>
       <button type="button" data-tw="history" ${source==="csv"?"hidden":""}>${icon("history")}기록 재생</button>
+      <button type="button" data-tw="export">GLB 저장</button>
       ${tool("wide","화면 확대")}</div></div>
-    <div class="tw-message" role="status" hidden></div>
+    <div class="tw-message" role="status" hidden><span></span>
+      <button type="button" data-tw="resync" hidden>새로고침</button></div>
     <div class="tw-main" hidden>
       <div class="tw-layout">
         <div class="tw-model">
@@ -121,7 +125,9 @@
       const s=document.createElement("script");
       s.src=path;s.onload=resolve;s.onerror=reject;document.head.append(s);
     });
-    if(!loading) loading=load("/twin-models.js").then(()=>load("/twin-gl.js")).catch(e=>{loading=null;throw e;});
+    if(!loading) loading=load("/twin-models.js").then(()=>Promise.all([
+      load("/twin-gl.js"),load("/twin-export.js").catch(()=>{})
+    ])).catch(e=>{loading=null;throw e;});
     return loading;
   }
   function drawScore(s){
@@ -157,8 +163,9 @@
     const locator=new URL(location.href);
     const started=source!=="csv"&&locator.searchParams.get("twin")==="1";
     function announce(value){
-      message.hidden=!value;
-      message.textContent=value||"";
+      message.hidden=!value&&!stale;
+      message.querySelector("span").textContent=[stale||"",value].filter(Boolean).join(" ");
+      btn("resync").hidden=!stale||source==="vision"||!!replay;
     }
     function choose(id,lane=1) {
       if(!shown||!shown.stations.some(s=>s.id===id)) return;
@@ -173,10 +180,10 @@
       press("isolate",stats.isolated);
       press("follow",stats.following);
     }
-    area.addEventListener("pointerup",cameraState);
+    for(const type of ["pointerup","pointercancel","dblclick"])area.addEventListener(type,cameraState);
     function foot(){
-      const timing=last&&source!=="csv"&&shown.run_id?"수신 "+last:"";
-      text(".tw-foot small",replay?"과거 기록 · 읽기 전용":(stale?"마지막 수신 "+last:
+      const timing=last&&source!=="csv"&&shown.run_id?"서버 확인 "+last:"";
+      text(".tw-foot small",replay?"과거 기록 · 읽기 전용":(stale?"마지막 서버 확인 "+last:
         [shown.meta,timing].filter(Boolean).join(" · ")));
     }
     function paint(){
@@ -195,10 +202,11 @@
       root.dataset.mode=replay?"record":stale?"offline":edit?"draft":"live";
       press("eco",eco);
       btn("rotate").hidden=!edit||!opt.rotate;
-      btn("history").disabled=!live?.run_id||!!pending||stale;
+      btn("history").disabled=!replay&&(!live?.run_id||!!pending||!!stale);
+      btn("export").disabled=!!stale||!!pending||!window.openTwinExport;
       btn("history").textContent=replay?"현재로":"기록 재생";
       text(".tw-label",frame.title||"");
-      const mode=replay?"기록":stale?"연결 끊김":source==="csv"?"공정 기록":edit?"설계":!frame.run_id?"준비":frame.paused?"일시정지":"가동";
+      const mode=replay?"기록":stale?"갱신 필요":source==="csv"?"공정 기록":edit?"설계":!frame.run_id?"준비":frame.paused?"일시정지":"가동";
       text(".tw-stamp span",mode);
       text(".tw-stamp b",frame.timeLabel??(frame.tick+"초"));
       text(".tw-tip",edit?"설비 드래그로 이동 · 선택 후 방향 회전":source==="csv"?"사건 순서 · 위치 미측정":"예시 치수·동작　회전 · 휠 확대 · Shift+드래그 이동");
@@ -214,13 +222,16 @@
       render(".tw-focus select",opts.join(""));
       selection.value=String(slots.findIndex(([id,l])=>id===focused&&l===selectedLane));
       const status=lane?.state??s?.state, risk=lane?.risk??s?.risk;
-      root.dataset.alarm=stale?"unknown":status==="failed"?"high":risk||"unknown";
-      text(".tw-focus strong",stale?"확인 필요":(risks[risk]&&["watch","high"].includes(risk)?risks[risk]+" · ":"")+(states[status]||status||"—"));
+      const outdated=stale&&!replay;
+      root.dataset.alarm=outdated?"unknown":status==="failed"?"high":risk||"unknown";
+      text(".tw-focus strong",outdated?"확인 필요":(risks[risk]&&["watch","high"].includes(risk)?risks[risk]+" · ":"")+(states[status]||status||"—"));
       render(".tw-score",s?drawScore(s):"");
       const detail=lane?.details||s?.details||[];
       render(".tw-values",detail.map(([k,v])=>`<div>${esc(k)}<b>${esc(v)}</b></div>`).join(""));
-      const quality=source==="maintenance"||source==="vision"?(s?.quality==="ok"?"신호 유효":"표본 확인 필요"):"";
-      text(".tw-explain",[s?.id,quality,lane?.note||s?.note].filter(Boolean).join(" · "));
+      const sample=Number.isFinite(s?.sampleTick)?"표본 "+s.sampleTick+"초":"";
+      const quality=outdated?"마지막 기록 · 최신 상태 미확인":qualityLabels[s?.quality];
+      root.dataset.quality=outdated?"stale":s?.quality||"unknown";
+      text(".tw-explain",[s?.id,sample,quality,lane?.note||s?.note].filter(Boolean).join(" · "));
       const photo=find(".tw-photo");
       const inspection=replay&&source==="vision"&&frame.latest;
       if(inspection){
@@ -251,7 +262,6 @@
         focused=frame.selected;selectedLane=frame.lane||1;
       }
       shown=frame;
-      if(!last||frame.tick!==old?.tick||!same) last=stamp();
       paint();
     }
     function setWide(next){
@@ -269,6 +279,7 @@
       range.value=String(point);
       const raw=replay.frames[point];
       shown=opt.replay(raw,replay.config);
+      shown.version=replay.rev??replay.version;
       if(source==="vision"||source==="maintenance"){
         const windowFrames=replay.frames.slice(Math.max(0,point-89),point+1);
         for(const s of shown.stations) s.trace=windowFrames.map(f=>{
@@ -307,26 +318,47 @@
       stop();seq++;pending?.abort();pending=null;
       if(replay) lock(false);
       replay=null;
+      if(stale)announce("");
       find(".tw-time").hidden=true;
       shown=live;focused=live?.selected;selectedLane=live?.lane||1;
       paint();
     }
+    function invalidate(reason="서버 연결을 확인하세요. 마지막으로 받은 위치를 유지합니다."){
+      stale=reason;
+      if(pending)exitReplay();
+      announce("");paint();
+    }
     async function history(){
       if(replay) return exitReplay();
-      if(!live?.run_id||pending||!opt.replay) return;
+      if(!live?.run_id||pending||stale||!opt.replay) return;
       const id=++seq, run=live.run_id;
-      pending=new AbortController();
+      let expiry;
       btn("history").disabled=true;
+      btn("export").disabled=true;
       try{
-        if(await opt.pause?.()===false) throw Error("진행 중인 요청이 끝난 뒤 다시 시도하세요.");
+        // Allow the pause command itself. Suppress further writes until replay ends.
+        const ready=opt.pause?.();
+        pending=new AbortController();
+        if(await ready===false) throw Error("진행 중인 요청이 끝난 뒤 다시 시도하세요.");
         if(id!==seq) return;
-        const abort=pending, expiry=setTimeout(()=>abort.abort(),20000);
-        const response=await fetch("/api/twin?"+new URLSearchParams({source,run}),{signal:abort.signal})
-          .finally(()=>clearTimeout(expiry));
+        const abort=pending;
+        expiry=setTimeout(()=>abort.abort(),20000);
+        const response=await fetch("/api/twin?"+new URLSearchParams({source,run}),{signal:abort.signal});
         const result=await response.json();
         if(id!==seq||live.run_id!==run) return;
-        if(!response.ok||result.run_id!==run||result.source!==source||!result.frames?.length)
+        if(!response.ok||result.run_id!==run||result.source!==source||!Array.isArray(result.frames)||!result.frames.length)
           throw Error(result.error||"현재 실행의 보관 기록이 없습니다.");
+        // A decision can replace the last frame without advancing the clock.
+        if(result.last!==live.tick||(source==="studio"&&result.rev!==live.version)||
+           (source==="maintenance"&&result.version!==live.version)){
+          const reason="현재 화면과 기록의 시점 또는 변경 이력이 다릅니다. 최신 상태를 확인하세요.";
+          if(opt.conflict)opt.conflict(reason);else invalidate(reason);
+          return;
+        }
+        if(!Number.isSafeInteger(result.first)||result.first+result.frames.length-1!==result.last||
+           result.frames.some((f,i)=>f?.run_id!==run||f.tick!==result.first+i||
+             (source==="studio"&&f.plant?.tick!==f.tick)))
+          throw Error("기록의 실행 또는 시각 순서가 맞지 않습니다.");
         pending=null;replay=result;
         lock(true);
         announce("");
@@ -338,8 +370,9 @@
         find(".tw-time").hidden=false;
         seek(result.frames.length-1);range.focus({preventScroll:true});
       }catch(e){
-        if(id===seq){exitReplay();announce(e.message||"기록을 읽을 수 없습니다.");}
+        if(id===seq){exitReplay();announce(e.name==="AbortError"?"기록 수신 시간이 초과되었습니다.":e.message||"기록을 읽을 수 없습니다.");}
       } finally {
+        clearTimeout(expiry);
         if(id===seq){pending=null;paint();}
       }
     }
@@ -348,8 +381,8 @@
       if(!replay||!marks.value) return;
       stop();
       const tick=Number(marks.value);
-      const i=replay.frames.findIndex(f=>f.tick>=tick);
-      if(i>=0){seek(i,marks.selectedIndex);const e=replay.events[marks.selectedIndex-1];if(e?.station) choose(e.station,e.lane||1);}
+      const i=tick-replay.first;
+      if(replay.frames[i]){seek(i,marks.selectedIndex);const e=replay.events[marks.selectedIndex-1];if(e?.station) choose(e.station,e.lane||1);}
     };
     function lost(){
       toggle(false);
@@ -385,7 +418,9 @@
     }
     const actions={lite:()=>toggle(false),open:()=>toggle(true),home:()=>stage?.resetView(),
       top:()=>stage?.topView(),zoomIn:()=>stage?.zoomBy(1.2),zoomOut:()=>stage?.zoomBy(1/1.2),
-      rotate:()=>{if(shown?.editable&&!replay)opt.rotate?.(focused);},wide:()=>setWide(!wide),
+      rotate:()=>{if(shown?.editable&&!replay&&!stale)opt.rotate?.(focused);},wide:()=>setWide(!wide),
+      export:()=>window.openTwinExport({stage,root,reviewing:!!replay,stale:!!stale}),
+      resync:()=>location.reload(),
       eco:()=>{if(window.labPower) document.getElementById("eco").click();else{eco=!eco;paint();}},
       act:()=>{setWide(false);if(!replay)opt.inspect?.(shown);},history,live:exitReplay,
       back:()=>{stop();seek(point-1);},forward:()=>{stop();seek(point+1);},play:()=>timer?stop():play()};
@@ -397,20 +432,29 @@
       cameraState();
     });
     const visibility=()=>{if(document.hidden) stop();paint();};
-    const escape=e=>{if(e.key==="Escape"&&wide)setWide(false);};
+    const escape=e=>{if(e.key==="Escape"&&wide&&!root.querySelector("dialog[open]"))setWide(false);};
     document.addEventListener("visibilitychange",visibility);
     document.addEventListener("keydown",escape);
     const off=window.labPower?.onChange(()=>{eco=window.labPower.eco;paint();});
     if(started) toggle(true);
-    const view={update,toggle,get enabled(){return enabled;},get reviewing(){return !!replay;},
-      stale(){stale=true;announce("서버 연결을 확인하세요. 마지막으로 받은 위치를 유지합니다.");paint();},
+    // Notify sibling tabs only of committed revisions. Never apply state or commands from peers.
+    let channel;
+    if(opt.peer&&window.BroadcastChannel){
+      try{
+        channel=new BroadcastChannel("factory-lab-revisions");
+        channel.onmessage=({data})=>opt.peer(data?.source,data?.version);
+      }catch{} // Origin storage restrictions must not break the stand-alone viewer.
+    }
+    const view={update,toggle,get enabled(){return enabled;},get reviewing(){return !!replay||!!pending;},
+      changed(source,version){channel?.postMessage({source,version});},
+      stale:invalidate,
       received(){
         last=stamp();
         if(stale){stale=false;announce("");paint();}
         else if(enabled&&shown)foot();
       },
       stats:()=>stage?.stats(),zoomBy:n=>stage?.zoomBy(n),resetView:()=>stage?.resetView(),
-      destroy(){toggle(false);off?.();document.removeEventListener("visibilitychange",visibility);
+      destroy(){toggle(false);channel?.close();off?.();document.removeEventListener("visibilitychange",visibility);
         document.removeEventListener("keydown",escape);root.remove();}};
     return view;
   }
