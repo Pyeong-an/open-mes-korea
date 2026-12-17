@@ -1,0 +1,424 @@
+{
+  "date": "2026-12-17",
+  "runtime_source": "4a9bedc",
+  "python": "3.12.10",
+  "playwright": "1.58.0",
+  "package_check": {
+    "history": {
+      "before": {
+        "bytes": 1243312,
+        "changes": 845
+      },
+      "vision": {
+        "frames": 410,
+        "peak_bytes": 1473174,
+        "json_bytes": 380000,
+        "gzip_bytes": 46178
+      },
+      "maintenance": {
+        "frames": 211,
+        "peak_bytes": 898569,
+        "json_bytes": 346341,
+        "gzip_bytes": 23095
+      },
+      "studio": {
+        "frames": 175,
+        "peak_bytes": 4866784,
+        "json_bytes": 1528312,
+        "gzip_bytes": 59321
+      },
+      "after": {
+        "bytes": 1243312,
+        "changes": 845
+      }
+    },
+    "startup": {
+      "full": {
+        "size_bytes": 195501,
+        "sha256": "5255876fef1ed0cdadddb867210eff63e5dd327cf3e5ab66eee747acec88b2f7",
+        "median_ms": 334.59,
+        "raw_ms": [344.57, 338.77, 334.59, 338.71, 330.06, 327.36, 313.92]
+      },
+      "lite": {
+        "size_bytes": 161837,
+        "sha256": "b4eed04fde562cca1e734c72fcb918175d563bcea332c2b58182ccc40fbb552c",
+        "median_ms": 312.74,
+        "raw_ms": [327.18, 312.74, 327.6, 301.79, 312.7, 310.81, 320.32]
+      }
+    }
+  },
+  "graphics": [
+    {
+      "channel": "msedge",
+      "version": "159.0.4402.55",
+      "requested": "default",
+      "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+      "os": "Windows-11-10.0.26300-SP0",
+      "renderer_sha256": "329ab5a4ed441c12ec2e0a30220c5607b18edd42b7f4ad34749c0ab6d1ea459b"
+    },
+    {
+      "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "eco": false,
+      "css": [1920, 1080],
+      "pixels": [1920, 1080],
+      "machines": 3,
+      "frames": 360,
+      "ms": 6000,
+      "fps": 60,
+      "avg_ms": 16.67,
+      "p95_ms": 16.8,
+      "draw_calls": 2160,
+      "buffer_bytes": 57344,
+      "software": false,
+      "target_fps": 30
+    },
+    {
+      "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "eco": true,
+      "css": [1920, 1080],
+      "pixels": [989, 556],
+      "machines": 48,
+      "frames": 361,
+      "ms": 6016.6,
+      "fps": 60,
+      "avg_ms": 16.67,
+      "p95_ms": 16.8,
+      "draw_calls": 2166,
+      "buffer_bytes": 204800,
+      "software": false,
+      "target_fps": 15
+    },
+    {
+      "channel": "msedge",
+      "version": "159.0.4402.55",
+      "requested": "software",
+      "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+      "os": "Windows-11-10.0.26300-SP0",
+      "renderer_sha256": "329ab5a4ed441c12ec2e0a30220c5607b18edd42b7f4ad34749c0ab6d1ea459b"
+    },
+    {
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "eco": false,
+      "css": [1920, 1080],
+      "pixels": [894, 503],
+      "machines": 3,
+      "frames": 243,
+      "ms": 6033.2,
+      "fps": 40.28,
+      "avg_ms": 24.83,
+      "p95_ms": 33.4,
+      "draw_calls": 1458,
+      "buffer_bytes": 57344,
+      "software": true,
+      "target_fps": 30
+    },
+    {
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "eco": true,
+      "css": [1920, 1080],
+      "pixels": [822, 462],
+      "machines": 48,
+      "frames": 122,
+      "ms": 6049.8,
+      "fps": 20.17,
+      "avg_ms": 49.59,
+      "p95_ms": 66.6,
+      "draw_calls": 732,
+      "buffer_bytes": 204800,
+      "software": true,
+      "target_fps": 15
+    }
+  ],
+  "studio_seconds_per_mode": [190, 201, 132, 420, 3842, 185, 307],
+  "studio_modes": [
+    "off",
+    "on",
+    "toggle"
+  ],
+  "studio_ticks_matched": 15831,
+  "local_mes": {
+    "run": "830bb5dac3c5410e99d622d751879044",
+    "lost_response_tick": 80,
+    "interrupt_tick": 84,
+    "ship_tick": 410,
+    "good": 100,
+    "rejected": [17, 52, 88],
+    "measurements_verified": 6150,
+    "orders": 1,
+    "results": 1,
+    "dead_letters": 0,
+    "maintenance_revisions_verified": 14
+  },
+  "endurance_notes": "All listed runs use the final compressed build. An earlier parallel stress run finished 30 min but timed out during Playwright clicks. The isolated run disposes the first ElementHandle and checks every replaced canvas via WeakRef. Heap is used JavaScript heap in bytes after GC, excluding GPU and browser process overhead.",
+  "endurance_canvas_px": [825, 390],
+  "endurance": [
+    {
+      "bundle_sha256": "5255876fef1ed0cdadddb867210eff63e5dd327cf3e5ab66eee747acec88b2f7",
+      "seconds": 1800,
+      "round_trips": 50,
+      "always": {
+        "active_canvases": 1,
+        "tracked_gl_resources": 22,
+        "instance_buffer_bytes": 57344
+      },
+      "request_instrumentation": true,
+      "total_commands": 0,
+      "renderer_script_requests": 2,
+      "retained_old_canvases": 0,
+      "columns": [
+        "n",
+        "tick",
+        "heap",
+        "dom",
+        "listeners",
+        "queries"
+      ],
+      "start": [0, 1, 2458304, 368, 94, 1],
+      "continuous": [
+        [60.0, 60, 2830584, 368, 94, 91],
+        [120.0, 121, 2876332, 368, 94, 182],
+        [180.0, 180, 2986904, 368, 94, 272],
+        [240.1, 240, 2929476, 368, 94, 362],
+        [300.1, 301, 3002552, 368, 94, 453],
+        [360.1, 361, 3047780, 368, 94, 543],
+        [420.2, 421, 3072096, 368, 94, 634],
+        [480.2, 480, 3067508, 368, 94, 724],
+        [540.2, 541, 3111824, 368, 94, 815],
+        [600.2, 601, 3210484, 368, 94, 906],
+        [660.2, 661, 3112516, 368, 94, 996],
+        [720.3, 720, 3213168, 368, 94, 1087],
+        [780.3, 781, 3041328, 374, 94, 1177],
+        [840.4, 841, 3047584, 374, 94, 1268],
+        [900.4, 901, 3084664, 374, 94, 1358],
+        [960.4, 961, 3094884, 374, 94, 1448],
+        [1020.4, 1021, 3135604, 374, 94, 1539],
+        [1080.5, 1081, 3134704, 374, 94, 1629],
+        [1140.5, 1141, 3136320, 374, 94, 1720],
+        [1200.5, 1201, 3134900, 374, 94, 1811],
+        [1260.5, 1261, 3135028, 374, 94, 1901],
+        [1320.6, 1321, 3136516, 374, 94, 1992],
+        [1380.6, 1381, 3134816, 374, 94, 2082],
+        [1440.6, 1441, 3134916, 374, 94, 2172],
+        [1500.6, 1501, 3134944, 374, 94, 2263],
+        [1560.7, 1561, 3139592, 374, 94, 2354],
+        [1620.7, 1621, 3126404, 374, 94, 2444],
+        [1680.7, 1681, 3137272, 374, 94, 2534],
+        [1740.8, 1741, 3128752, 374, 94, 2625],
+        [1800.0, 1800, 3128840, 374, 94, 2714]
+      ],
+      "toggle": [
+        [1, 1801, 3191432, 374, 94, 2715],
+        [3, 1801, 3396280, 374, 94, 2715],
+        [10, 1802, 3518112, 374, 94, 2716],
+        [20, 1803, 3636276, 374, 94, 2718],
+        [30, 1804, 3622764, 374, 94, 2719],
+        [40, 1805, 3717384, 374, 94, 2721],
+        [50, 1806, 3796224, 374, 94, 2723]
+      ]
+    },
+    {
+      "bundle_sha256": "5255876fef1ed0cdadddb867210eff63e5dd327cf3e5ab66eee747acec88b2f7",
+      "seconds": 300,
+      "round_trips": 50,
+      "always": {
+        "active_canvases": 1,
+        "tracked_gl_resources": 22,
+        "instance_buffer_bytes": 57344
+      },
+      "request_instrumentation": true,
+      "total_commands": 0,
+      "renderer_script_requests": 2,
+      "retained_old_canvases": 0,
+      "columns": [
+        "n",
+        "tick",
+        "heap",
+        "dom",
+        "listeners",
+        "queries"
+      ],
+      "start": [0, 1, 2404516, 368, 94, 1],
+      "continuous": [
+        [60.0, 60, 3171244, 368, 94, 82],
+        [121.9, 123, 3230484, 368, 94, 132],
+        [184.3, 186, 3355000, 368, 94, 178],
+        [247.6, 249, 3224400, 368, 94, 242],
+        [300.0, 301, 2925148, 368, 94, 286]
+      ],
+      "toggle": [
+        [1, 301, 3049272, 368, 94, 286],
+        [3, 301, 3216516, 368, 94, 286],
+        [10, 302, 3383932, 368, 94, 288],
+        [20, 303, 3469632, 368, 94, 289],
+        [30, 304, 3524508, 368, 94, 291],
+        [40, 305, 3561436, 368, 94, 292],
+        [50, 306, 3588948, 368, 94, 294]
+      ]
+    },
+    {
+      "bundle_sha256": "5255876fef1ed0cdadddb867210eff63e5dd327cf3e5ab66eee747acec88b2f7",
+      "seconds": 10,
+      "round_trips": 100,
+      "always": {
+        "active_canvases": 1,
+        "tracked_gl_resources": 22,
+        "instance_buffer_bytes": 57344
+      },
+      "request_instrumentation": true,
+      "total_commands": 0,
+      "renderer_script_requests": 2,
+      "retained_old_canvases": 0,
+      "columns": [
+        "n",
+        "tick",
+        "heap",
+        "dom",
+        "listeners",
+        "queries"
+      ],
+      "start": [0, 1, 2404516, 368, 94, 1],
+      "continuous": [
+        [10.0, 11, 2788880, 368, 94, 16]
+      ],
+      "toggle": [
+        [1, 11, 2981872, 368, 94, 16],
+        [3, 11, 3202284, 368, 94, 16],
+        [10, 12, 3323476, 368, 94, 18],
+        [20, 13, 3426584, 368, 94, 19],
+        [30, 14, 3471696, 368, 94, 21],
+        [40, 15, 3511972, 368, 94, 22],
+        [50, 16, 3573264, 368, 94, 24],
+        [60, 17, 3605180, 368, 94, 26],
+        [70, 18, 3664744, 368, 94, 27],
+        [80, 19, 3672920, 368, 94, 29],
+        [90, 20, 3706040, 368, 94, 30],
+        [100, 21, 3737188, 368, 94, 32]
+      ]
+    }
+  ],
+  "paused_switches": [
+    {
+      "cycles": 0,
+      "heap": 2453780,
+      "frames": 2,
+      "listeners": 94,
+      "nodes": 790,
+      "tick": 1,
+      "gpu_objects": 22
+    },
+    {
+      "cycles": 100,
+      "heap": 2858460,
+      "frames": 1,
+      "listeners": 94,
+      "nodes": 785,
+      "tick": 1,
+      "gpu_objects": 22
+    },
+    {
+      "cycles": 200,
+      "heap": 3073816,
+      "frames": 2,
+      "listeners": 94,
+      "nodes": 785,
+      "tick": 1,
+      "gpu_objects": 22
+    },
+    {
+      "cycles": 300,
+      "heap": 3147920,
+      "frames": 2,
+      "listeners": 94,
+      "nodes": 785,
+      "tick": 1,
+      "gpu_objects": 22
+    },
+    {
+      "cycles": 400,
+      "heap": 3190316,
+      "frames": 1,
+      "listeners": 94,
+      "nodes": 785,
+      "tick": 1,
+      "gpu_objects": 22
+    },
+    {
+      "cycles": 500,
+      "heap": 3213308,
+      "frames": 1,
+      "listeners": 94,
+      "nodes": 785,
+      "tick": 1,
+      "gpu_objects": 22
+    },
+    {
+      "cycles": 600,
+      "heap": 3276496,
+      "frames": 1,
+      "listeners": 94,
+      "nodes": 785,
+      "tick": 1,
+      "gpu_objects": 22
+    },
+    {
+      "cycles": 700,
+      "heap": 3286888,
+      "frames": 1,
+      "listeners": 94,
+      "nodes": 785,
+      "tick": 1,
+      "gpu_objects": 22
+    },
+    {
+      "cycles": 800,
+      "heap": 3287952,
+      "frames": 1,
+      "listeners": 94,
+      "nodes": 785,
+      "tick": 1,
+      "gpu_objects": 22
+    },
+    {
+      "cycles": 900,
+      "heap": 3287108,
+      "frames": 1,
+      "listeners": 94,
+      "nodes": 785,
+      "tick": 1,
+      "gpu_objects": 22
+    },
+    {
+      "cycles": 1000,
+      "heap": 3288096,
+      "frames": 1,
+      "listeners": 94,
+      "nodes": 785,
+      "tick": 1,
+      "gpu_objects": 22
+    },
+    {
+      "cycles": "idle",
+      "heap": 3291816,
+      "frames": 1,
+      "listeners": 94,
+      "nodes": 785,
+      "tick": 1,
+      "gpu_objects": 22
+    }
+  ],
+  "concurrent_load_startup": {
+    "full": {
+      "size_bytes": 195501,
+      "sha256": "5255876fef1ed0cdadddb867210eff63e5dd327cf3e5ab66eee747acec88b2f7",
+      "median_ms": 4194.09,
+      "raw_ms": [7100.84, 4194.09, 4715.3, 3915.48, 5612.36, 4084.43, 3364.45]
+    },
+    "lite": {
+      "size_bytes": 161837,
+      "sha256": "b4eed04fde562cca1e734c72fcb918175d563bcea332c2b58182ccc40fbb552c",
+      "median_ms": 5348.91,
+      "raw_ms": [4476.9, 3438.36, 5485.44, 5436.7, 5391.48, 5348.91, 3790.55]
+    }
+  },
+  "graphics_note": "Renderer-only fixture. Same two JS files by SHA-256 as final build, no UI or production simulation."
+}

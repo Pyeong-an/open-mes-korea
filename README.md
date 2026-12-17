@@ -1,4 +1,4 @@
-> **개인 포크 · [Factory Lab 실행 안내](factory_lab/README.md)**
+> **개인 포크 · [Factory Lab 실행 안내](factory_lab/README.md) · [3D 디지털 트윈](factory_lab/TWIN.md) · [22개 검증 항목](factory_lab/TWIN_CHECKS.md)**
 >
 > 설비를 직접 배치하고 자재 입고부터 생산·검사·출하까지 시뮬레이션합니다. 배치별 원가와 손익을 비교하고 선택한 실적을 로컬 Open MES Korea에 기록할 수 있습니다. [설계 화면](factory_lab/studio.png) · [산업 이미지 평가](factory_lab/industrial/README.md)
 >
