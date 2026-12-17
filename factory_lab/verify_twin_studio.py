@@ -79,8 +79,13 @@ def stress_config(page):
 
 def begin(page, config):
     page.evaluate("conf => install(conf)", config)
-    assert page.evaluate('async () => await act("start", {config:cfg})')
-    page.evaluate("toggle(false);render(false)")
+    # A real start runs automatically. Stop the timer in the same browser
+    # task so a slow driver round trip cannot introduce an unrequested tick.
+    assert page.evaluate("""async () => {
+        if (!await act("start", {config:cfg}))return false;
+        toggle(false);render(false);
+        return plant.tick===0 && !playing;
+    }""")
 
 
 def samples(page, n):
