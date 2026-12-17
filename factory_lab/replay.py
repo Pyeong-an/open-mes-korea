@@ -90,10 +90,10 @@ def parse(text, *, stream=False):
     scenario = next(
         (name for name, expected in SCENARIOS.items() if digest == expected), None
     )
-    rows, seen = [], set()
+    rows, seen = [], {}
     names = {}
     share = names.setdefault
-    previous = None
+    previous = last_time = None
     for line in reader:
         if not line:
             continue
@@ -113,7 +113,8 @@ def parse(text, *, stream=False):
                 f"{reader.line_num}행의 주문·부품·수량·지점·이벤트·태그를 확인하세요."
             )
         try:
-            at = timestamp(raw_time)
+            at = previous if raw_time == last_time else timestamp(raw_time)
+            last_time = raw_time
         except (ValueError, OverflowError) as exc:
             raise ValueError(
                 f"{reader.line_num}행에 시간대를 포함한 시각이 필요합니다."
@@ -133,11 +134,10 @@ def parse(text, *, stream=False):
             flags.append("unexpected")
         if int(qty) == 0:
             flags.append("zero")
-        if identity in seen:
+        line_number = reader.line_num
+        if seen.setdefault(identity, line_number) != line_number:
             flags.append("duplicate")
-        else:
-            seen.add(identity)
-        rows.append((at, reader.line_num, identity, flags))
+        rows.append((at, line_number, identity, flags))
     if not rows:
         raise ValueError("재생할 기록이 없습니다.")
     del seen, share, names, reader, raw

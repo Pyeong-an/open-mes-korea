@@ -96,7 +96,7 @@
   function request(e, isCycle=false) {
     const r=e.evidence;
     const check=e.review, stale=check && !check.can_approve;
-    const prior=r.source==="forecast" && (!check || check.tick!==r.sample_tick);
+    const prior=r.source==="forecast" && (!check || stale || check.tick!==r.sample_tick);
     const button = (a,n,primary="")=>`<button class="${primary}" data-action="${a}">${n}</button>`;
     let controls="";
     if(e.status==="open") controls=button("ack","권고 확인","primary");
@@ -259,6 +259,7 @@
         conflict("정비 실험을 다시 불러오세요.");
       }
       fail(e);
+      $("alert").insertAdjacentHTML("beforeend",' <button data-action="reload">다시 시도</button>');
     }
   }
   function fail(e){
@@ -331,10 +332,11 @@
   };
   document.addEventListener("click",async event=>{
     const b=event.target.closest("[data-action]");
-    if(!b||busy||!data) return;
+    if(!b||busy) return;
     const action=b.dataset.action;
     pause();
     if(action==="reload") return openTab();
+    if(!data) return;
     if(action==="reveal") return send({action});
     if(action==="propose"){
       const {equipment_id,lane}=cycle.machines[Number(b.dataset.index)];

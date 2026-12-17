@@ -1,6 +1,7 @@
 """Cross-check field logs, camera bytes and decision integrity at input boundaries."""
 
 from array import array
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,11 +12,33 @@ import alerts
 from camera import Camera
 from maintenance import Desk, Experiment
 from maintenance_store import MaintenanceStore
+from orders import Order
 from trial import END
 import vision
 
 
 class SignalBoundaryTests(unittest.TestCase):
+    def test_regeneration_handles_missing_boxes_and_keeps_original_coordinates(self):
+        for index in (1, 17):
+            live = vision.inspect_piece(index, binary=True)
+            self.assertEqual(vision.inspection_image(dict(index=index)), live["image"])
+        order = Order("f" * 32)
+        order.sync()
+        box = [1, 2, 3, 4]
+        order.record(dict(index=1, rejected=True, score=90, box=box), 1)
+        box.clear()
+        order.snapshot()["latest"]["box"].clear()
+        self.assertEqual(order.pieces[0]["box"], [1, 2, 3, 4])
+
+    def test_unattended_and_live_inspection_match(self):
+        for index in range(1, 104):
+            live = vision.inspect_piece(index, binary=True)
+            piece = vision.inspect_piece(index, binary=True, preview=False)
+            self.assertEqual("image" in piece, piece["rejected"])
+            if "image" not in piece:
+                piece["image"] = vision.inspection_image(piece)
+            self.assertEqual(piece, live)
+
     def test_same_tick_replacements_cannot_authorize_cached_advice(self):
         exp = Experiment(42, "guide", "a" * 32)
         exp.advance(END)
@@ -26,13 +49,18 @@ class SignalBoundaryTests(unittest.TestCase):
         tick, row, units = exp.line.measurements[sid]
         approve = dict(cmd, action="approve", revision=2)
         for packet in [(tick, None, units), (tick, row, ()), (tick, (float("nan"), *row[1:]), units),
-                       (tick, (row[0] + .1, *row[1:]), units), (float(tick), row, units), None]:
+                       (tick, (row[0] + .1, *row[1:]), units), (float(tick), row, units), (tick,), None]:
             with self.subTest(packet=packet), patch.dict(exp.line.measurements):
                 if packet is None:
                     del exp.line.measurements[sid]
                 else:
                     exp.line.measurements[sid] = packet
                 self.assertFalse(exp.review(sid)["can_approve"])
+                view = exp.snapshot()
+                json.dumps(view, allow_nan=False)
+                station = next(s for s in view["stations"] if s["id"] == sid)
+                self.assertEqual(station["result"]["status"], "hold")
+                self.assertIsNone(station["values"])
                 with self.assertRaises(ValueError):
                     exp.decide(approve)
                 self.assertFalse(exp.line.queue)

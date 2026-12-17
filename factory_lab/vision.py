@@ -240,15 +240,25 @@ def _thumbnail(pixels, box):
     return _PNG_START + _chunk(b"IDAT", encoder.compress(image) + encoder.flush()) + _PNG_END
 
 
-def inspect_piece(index: int, *, binary=False):
+def inspection_image(piece):
+    """Rebuild a synthetic image with the original inspection overlay."""
+    index = piece["index"]
+    pixels = render_washer(f"line/{index}", index in DEMO_CRACKS)
+    return _thumbnail(pixels, piece["box"] if "box" in piece else classify(pixels)["box"])
+
+
+def inspect_piece(index: int, *, binary=False, preview=True):
     """The demo schedule affects image generation only."""
     if type(index) is not int or index < 1:
         raise ValueError("piece indices start at 1")
-    pixels = render_washer(f"line/{index}", index in DEMO_CRACKS)
-    result = classify(pixels)
-    png = _thumbnail(pixels, result["box"])
+    pixels = render_washer(f"line/{index}", index in DEMO_CRACKS, _scan_only=not preview)
+    piece = dict(index=index, **classify(pixels))
+    if not preview and not piece["rejected"]:
+        return piece
+    png = _thumbnail(pixels, piece["box"]) if preview else inspection_image(piece)
     image = png if binary else "data:image/png;base64," + base64.b64encode(png).decode("ascii")
-    return dict(index=index, **result, image=image)
+    piece["image"] = image
+    return piece
 
 
 def evaluate_vision():

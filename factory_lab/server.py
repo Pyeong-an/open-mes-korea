@@ -290,7 +290,8 @@ class Lab:
                 self.motion_cursor = (self.motion_cursor + 1) % History.maxlen
         if self.order and prev and self.frame["produced"] > prev["produced"]:
             from vision import inspect_piece
-            piece = inspect_piece(self.frame["produced"], binary=True)
+            index = self.frame["produced"]
+            piece = inspect_piece(index, binary=True, preview=index <= self.order.preview_until)
             self.order.record(piece, self.frame["tick"])
             # Older synthetic OK images are exactly reproducible from their index.
             if len(self.order.pieces) > 3:
@@ -572,7 +573,10 @@ class Handler(BaseHTTPRequestHandler):
                     result = lab.inspection_csv()
                 elif (name.endswith(".png") and name[:-4].isascii() and name[:-4].isdigit()
                       and len(name) <= 8 and 1 <= int(name[:-4]) <= len(lab.order.pieces)):
-                    piece = lab.order.pieces[int(name[:-4]) - 1]
+                    order = lab.order
+                    piece = order.pieces[int(name[:-4]) - 1]
+                    if piece["index"] == len(order.pieces):
+                        order.preview_until = piece["index"] + 3
                     result = piece.get("image")
                 else:
                     return self.send_error(404)
@@ -580,8 +584,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(result, "text/csv", "inspection.csv")
             else:
                 if result is None:
-                    from vision import inspect_piece
-                    result = inspect_piece(piece["index"], binary=True)["image"]
+                    from vision import inspection_image
+                    result = inspection_image(piece)
+                    with lab.lock:
+                        if lab.order is order and (piece["rejected"] or piece["index"] > len(order.pieces) - 3):
+                            piece["image"] = result
                 self.reply(result, "image/png")
         else:
             self.send_error(404)

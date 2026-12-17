@@ -122,6 +122,13 @@ class LightweightTests(unittest.TestCase):
     def test_only_recent_and_rejected_images_stay_in_memory(self):
         lab = Lab()
         lab.control(dict(action="start_order", run_id=lab.run_id))
+        while len(lab.order.pieces) < 19:
+            lab.step()
+        self.assertEqual([p["index"] for p in lab.order.pieces if "image" in p], [17])
+        with serve(Handler, lab=lab) as port:
+            path = f"/inspection/{lab.run_id}/19.png"
+            self.assertEqual(fetch(port, path)[2], inspect_piece(19, binary=True)["image"])
+            self.assertIn("image", lab.order.pieces[-1])
         while len(lab.order.pieces) < 22:
             lab.step()
         stored = [p["index"] for p in lab.order.pieces if "image" in p]
@@ -130,3 +137,6 @@ class LightweightTests(unittest.TestCase):
             for index in (1, 17, 22):
                 path = f"/inspection/{lab.run_id}/{index}.png"
                 self.assertEqual(fetch(port, path)[2], inspect_piece(index, binary=True)["image"])
+        while len(lab.order.pieces) < 30:
+            lab.step()
+        self.assertEqual([p["index"] for p in lab.order.pieces if "image" in p], [17])

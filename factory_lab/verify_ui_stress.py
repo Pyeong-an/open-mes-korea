@@ -154,6 +154,10 @@ def maintenance(page, base):
     page.wait_for_selector("[data-action=ack]")
     page.click("a[href='#history']")
     page.wait_for_selector("#history [data-action=reload]")
+    page.route("**/api/maintenance", lambda route: route.abort(), times=1)
+    page.click("#history [data-action=reload]")
+    page.click("#alert [data-action=reload]")
+    page.wait_for_selector("#history [data-action=reload]")
     hold = []
     page.route("**/api/maintenance?history=0", lambda route: hold.append(route), times=1)
     with page.expect_request("**/api/maintenance?history=0"):
@@ -164,7 +168,17 @@ def maintenance(page, base):
     page.wait_for_selector("#live:not([inert]) [data-action=ack]")
     page.click("[data-action=ack]")
     page.wait_for_selector("[data-action=defer]")
-    print("PASS maintenance controls hold during delayed tab switch")
+    def stale(route):
+        state = route.fetch().json()
+        review = state["experiment"]["active"][0]["review"]
+        review.update(can_approve=False, risk="unknown", reason="측정 재검토")
+        route.fulfill(json=state)
+
+    page.route("**/api/maintenance?history=0", stale, times=1)
+    page.reload()
+    page.wait_for_selector("#live .recheck:has-text('판단 보류')")
+    assert not page.locator("#live [data-action=approve]").count()
+    print("PASS maintenance delayed switch, retry and stale same-tick advice")
 
 
 def verify(entry, baseline):

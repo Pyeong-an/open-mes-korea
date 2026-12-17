@@ -72,7 +72,20 @@ def camera(baseline):
     def batch(func):
         return sum(len(func(*pair)) for pair in pairs)
 
+    def viewed(module, adaptive):
+        # Request every preview, including the first one before viewer detection.
+        total = 0
+        for i in range(1, 104):
+            if adaptive and i == 1:
+                piece = module.inspect_piece(i, binary=True, preview=False)
+                image = module.inspection_image(piece)
+            else:
+                image = module.inspect_piece(i, binary=True)["image"]
+            total += len(image)
+        return total
+
     return dict(frames=len(pairs), scanlines_sha256=digest.hexdigest(),
+                viewed=paired(lambda: viewed(baseline, False), lambda: viewed(vision, True), 7),
                 **paired(lambda: batch(baseline._thumbnail), lambda: batch(vision._thumbnail), 9))
 
 

@@ -1,6 +1,7 @@
 """Adverse inputs and recovery against local in-memory controllers only."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from copy import copy
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -14,6 +15,7 @@ from benchmark_memory import post
 from journal import Journal
 from maintenance_store import MaintenanceStore
 from orders import Order
+from plant import presets
 from server import Handler, Lab, Studio
 from telemetry import MesClient, receipt_json, wire_json
 from test_lab import serve
@@ -22,6 +24,40 @@ from test_orders import MemoryGateway
 
 
 class DeliveryIntegrityTests(TestCase):
+    def test_mutated_read_only_requests_preserve_state(self):
+        studio = Studio()
+        before = studio.snapshot()
+        cfg = presets()[0]
+        cfg.update(ops=dict(stops=[dict(id="s2", lane=1, at=23, duration=8)], parallel=dict(s2=2),
+                            receipts=[dict(index=1, qty=10, at=100)]))
+        commands = (
+            ("/api/studio", dict(action="validate", config=cfg)),
+            ("/api/plan", dict(action="compare", config=cfg, runs=2, due=175)),
+            ("/api/plan", dict(action="schedule", workers=2, setup=1,
+                               orders=[dict(config=cfg, quantity=2, due=100, release=1)])),
+            ("/api/replay", dict(action="parse", csv="A,B")),
+        )
+        cases = (None, [], {}, False, True, "", -1, 0, 1, 1.2, 1e160, "\ud800", float("inf"),
+                 float("nan"), [None], 2**4000)
+
+        def variants(obj):
+            for key in (range(len(obj)) if isinstance(obj, list) else obj):
+                for value in cases:
+                    clone = copy(obj)
+                    clone[key] = value
+                    yield clone
+                if isinstance(obj[key], (dict, list)):
+                    for child in variants(obj[key]):
+                        clone = copy(obj)
+                        clone[key] = child
+                        yield clone
+
+        for url, command in commands:
+            for body in variants(command):
+                response = post(studio, url, json.dumps(body).encode())
+                self.assertIn(response.split(None, 2)[1], (b"200", b"400"), (url, body))
+            self.assertEqual(studio.snapshot(), before)
+
     def test_duplicate_commands_and_nonfinite_numbers_never_mutate_studio(self):
         studio = Studio()
         before = studio.snapshot()

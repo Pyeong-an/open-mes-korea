@@ -125,6 +125,7 @@ class Order:
         self.receipt = None
         self.error = ""
         self.pieces = []
+        self.preview_until = 0  # Volatile viewer hint, never part of the order record.
         self.saved_count, self.saved_pieces = 0, "[]"
         self.defects = []
 
@@ -152,7 +153,10 @@ class Order:
         if (self.phase != "running" or piece["index"] != len(self.pieces) + 1
                 or type(piece["rejected"]) is not bool):
             raise ValueError("out-of-sequence inspection")
-        self.pieces.append(dict(piece, tick=tick))
+        record = dict(piece, tick=tick)
+        if record.get("box"):
+            record["box"] = list(record["box"])
+        self.pieces.append(record)
         if piece["rejected"]:
             self.defects.append(piece["index"])
         if self.good == self.target:
@@ -161,9 +165,11 @@ class Order:
     def snapshot(self):
         checked = len(self.pieces)
         latest = {k: v for k, v in self.pieces[-1].items() if k != "image"} if checked else None
+        if latest and latest.get("box"):
+            latest["box"] = latest["box"].copy()
         return dict(target=self.target, phase=self.phase, checked=checked, good=self.good,
                     rejected=self.rejected, extra=max(0, checked - self.target),
                     defects=self.defects.copy(), latest=latest, error=self.error,
                     scores=[piece["score"] for piece in self.pieces],
                     ticks=[piece["tick"] for piece in self.pieces],
-                    connected=self.gateway is not None, receipt=self.receipt)
+                    connected=self.gateway is not None, receipt=self.receipt.copy() if self.receipt else None)

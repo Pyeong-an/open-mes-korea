@@ -128,25 +128,35 @@ class Experiment:
             if pause and any(e["status"] == "open" for e in self.events[start:]):
                 break
 
+    def _reading(self, sid):
+        """Display and authorize only the measurement attached to this score."""
+        packet = self.line.measurements.get(sid)
+        current = self.latest.get(sid)
+        if not isinstance(packet, (list, tuple)) or len(packet) != 3:
+            packet = None
+        if current and current.get("quality") == "ok":
+            tick, row, units = packet or (None, None, None)
+            monitor = self.monitors[sid]
+            if not (type(tick) is int and tick == self.line.tick == monitor.tick
+                    and not _quality(row, units) and monitor.rows and monitor.rows[-1] == tuple(row)):
+                return None, dict(status="hold", quality="missing", risk="unknown",
+                                  reason="최신 측정과 판정이 일치하지 않습니다.")
+        return packet, current
+
     def review(self, sid):
         """Keep the opening evidence intact and test current advice independently."""
         event = self.active.get(sid)
         if not event or event["status"] not in PENDING or event["evidence"]["source"] != "forecast":
             return None
-        tick, row, units = self.line.measurements.get(sid, (None, None, None))
-        current = self.latest[sid]
+        packet, current = self._reading(sid)
+        tick, row, units = packet or (None, None, None)
+        current = current or dict(quality="missing", reason="판정 누락")
         monitor = self.monitors[sid]
-        # A cached recommendation belongs to one particular sensor packet.
-        # A replacement at the same tick must be scored before it can authorize work.
-        available = (current.get("quality") == "ok" and type(tick) is int
-                     and tick == self.line.tick == monitor.tick and not _quality(row, units)
-                     and monitor.rows and monitor.rows[-1] == tuple(row))
-        if current.get("quality") == "ok" and not available:
-            current = dict(quality="missing", reason="최신 측정과 판정이 일치하지 않습니다.")
+        available = current.get("quality") == "ok"
         return dict(tick=self.line.tick, sample_tick=tick, values=row, units=units,
                     can_approve=bool(available and monitor.high and current.get("recommend")),
                     risk=current["risk"] if available else "unknown",
-                    reason=current["reason"] if tick == self.line.tick else "측정 시각 불일치",
+                    reason=current["reason"] if tick in (None, self.line.tick) else "측정 시각 불일치",
                     quality=current.get("quality"), score=current.get("score"))
 
     def decide(self, command, *, legacy=False):
@@ -180,8 +190,7 @@ class Experiment:
         line = self.line
         stations = []
         for i, sid in enumerate(IDS):
-            packet = line.measurements.get(sid)
-            latest = self.latest.get(sid)
+            packet, latest = self._reading(sid)
             if compact and latest:
                 latest = {k: latest[k] for k in ("quality", "score", "risk", "reason", "advice") if k in latest}
             station = dict(id=sid, cycles=line.cycles[i], phase=round(line.phase[i], 5),
