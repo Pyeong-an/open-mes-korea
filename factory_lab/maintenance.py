@@ -176,6 +176,7 @@ class Experiment:
             packet = line.measurements.get(sid)
             stations.append(dict(id=sid, cycles=line.cycles[i], phase=round(line.phase[i], 5),
                                  values=packet[1] if packet else None,
+                                 sample_tick=packet[0] if packet else None,
                                  units=packet[2] if packet else None,
                                  state=line.states.get(sid, "ready"), trace=list(self.trace[sid]),
                                  result=self.latest.get(sid)))

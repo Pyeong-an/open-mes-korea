@@ -125,6 +125,15 @@ class FixedTests(unittest.TestCase):
 
 
 class CareTests(unittest.TestCase):
+    def test_quality_replay_preserves_sensor_clock_when_packets_arrive_out_of_order(self):
+        with closing(MaintenanceStore()) as store:
+            desk = Desk(store)
+            run = decide(desk, "start", mode="quality")["run_id"]
+            decide(desk, "advance", seconds=END)
+            frames = twin._maintenance(desk, run)["frames"]
+            samples = {f["tick"]: f["stations"][1]["sample_tick"] for f in frames}
+            self.assertEqual([samples[t] for t in (92, 93, 94, 109)], [92, 92, 94, 106])
+
     def test_blind_service_truth_stays_in_revealed_report(self):
         with closing(MaintenanceStore()) as store:
             desk = Desk(store)
