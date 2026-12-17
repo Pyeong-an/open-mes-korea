@@ -7,11 +7,20 @@ clock. Two tabs cannot accidentally double-consume materials on a retry.
 import base64
 import sqlite3
 import threading
+from pathlib import Path
 from uuid import uuid4
 
 from journal import encode, fingerprint
 from orders import check_trace_size
 from plant import Plant, presets, validate
+
+# Only the full distribution carries the sibling replay module. A namesake
+# installed elsewhere on the machine must not enable it in the small build.
+if (__loader__.find_spec("twin") if getattr(__loader__, "archive", None)
+        else Path(__file__).with_name("twin.py").is_file()):
+    import twin
+else:
+    twin = None
 
 
 class Studio:
@@ -23,6 +32,7 @@ class Studio:
         self.restore()
 
     def restore(self):
+        self.tape = twin.Script() if twin else None
         self.rev = uuid4().hex
         self.run_id = None
         self.plant = None
@@ -41,9 +51,12 @@ class Studio:
             self.apply(command)
 
     def snapshot(self):
+        plant = self.plant.snapshot() if self.plant else None
+        if twin and plant:
+            twin.identify(self.plant, plant)
         return dict(rev=self.rev, run_id=self.run_id, mes=bool(self.gateway),
                     config=self.plant.config if self.plant else None,
-                    plant=self.plant.snapshot() if self.plant else None,
+                    plant=plant,
                     durable=bool(self.journal), restored=self.restored, receipt=self.receipt)
 
     def load(self):
@@ -130,3 +143,5 @@ class Studio:
                     **({"trace": trace} if trace is not None else {}))
         else:
             raise ValueError("현재 생산 상태에서 사용할 수 없는 작업입니다.")
+        if self.tape:
+            self.tape.record(self.plant, command)

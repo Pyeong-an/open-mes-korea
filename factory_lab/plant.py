@@ -112,6 +112,10 @@ def validate(config):
                              kind=row["kind"], x=x, y=y, kw=kw,
                              cycle=_integer(row.get("cycle"), 1, 300, "작업 시간"),
                              buffer=_integer(row.get("buffer"), 1, 50, "대기 공간")))
+        if "facing" in row:
+            if type(row["facing"]) is not int or row["facing"] not in (0, 90, 180, 270):
+                raise ValueError("설비 방향은 0, 90, 180, 270도 중에서 선택하세요.")
+            stations[-1]["facing"] = row["facing"]
     result = dict(product=_identifier(config.get("product"), "제품"),
                 name=_name(config.get("name"), "제품"), stations=stations, materials=materials,
                 target=_integer(config.get("target"), 1, 10_000, "목표 수량"),

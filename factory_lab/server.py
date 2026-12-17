@@ -24,7 +24,7 @@ import zlib
 from engine import Factory, METRICS, STATIONS
 from journal import Journal, ReliableSender, encode
 from orders import Order, OrderGateway, ReceiptError
-from studio import Studio
+from studio import Studio, twin
 from telemetry import MesClient, Sender
 
 STATIC = Path(__file__).with_name("static")
@@ -37,6 +37,9 @@ FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/c
          "/order.js": ("order.js", "text/javascript"), "/order.css": ("order.css", "text/css"),
          "/scene.js": ("scene.js", "text/javascript"), "/app.js": ("app.js", "text/javascript")}
 SAMPLES = (*METRICS, "score")
+TWIN_FILES = {"/twin.css": ("twin.css", "text/css")}
+for stem in ("twin", "twin-models", "twin-gl", "twin-studio"):
+    TWIN_FILES[f"/{stem}.js"] = (f"{stem}.js", "text/javascript")
 FILES["/maintenance"] = ("maintenance.html", "text/html")
 for tool in ("planner", "replay", "ops", "maintenance"):
     for ext, content_type in (("js","text/javascript"), ("css","text/css")):
@@ -130,9 +133,14 @@ def resource(name):
     return (STATIC.parent / name).read_bytes()
 
 
-@lru_cache(maxsize=len(FILES) * 2)
+@lru_cache(maxsize=(len(FILES) + len(TWIN_FILES)) * 2)
 def asset(filename, compressed, modified):
     data = resource("static/" + filename)
+    if twin is not None and filename.endswith(".html"):
+        include = b'<link rel="stylesheet" href="/twin.css"><script defer src="/twin.js"></script>'
+        if filename == "studio.html":
+            include += b'<script defer src="/twin-studio.js"></script>'
+        data = data.replace(b"<!--TWIN-->", include)
     if compressed:
         data = gzip.compress(data, compresslevel=6, mtime=0)
     return data, '"' + hashlib.blake2s(data, digest_size=16).hexdigest() + '"'
@@ -222,13 +230,14 @@ class Lab:
 
     def restore_history(self, samples):
         self.history = History(samples)
+        self.motion = deque(maxlen=History.maxlen)
 
     def reset(self, order=None):
         self.restored = False
         self.engine = Factory(self.seed)
         self.order = order
         self.run_id = order.run_id if order else uuid.uuid4().hex
-        self.history = History()
+        self.restore_history(())
         self.events = deque(maxlen=50)
         self.trials = {}
         self.paused = False
@@ -279,6 +288,8 @@ class Lab:
                 if old["running"] != new["running"]:
                     self.log("공정 재개" if new["running"] else "공정 대기", "system", new["id"])
         self.history.record(self.frame)
+        if twin:
+            self.motion.append(twin.motion(self.frame))
         if self.order and prev and self.frame["produced"] > prev["produced"]:
             from vision import inspect_piece
             piece = inspect_piece(self.frame["produced"], binary=True)
@@ -503,12 +514,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = urlsplit(self.path)
         path = url.path
-        if path in FILES:
-            filename, mime = FILES[path]
+        if path in FILES or (twin is not None and path in TWIN_FILES):
+            filename, mime = FILES.get(path) or TWIN_FILES[path]
             compressed = self.accepts_gzip()
             stamp = None if ARCHIVE else (STATIC / filename).stat().st_mtime_ns
             data, etag = asset(filename, compressed, stamp)
             self.reply(data, mime, compressed=compressed, etag=etag)
+        elif path == "/api/twin" and twin:
+            try:
+                result = twin.replay(self.server, url.query, ROW, STATUS_NAMES)
+            except ValueError as error:
+                return self.reply(dict(error=str(error)), status=400)
+            self.reply(result)
         elif path == "/api/maintenance":
             self.maintenance(self.server.desk.load(history=url.query != "history=0"))
         elif path == "/api/studio-care":
