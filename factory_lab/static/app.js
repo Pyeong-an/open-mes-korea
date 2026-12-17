@@ -43,6 +43,8 @@ const twinView=window.mountTwin?.({
   onToggle(on){if(state)on?updateTwin():scene.update(state,selected);}
 });
 const modal = $("modal");
+const waitingForState=["pause","fault","all","report","mes","reset"];
+for(const id of waitingForState)$(id).disabled=true;
 
 function select(id) {
   selected=id;
@@ -64,6 +66,7 @@ function showModal(title, html) {
   modal.showModal();
 }
 $("close").onclick=()=>modal.close();
+modal.onclose=()=>{if(!modal.open)$("content").replaceChildren();};
 modal.onclick=e=>{if(e.target===modal && !modal.matches(":hover")) modal.close();};
 const viewport=()=>twinView?.enabled?twinView:scene;
 $("home").onclick=()=>viewport().resetView();
@@ -235,15 +238,20 @@ function draw() {
   const tip=$("tooltip");
   tip.hidden=hover===null;
   if(!tip.hidden){
-    const j=Math.max(0,Math.min(n-1,Math.round((hover-34)*span/(w-48))));
+    const j=Math.max(0,Math.min(n-1,Math.round((hover-34)*span/Math.max(1,w-48))));
     line(x(j),9,x(j),h-24,"#8095a7");
     tip.innerHTML=clock(state.tick-n+1+j)+values.map((arr,i)=>
       "<div>"+state.stations[i].name+"　<b>"+fixed(key,arr[j])+"</b></div>").join("");
     tip.style.left=Math.max(0,Math.min(w-tip.offsetWidth,x(j)+12))+"px";
   }
 }
-canvas.onpointermove=e=>{hover=e.offsetX;draw();};
-canvas.onpointerleave=()=>{hover=null;draw();};
+let hoverFrame=0;
+function moveTip(x){
+  hover=x;
+  if(!hoverFrame)hoverFrame=requestAnimationFrame(()=>{hoverFrame=0;draw();});
+}
+canvas.onpointermove=e=>moveTip(e.offsetX);
+canvas.onpointerleave=()=>moveTip(null);
 new ResizeObserver(draw).observe(canvas);
 
 let revision="", pollTimer, polling=false;
@@ -265,6 +273,7 @@ async function refresh(command) {
         data.series[id]=previous.series[id].concat(data.series[id]).slice(-120);
       }
     }
+    if(!state)for(const id of waitingForState)$(id).disabled=false;
     revision=response.headers.get("X-Lab-Revision")||"";
     $("error").hidden=true;
     state=data;
@@ -282,7 +291,7 @@ async function refresh(command) {
     $("error").hidden=false;
     $("mesText").textContent="연결 확인 필요";
     $("mes").className="bad";
-    if(state) scene.update({...state,paused:true},selected);
+    if(state&&!twinView?.enabled) scene.update({...state,paused:true},selected);
     console.warn("상태 수신 중단",error);
   }
 }

@@ -244,6 +244,7 @@
       $("opTraceFile").onclick=()=>download("lots-"+session.run_id.slice(0,8),{run_id:session.run_id,...report});
       $("opBack").onclick=live;
     }catch(error){
+      if(!owner.isConnected||!$("modal").open)return;
       owner.disabled=false;
       if($("opsError"))fail(error);else { $("modal").close();note(error.message,true); }
     }
@@ -320,6 +321,7 @@
       el.onclick=async()=>{
         if(busy)return;
         const ok=await act("ops",params());
+        if(!el.isConnected||!$("modal").open)return;
         if(!ok)return fail($("note").textContent||"작업을 처리하지 못했습니다.");
         if(id==="opWaitNow"||(plant.status==="waiting"&&!plant.ops.hold))return live();
         $("modal").close();

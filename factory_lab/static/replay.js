@@ -59,21 +59,21 @@
       <p><a href="https://doi.org/10.5281/zenodo.23282222" target="_blank" rel="noreferrer">TUM · Jordan 외, DASCEN-LF</a> · CC BY 4.0</p>
     </details>`;
   document.body.append(dialog);
-  const $=key=>dialog.querySelector("#rp"+key);
+  const $=key=>document.getElementById("rp"+key);
   const kinds={Generation:"생성",Entry:"진입",Exit:"이탈"};
   const flags={reversed:"시각 역행",duplicate:"동일 행",test:"시험 표기",zero:"수량 0",unexpected:"주문 범위 밖",
                repeat:"연속 진입",noEntry:"진입 짝 없음",noExit:"이탈 짝 없음"};
   const fmt=new Intl.NumberFormat("ko-KR").format;
-  let events=[],ties=[],pos=-1,timer=0,run=0,due=0,counts,loading=false,scene;
+  let events=[],ties=[],pos=-1,timer=0,run=0,due=0,counts,scene;
+  // Four 16-bit cumulative counts per 64 rows, at most 752 bytes for a 6,000-row file.
+  const keys=["Generation","Entry","Exit","Review"];
+  let prefixes, pending;
   function draw(index) {
-    if(pos<0||pos-index>index+1){
-      pos=-1;
-      counts={Generation:0,Entry:0,Exit:0,Review:0};
-    }
-    while(pos>index){
-      const row=events[pos--];
-      counts[row.kind]--;
-      if(row.flags.length)counts.Review--;
+    if(pos<0||index<pos||index-pos>64){
+      const block=Math.floor(index/64);
+      pos=block*64-1;
+      counts={};
+      for(let i=0;i<4;i++)counts[keys[i]]=prefixes[block*4+i];
     }
     for(;pos<index;){
       const row=events[++pos];
@@ -93,18 +93,18 @@
     $("TieFirst").disabled=!tie||pos===tie.first;
     $("TieLast").disabled=!tie||pos===tie.last;
     $("Detail").textContent="태그 "+current.tag+" · 수량 "+fmt(current.qty)+" · 시간순으로 정렬한 이벤트 건수입니다.";
-    const body=document.createDocumentFragment();
+    const body=$("Rows");
+    while(body.rows.length>pos+1)body.deleteRow(-1);
     for(let i=pos;i>=0&&i>pos-6;i--){
-      const r=events[i], tr=document.createElement("tr");
+      const r=events[i], tr=body.rows[pos-i]||body.insertRow();
+      let j=0;
       for(const value of [r.source,r.order,r.part,r.station,kinds[r.kind],r.flags.map(f=>flags[f]).join(" · ")||"—"]){
-        const td=document.createElement("td");
-        td.textContent=value;
-        tr.append(td);
+        const td=tr.cells[j]||tr.insertCell();
+        if(td.firstChild)td.firstChild.data=String(value);else td.textContent=value;
+        j++;
       }
-      if(r.flags.length)tr.className="rpCheck";
-      body.append(tr);
+      tr.classList.toggle("rpCheck",!!r.flags.length);
     }
-    $("Rows").replaceChildren(body);
     scene?.update(pos,counts,tie?position:"");
     $("Play").textContent=timer?"일시정지":pos===events.length-1?"다시 재생":"재생";
     $("Play").disabled=events.length<2;
@@ -124,9 +124,8 @@
     while(next+1<events.length&&due<=now){
       if(++next+1<events.length)due+=delay(next);
     }
+    timer=next+1<events.length?setTimeout(pulse,Math.max(35,Math.min(60000,due-now))):0;
     if(next!==pos)draw(next);
-    if(pos===events.length-1)return stop();
-    timer=setTimeout(pulse,Math.max(35,Math.min(60000,due-now)));
   }
   function start(){
     if(events.length<2||document.hidden)return;
@@ -158,6 +157,14 @@
     pos=-1;
     // Elapsed time is normalized by the parser. Equal instants can have
     // different spellings and offsets. Ties are not data-quality warnings.
+    prefixes=new Uint16Array(4*Math.ceil(events.length/64));
+    const totals={Generation:0,Entry:0,Exit:0,Review:0};
+    for(let i=0;i<events.length;i++){
+      if(i%64===0)for(let j=0;j<4;j++)prefixes[i/16+j]=totals[keys[j]];
+      const row=events[i];
+      totals[row.kind]++;
+      if(row.flags.length)totals.Review++;
+    }
     ties=new Array(events.length);
     let groups=0;
     for(let first=0;first<events.length;){
@@ -190,7 +197,9 @@
   async function load(file){
     const request=++run;
     stop();
-    loading=true;
+    pending?.abort();
+    pending=new AbortController();
+    const timeout=setTimeout(()=>{if(request===run)pending.abort();},30000);
     $("View").hidden=true;
     $("Notice").textContent="기록을 확인하고 있습니다.";
     $("Source").textContent="";
@@ -198,22 +207,31 @@
       if(file&&file.size>640*1024)throw Error("640 KiB 이하의 파일을 선택하세요.");
       const command=file?{action:"parse",csv:new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer())}:{action:"sample"};
       if(run!==request)return;
-      const response=await fetch("/api/replay",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)});
+      const response=await fetch("/api/replay",{signal:pending.signal,method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)});
       const data=await response.json();
       if(run!==request)return;
       if(!response.ok)throw Error(data.error||"기록 형식을 확인하세요.");
       $("Notice").textContent="";
       display(data,file?file.name:"합성 예시 · 40건");
     }catch(error){
-      if(run===request)$("Notice").textContent=error instanceof TypeError?"UTF-8 파일과 로컬 서버 상태를 확인하세요.":error.message;
-    }finally{if(run===request)loading=false;}
+      if(run===request){
+        events=[];ties=[];prefixes=null;pos=-1;
+        scene?.destroy();scene=null;
+        $("Rows").replaceChildren();
+        $("Notice").textContent=error.name==="AbortError"?"기록 조회 시간이 초과되었습니다.":
+          error instanceof TypeError?"UTF-8 파일과 로컬 서버 상태를 확인하세요.":error.message;
+      }
+    }finally{
+      clearTimeout(timeout);
+      if(run===request)pending=null;
+    }
   }
   document.getElementById("replay").addEventListener("click",async()=>{
     if(busy&&!await busy)return;
     if(document.querySelector("dialog[open]")||studioView?.reviewing)return;
     if(playing){toggle(false);render();}
     dialog.showModal();
-    if(!loading)load();
+    load();
   });
   $("Open").onclick=()=>$("File").click();
   $("File").onchange=event=>{
@@ -225,7 +243,9 @@
   $("Close").onclick=()=>dialog.close();
   document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
   dialog.onclose=()=>{
-    run++;stop();loading=false;events=[];ties=[];pos=-1;
+    if(dialog.open)return;
+    pending?.abort();pending=prefixes=null;
+    run++;stop();events=[];ties=[];pos=-1;
     scene?.destroy();scene=null;
     $("Rows").replaceChildren();
     $("Source").textContent=$("Detail").textContent=$("Time").textContent="";

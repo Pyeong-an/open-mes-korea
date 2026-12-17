@@ -583,6 +583,9 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     const span=max(6.6*scale+20,(4.5*C+2.5*S)*scale+86);
     return [(originX-span)*dpr,(top-4)*dpr,(originX+span)*dpr,(bottom+4)*dpr];
   }
+  function sameLeg(a,b){
+    return a.source===b.source&&a.dest===b.dest&&a.qty===b.qty&&a.reserved===b.reserved&&a.trip===b.trip;
+  }
   function draw(now){
     const moving=drag?.changed&&drag.index>=0, layout=moving?stations.slice():stations;
     if(moving)layout[drag.index]={...layout[drag.index],...drag.cell};
@@ -617,7 +620,7 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
         draw:()=>local(s.x,s.y,()=>equipment(s.kind,phase,info.state==="busy",c,i),k)});
     }
     for(const v of (state?.transfers||[])){
-      const prev=motion?.prev.transfers?.find(p=>p.source===v.source&&p.dest===v.dest);
+      const prev=motion?.prev.transfers?.find(p=>sameLeg(p,v));
       const x=prev?prev.x+(v.x-prev.x)*ratio:v.x;
       const y=prev?prev.y+(v.y-prev.y)*ratio:v.y;
       // At a loading port the machine housing occludes its shuttle.
@@ -746,7 +749,9 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
     resetView,zoomBy,
     update(nextConfig,nextState,active,allowEdit){
       const now=performance.now();
-      if(!visible||document.hidden||nextState?.paused||nextState?.status!=="running"||!state||mobileMotion.matches){
+      if(config!==nextConfig||!visible||document.hidden||nextState?.paused||nextState?.status!=="running"||!state||mobileMotion.matches){
+        motion=null;
+      }else if(nextState.tick<state.tick){
         motion=null;
       }else if(nextState.tick>state.tick){
         const changed=nextState.stations.some((s,i)=>{
@@ -754,7 +759,7 @@ window.createPlantFloor = function createPlantFloor(host, {select, move}) {
           return prev&&(s.cycles===prev.cycles&&s.progress>prev.progress||
             s.lanes?.some((lane,j)=>lane.serial&&lane.serial===prev.lanes?.[j]?.serial&&lane.progress>prev.lanes[j].progress));
         })||nextState.transfers?.some(v=>state.transfers?.some(p=>
-          p.source===v.source&&p.dest===v.dest&&(p.x!==v.x||p.y!==v.y)));
+          sameLeg(p,v)&&(p.x!==v.x||p.y!==v.y)));
         motion=changed?{start:now,duration:clamp(1000*(nextState.tick-state.tick)/(nextState.speed||1),50,450),
           prev:{stations:state.stations,transfers:state.transfers}}:null;
       }

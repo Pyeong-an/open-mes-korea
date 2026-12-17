@@ -16,7 +16,7 @@ const profiles={feed:[3,1.8],cut:[6,5.2],press:[5,8.4],assemble:[8,3.8],inspect:
 const statusLabels={running:"생산 중",completed:"출하 완료",waiting:"입고 대기"};
 let cfg,session,plant,presets,selected,tab="equipment",historyRows=[],undo=[];
 let playing=false,busy=null,elapsed=0,lastTime=0,timer;
-let studioView;
+let studioView, designRevision=0;
 const floor=window.createPlantFloor($("floor"),{select:selectStation,move:moveStation});
 
 function note(message,alert=false) {
@@ -62,6 +62,7 @@ async function request(command) {
 }
 async function valid(config){return (await request({action:"validate",config})).config;}
 function install(config,id) {
+  designRevision++;
   cfg=clone(config);
   selected=id&&cfg.stations.some(s=>s.id===id)?id:cfg.stations[0].id;
   tab="equipment";
@@ -69,6 +70,7 @@ function install(config,id) {
   render(true);
 }
 function remember() {
+  designRevision++;
   undo.push({cfg:clone(cfg),selected});
   if(undo.length>40)undo.shift();
 }
@@ -95,6 +97,7 @@ function moveStation(id,x,y) {
   modify(()=>{Object.assign(station,{x,y});selected=id;tab="equipment";});
 }
 $("undo").onclick=()=>{
+  if(plant||busy)return;
   const before=undo.pop();
   if(before)install(before.cfg,before.selected);
 };
@@ -126,7 +129,7 @@ $("out").onclick=()=>floor.zoomBy(1/1.18);
 $("in").onclick=()=>floor.zoomBy(1.18);
 $("fit").onclick=()=>floor.resetView();
 $("preset").onchange=e=>{
-  if(e.target.value==="custom")return;
+  if(e.target.value==="custom"||plant||busy||!cfg)return;
   const config=presets[Number(e.target.value)];
   remember();install(config);floor.resetView();
 };
@@ -285,7 +288,9 @@ function compare() {
     "</tbody></table>":"<p>첫 실험을 마치면 여기에서 설비 배치에 따른 운반 거리, 시간, 손익을 비교할 수 있습니다.</p>";
   $("compare").querySelectorAll("[data-load]").forEach(b=>b.onclick=async()=>{
     try {
+      const ticket=++designRevision, rev=session.rev;
       const config=await valid(historyRows[Number(b.dataset.load)].cfg);
+      if(ticket!==designRevision||rev!==session.rev||busy||plant&&plant.status!=="completed")return;
       if(plant && !await act("edit"))return;
       remember();install(config);window.scrollTo(0,0);
     } catch(e){note(e.message,true);}
@@ -535,11 +540,8 @@ function showRatio() {
   $("waitRatio").textContent=detail;
 }
 $("modal").addEventListener("close",()=>{
-  if($("actualTime")){
-    $("actualTime").value="";
-    $("timeRatio").textContent="";
-    if($("actualWait")){$("actualWait").value="";$("waitRatio").textContent="";}
-  }
+  // Drop trace tables, images and handlers that retain the full lot report.
+  if(!$("modal").open)$("content").replaceChildren();
 });
 function results() {
   const e=plant.economics,r=session.receipt;
@@ -569,12 +571,16 @@ function results() {
 }
 
 $("files").onclick=()=>{
+  if(!cfg||busy||plant)return;
   modal("설계 파일","<p>최근 편집 내용은 현재 브라우저에 자동 저장됩니다. 다른 기기에서 이어서 작업하려면 설계 파일을 저장하세요.</p>"+
     "<button class='btn green' id='saveFile'>설계 JSON 저장</button><button class='btn' id='loadFile'>설계 또는 결과 파일 열기</button>"+
     "<button class='btn' id='restore'>선택한 제품의 기본 설계 복원</button>");
   $("saveFile").onclick=async()=>{
-    try{download("factory-"+cfg.product,await valid(cfg));$("modal").close();}
-    catch(e){$("modal").close();note(e.message,true);}
+    const button=$("saveFile");
+    try{
+      const design=await valid(cfg);
+      if(button.isConnected&&$("modal").open){download("factory-"+design.product,design);$("modal").close();}
+    }catch(e){if(button.isConnected&&$("modal").open){$("modal").close();note(e.message,true);}}
   };
   $("loadFile").onclick=()=>$("import").click();
   $("restore").onclick=()=>{
@@ -584,12 +590,14 @@ $("files").onclick=()=>{
 $("import").onchange=async e=>{
   const file=e.target.files[0]; if(!file)return;
   e.target.value="";$("modal").close();
+  const ticket=++designRevision, rev=session.rev;
   try{
     if(file.size>200000)throw new Error("200 KB 이하의 설계 파일을 선택하세요.");
     const data=JSON.parse(await file.text());
     const config=await valid(data?.config||data);
+    if(ticket!==designRevision||rev!==session.rev||busy||plant)return;
     remember();install(config);note("설계를 불러왔습니다.");
-  }catch(err){note(err.message,true);}
+  }catch(err){if(ticket===designRevision&&!plant)note(err.message,true);}
 };
 
 $("study").onclick=async()=>{
@@ -612,6 +620,8 @@ $("study").onclick=async()=>{
 };
 
 async function init() {
+  const workspace=document.querySelector(".workspace");
+  workspace.inert=true;
   try{
     session=await request();
     presets=session.presets;
@@ -636,7 +646,7 @@ async function init() {
     if(!config) {
       const draft=storage("draft");
       try{config=draft?await valid(draft):clone(presets[0]);}
-      catch{config=presets[0];note("저장된 설계가 유효하지 않아 첫 예제를 열었습니다.",true);}
+      catch{config=clone(presets[0]);note("저장된 설계가 유효하지 않아 첫 예제를 열었습니다.",true);}
     }
     if(plant?.status==="waiting")tab="stock";
     cfg=config;selected=cfg.stations[0].id;
@@ -644,6 +654,7 @@ async function init() {
     if(plant?.status==="completed")saveRow();
     if(session.restored&&plant?.status!=="completed")note("마지막 저장 지점에서 복원했습니다. 수량을 확인한 뒤 생산을 이어 가세요.");
     render(true);
+    workspace.inert=false;
     if(location.hash==="#study")$("study").click();
   }catch(e){note(e.message,true);}
 }

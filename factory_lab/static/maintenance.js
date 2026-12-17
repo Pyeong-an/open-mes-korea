@@ -18,7 +18,7 @@
   function conflict(reason){
     invalid=true;
     pause();
-    twin.stale(reason);
+    twin?.stale(reason);
     $("live").querySelectorAll("button:not(.tw button)").forEach(b=>b.disabled=true);
   }
   function changedCycle(){
@@ -51,7 +51,7 @@
     }
   });
   function updateTwin(){
-    if(!twin?.enabled||!data)return;
+    if(!twin?.enabled||!data||tab!=="live")return;
     const x=data.experiment, ev=x?.active.find(e=>["open","acknowledged"].includes(e.status));
     if(activeId!==ev?.event_id&&ev)focus=ev.equipment_id;
     activeId=ev?.event_id;
@@ -150,13 +150,14 @@
   }
   function render(){
     const x=data.experiment, d=data.delivery;
-    updateTwin();
     $("connection").textContent=(d.enabled?`MES · 전체 정비 수신 ${d.accepted} / 대기 ${d.pending}`:"로컬 실험")+(d.durable?" · 자동 저장":" · 임시");
+    if(tab!=="live")return;
+    updateTwin();
     $("play").textContent=playing?"Ⅱ 일시정지":"▶ 재생";
     $("play").disabled=$("skip").disabled=!!x?.done;
     $("start").disabled=playing;
     if(!twin?.enabled)renderFloor(x);
-    if(!x)return;
+    if(!x){$("decisions").replaceChildren();$("results").replaceChildren();return;}
     const last=x.first.slice(-6).map(([t,s,k])=>`${t}초 ${esc(s)} · ${name(k)}`).reverse().join("　");
     $("decisions").innerHTML=x.active.map(e=>request(e)).join("")+
       `<div class="panel"><div class="flex"><h3>${x.done?"관측 종료":x.active.length?"정비 판단 중":"최근 신호"}</h3><small class="right">${esc(x.model)} · 1초 간격 · 차트 최근 90초</small></div>
@@ -219,6 +220,10 @@
     }
     window.scrollTo(0,0);
     $("alert").hidden=true;
+    // Don't let a prior tab's controls submit while reopening an older revision.
+    $("live").inert=true;
+    if(tab==="cycle")$("cycle").replaceChildren();
+    if(tab==="history")$("history").replaceChildren();
     try{
       const screen=tab;
       const view=await api(tab==="history"?"maintenance":"maintenance?history=0");
@@ -228,6 +233,7 @@
       twin?.received();
       if(data.experiment) $("mode").value=data.experiment.mode;
       render();
+      if(tab==="live")$("live").inert=false;
       if(newest>data.version)conflict("다른 탭에서 정비 실험이 변경되었습니다.");
       if(tab==="cycle"){
         cycleInvalid=false;
@@ -240,12 +246,20 @@
       }else if(tab==="history") history();
       else if(tab==="evidence"){
         const {studies}=await api("evidence");
+        if(id!==requestId)return;
         $("evidence").innerHTML=studies.map(s=>`<article class="panel"><h2>${esc(s.name)}</h2>
         <p><strong>${esc(s.result)}</strong></p><p>${esc(s.limit)}</p>
           <p><a class="link" target="_blank" rel="noreferrer" href="${esc(s.source)}">자료 및 출처 ↗</a></p></article>`).join("")+
           '<p class="foot">각 자료의 측정 간격과 정답이 달라 합성 라인의 30초 예측 성적과 합산하지 않습니다.</p>';
       }
-    }catch(e){if(id===requestId)fail(e);}
+    }catch(e){
+      if(id!==requestId)return;
+      if(tab==="live"){
+        $("live").inert=false;
+        conflict("정비 실험을 다시 불러오세요.");
+      }
+      fail(e);
+    }
   }
   function fail(e){
     pause();
@@ -305,7 +319,7 @@
     if(playing) return pause();
     if(!data||busy||invalid||twin?.reviewing) return;
     if(!data.experiment) await begin();
-    if(!data.experiment || tab!=="live" || invalid) return;
+    if(!data.experiment || tab!=="live" || invalid || document.hidden) return;
     playing=true;
     run();
   };

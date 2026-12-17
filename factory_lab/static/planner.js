@@ -15,7 +15,7 @@
   const field = (label,key,value,min,max) =>
     `<label>${label}<input type="number" min="${min}" max="${max}" step="1" required data-plan="${key}" value="${value}"></label>`;
   let recipes, orders, setup=15, workers=0, capacity={}, study={runs:100,seed:0,due:175};
-  let mode, sequence=0, latest, previousLine;
+  let mode, sequence=0, latest, previousLine, pending;
   const reasons={stock:"자재 부족 · 입고 필요",inspection:"검사 판정 대기",limit:"모의 시간 한도 도달"};
   const imported=[];
 
@@ -87,6 +87,7 @@
   }
   function invalidate(){
     ++sequence;
+    pending?.abort();pending=null;
     latest=null;
     el("plSave").hidden=true;
     el("plRun").disabled=false;
@@ -264,7 +265,8 @@
     try{
       const body=JSON.stringify(command);
       if(new Blob([body]).size>65536)throw Error("설계 용량이 64KB를 넘습니다. 주문을 나누어 주세요.");
-      const response=await fetch("/api/plan",{method:"POST",headers:{"Content-Type":"application/json"},body});
+      pending=new AbortController();
+      const response=await fetch("/api/plan",{signal:pending.signal,method:"POST",headers:{"Content-Type":"application/json"},body});
       const result=await response.json();
       if(!response.ok)throw Error(result.error||"계산에 실패했습니다.");
       if(ticket!==sequence)return;
@@ -276,7 +278,7 @@
     }catch(error){
       if(ticket===sequence)el("plNotice").textContent=error.message;
     }finally{
-      if(ticket===sequence)el("plRun").disabled=false;
+      if(ticket===sequence){pending=null;el("plRun").disabled=false;}
     }
   }
   async function importDesign(event){
@@ -375,6 +377,11 @@
     dialog.scrollTop=0;
     if(el("plForm").checkValidity())calculate();
   }
-  dialog.onclose=()=>{sync();++sequence;};
+  dialog.onclose=()=>{
+    if(dialog.open||!el("plForm"))return;
+    sync();invalidate();
+    previousLine=null;
+    dialog.replaceChildren();
+  };
   $("planner").onclick=open;
 })();

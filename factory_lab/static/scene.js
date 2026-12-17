@@ -490,7 +490,11 @@ window.createFactoryScene = function createFactoryScene(host, select) {
     } else lastTime=0;
   }
   function invalidate() {
-    if (!visible || document.hidden) backdrop.clear();
+    if (!visible || document.hidden) {
+      backdrop.clear();lastTime=0;
+      cancelAnimationFrame(raf);raf=0;
+      return;
+    }
     dirty=true;
     if (!raf) raf=requestAnimationFrame(frame);
   }
@@ -550,10 +554,10 @@ window.createFactoryScene = function createFactoryScene(host, select) {
       next.stations.forEach((s,i)=>{
         if (Number.isFinite(s.cycles) && Number.isFinite(s.phase)) {
           const target=s.cycles+s.phase;
-          if (!state||next.paused||!s.running||reduced.matches||target<cycles[i]||target-cycles[i]>1) {
+          if (!state||next.run_id!==state.run_id||next.paused||!s.running||reduced.matches||target<cycles[i]||target-cycles[i]>1) {
             cycles[i]=target;
           }
-          if (!state||next.tick!==state.tick||state.paused!==next.paused) {
+          if (!state||next.tick!==state.tick||state.paused!==next.paused||next.speed!==state.speed) {
             // At high speed multiple ticks may arrive in the same poll.
             const ticks=state?max(1,next.tick-state.tick):1;
             rate[i]=(target-cycles[i])*(next.speed||1)/(1000*ticks);
