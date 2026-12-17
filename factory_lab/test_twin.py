@@ -104,6 +104,17 @@ class FixedTests(unittest.TestCase):
             self.assertEqual(fetch(port, "/api/twin?source=vision&run=" + desk.exp.run_id)[0], 400)
             self.assertEqual(fetch(port, "/api/twin?source=vision")[0], 400)
 
+    def test_stale_tab_cannot_pause_replacement_order(self):
+        lab = Lab()
+        previous = lab.run_id
+        lab.control(dict(action="start_order", run_id=previous))
+        for action in ("pause", "speed", "inject", "repair", "reset"):
+            with self.assertRaisesRegex(ValueError, "stale browser"):
+                lab.control(dict(action=action, run_id=previous, value=True))
+        self.assertFalse(lab.paused)
+        lab.control(dict(action="pause", run_id=lab.run_id, value=True))
+        self.assertTrue(lab.paused)
+
     def test_replay_alone_does_not_start_the_clock_or_create_orders(self):
         with FactoryServer(0, 42, None) as server:
             for source in ("vision", "studio", "maintenance", "invalid"):
@@ -114,6 +125,19 @@ class FixedTests(unittest.TestCase):
 
 
 class CareTests(unittest.TestCase):
+    def test_blind_service_truth_stays_in_revealed_report(self):
+        with closing(MaintenanceStore()) as store:
+            desk = Desk(store)
+            run = decide(desk, "start", mode="blind")["run_id"]
+            while not desk.exp.line.done:
+                x = decide(desk, "advance", seconds=END)
+                self.assertNotIn("healthy_service", x["summary"])
+            self.assertNotIn('"healthy_service"', json.dumps(desk.load()))
+            self.assertIn("healthy_service", desk.exp.reveal()["policies"]["operator"])
+            data = twin._maintenance(desk, run)
+            for key in ("seed", "report", "timeline", "healthy_service", "assignment"):
+                self.assertNotIn('"' + key + '"', json.dumps(data))
+
     def test_care_replays_decisions_at_their_tick_without_truth_or_reveal(self):
         with closing(MaintenanceStore()) as store:
             desk = Desk(store)

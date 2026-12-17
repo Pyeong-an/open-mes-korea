@@ -17,7 +17,7 @@
   let focus="PRESS-02", activeId, requestId=0;
   const twin=window.mountTwin?.({
     source:"maintenance",host:$("floor"),pause:()=>{pause();return !busy;},
-    select(id){focus=id;},
+    select(id){focus=id;updateTwin();},
     replay:raw=>window.twinFixed(raw,"maintenance",{selected:focus}),
     inspect(frame){
       const ev=data.experiment?.active.find(e=>e.equipment_id===frame.active);
@@ -114,7 +114,7 @@
   function render(){
     const x=data.experiment, d=data.delivery;
     updateTwin();
-    $("connection").textContent=(d.enabled?`MES · 수신 ${d.accepted} / 대기 ${d.pending}`:"로컬 실험")+(d.durable?" · 자동 저장":" · 임시");
+    $("connection").textContent=(d.enabled?`MES · 전체 정비 수신 ${d.accepted} / 대기 ${d.pending}`:"로컬 실험")+(d.durable?" · 자동 저장":" · 임시");
     $("play").textContent=playing?"Ⅱ 일시정지":"▶ 재생";
     $("play").disabled=$("skip").disabled=!!x?.done;
     $("start").disabled=playing;

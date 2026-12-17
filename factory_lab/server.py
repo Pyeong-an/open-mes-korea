@@ -334,7 +334,7 @@ class Lab:
     def control(self, command):
         action = command.get("action")
         station = command.get("station")
-        if action in ("start_order", "retry_order") and command.get("run_id") != self.run_id:
+        if ("run_id" in command or action in ("start_order", "retry_order")) and command.get("run_id") != self.run_id:
             raise ValueError("stale browser")
         if action in ("start_order", "reset") and self.order and self.order.phase != "completed":
             raise ValueError("active order")

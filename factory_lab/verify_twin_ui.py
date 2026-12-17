@@ -132,6 +132,18 @@ def mobile(page, url):
     assert "경량" in page.inner_text(".tw-message")
     tool(page, "open")
     painted(page)
+    page.once("dialog", lambda d: d.accept())
+    page.select_option("#mode", "pair")
+    page.click("#start")
+    tick(page, 1)
+    page.click("#skip")
+    tick(page, 92)
+    page.click("#skip")
+    tick(page, 97)
+    for index, station in (("0", "FEED-01"), ("1", "PRESS-02")):
+        page.select_option(".tw-focus select", index)
+        tool(page, "act")
+        assert station in page.evaluate("document.activeElement.closest('.action').innerText")
     page.add_init_script("""const get=HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext=function(t,...args){
           return t==='webgl2'?null:get.call(this,t,...args);

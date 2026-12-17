@@ -94,7 +94,41 @@ def samples(page, n):
     }""", n)
 
 
-def equivalence(page):
+def through_shipment(page, config, mode, expected):
+    """Continue beyond the 64-tick cross-check, keeping only one batch in memory."""
+    plant = Plant(config)
+    plant.advance(64)
+    assert fingerprint(plant.snapshot()) == expected[-1]
+    while plant.status != "completed":
+        if plant.ops and plant.ops.hold:
+            command = dict(kind="resolve", decision="rework")
+            plant.operate(command)
+            assert page.evaluate("""async c=>{
+                if(!await act("ops",c))return false;
+                toggle(false);
+                return true;
+            }""", command)
+        chunk = []
+        for _ in range(32):
+            before = plant.tick
+            plant.advance(1)
+            assert plant.tick == before + 1 and plant.tick <= 6000
+            chunk.append(fingerprint(plant.snapshot()))
+            if plant.status == "completed" or plant.ops and plant.ops.hold:
+                break
+        actual = samples(page, len(chunk))
+        for i, row in enumerate(actual):
+            got = fingerprint(row)
+            assert got == chunk[i], (config["name"], mode, row["tick"],
+                                     [k for k in got if got[k] != chunk[i][k]])
+        if mode != "off":
+            assert page.locator(".tw-studio").get_attribute("data-tick") == str(plant.tick)
+    page.evaluate("document.getElementById('modal').close()")
+    assert plant.shipped == config["target"]
+    return plant.tick
+
+
+def equivalence(page, complete=False):
     presets = page.evaluate("presets")
     assert len(presets) >= 6
     for config in [*presets, stress_config(page)]:
@@ -103,6 +137,7 @@ def equivalence(page):
         for _ in range(64):
             plant.advance(1)
             expected.append(fingerprint(plant.snapshot()))
+        ticks = 64
         for mode in ("off", "on", "toggle"):
             page.click('[data-tw="lite"]')
             if mode != "off":
@@ -130,8 +165,10 @@ def equivalence(page):
                     assert page.locator(".tw-focus option").count() == 48
                     assert page.evaluate("studioView.stats().machines") == 48
                     assert "설비9 3호기 12초" in page.locator(".tw-foot").inner_text()
+            if complete:
+                ticks = through_shipment(page, config, mode, expected)
             assert page.evaluate('async () => await act("edit")')
-        print("PASS", config["name"], len(config["stations"]), "stations x 3 modes x 64 ticks", flush=True)
+        print("PASS", config["name"], len(config["stations"]), f"stations x 3 modes x {ticks} ticks", flush=True)
 
 
 def playback(page):
@@ -184,9 +221,9 @@ def playback(page):
     print("PASS maintenance handoff and stale link guard", flush=True)
 
 
-def verify(entry, channel):
+def verify(entry, channel, complete=False):
     with serve(entry) as url, sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, channel=channel, args=["--enable-unsafe-swiftshader"])
+        browser = p.chromium.launch(headless=True, channel=channel)
         try:
             page = browser.new_page(viewport={"width": 1280, "height": 900})
             page.set_default_timeout(15000)
@@ -196,7 +233,7 @@ def verify(entry, channel):
             page.goto(url + "/studio?twin=1")
             page.wait_for_selector('.tw-studio[data-mode="draft"] canvas')
             design(page)
-            equivalence(page)
+            equivalence(page, complete)
             playback(page)
             assert not errors, errors[:3]
         finally:
@@ -207,5 +244,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--entry", type=Path, default=ROOT / "server.py")
     parser.add_argument("--channel", default="msedge")
+    parser.add_argument("--through-ship", action="store_true", help="Compare every second through final shipment")
     args = parser.parse_args()
-    verify(args.entry, args.channel)
+    verify(args.entry, args.channel, args.through_ship)

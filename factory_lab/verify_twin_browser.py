@@ -36,12 +36,31 @@ def soak(entry, seconds, cycles, channel):
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page.set_default_timeout(15000)
         errors = []
+        requests = {"queries": 0, "commands": 0, "assets": 0}
+
+        def check_request(request):
+            path = urlsplit(request.url).path
+            if not request.url.startswith(url + "/"):
+                errors.append("Unexpected network destination")
+            if request.method != "GET":
+                requests["commands"] += 1
+            elif path == "/api/state":
+                requests["queries"] += 1
+            elif path in ("/twin-models.js", "/twin-gl.js"):
+                requests["assets"] += 1
+            elif path.startswith("/api/"):
+                errors.append(path)
+
+        page.on("request", check_request)
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.on("console", lambda e: print("Console", e.text, flush=True) if e.type == "error" else None)
+        page.on("console", lambda e: errors.append(e.text) if e.type == "error" else None)
         page.goto(url + "/?twin=1")
-        page.wait_for_selector(".tw-canvas canvas")
+        # The test driver keeps returned ElementHandles alive until disposed.
+        # Holding even one here would pin the first canvas and all its listeners.
+        page.wait_for_selector(".tw-canvas canvas").dispose()
         cdp = page.context.new_cdp_session(page)
-        gpu = page.eval_on_selector(".tw-canvas canvas", """c=>{
+        gpu = page.evaluate("""()=>{
+            const c=document.querySelector('.tw-canvas canvas');
             const gl=c.getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
             return gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
         }""")
@@ -54,7 +73,7 @@ def soak(entry, seconds, cycles, channel):
                 document.querySelectorAll('.tw-canvas canvas').length,dom:document.getElementsByTagName('*').length})""")
             if errors or snapshot["attached"] != 1 or not snapshot.get("frames"):
                 raise AssertionError((snapshot, errors[:5]))
-            snapshot.update(phase=phase, n=n, heap=cdp.send("Runtime.getHeapUsage")["usedSize"],
+            snapshot.update(phase=phase, n=n, **requests, heap=cdp.send("Runtime.getHeapUsage")["usedSize"],
                             listeners=cdp.send("Memory.getDOMCounters")["jsEventListeners"])
             samples.append(snapshot)
             print(json.dumps(snapshot), flush=True)
@@ -67,7 +86,9 @@ def soak(entry, seconds, cycles, channel):
             sample("continuous", round(monotonic() - start, 1))
         if seconds >= 60 and samples[-1]["tick"] - samples[0]["tick"] < seconds * .85:
             raise AssertionError("Simulation fell behind")
+        page.evaluate("window.disposedCanvases=[]")
         for n in range(1, cycles + 1):
+            page.evaluate("disposedCanvases.push(new WeakRef(document.querySelector('.tw-canvas canvas')))")
             page.click('[data-tw="lite"]')
             page.wait_for_selector(".tw-canvas canvas", state="detached")
             page.click('[data-tw="open"]')
@@ -76,6 +97,16 @@ def soak(entry, seconds, cycles, channel):
                 sample("toggle", n)
         if len({s["resources"] for s in samples}) != 1:
             raise AssertionError("Live GL resource count changed")
+        elapsed = monotonic() - start
+        # At 1x the original poller waits >=650 ms after each response.
+        if errors or requests["commands"] or requests["assets"] != 2 or requests["queries"] > 3 + elapsed / .65:
+            raise AssertionError((errors, requests, elapsed))
+        if samples[-1]["listeners"] > samples[0]["listeners"]:
+            raise AssertionError("Live listener count grew with toggles")
+        cdp.send("HeapProfiler.collectGarbage")
+        retained = page.evaluate("disposedCanvases.filter(ref=>ref.deref()).length")
+        if retained:
+            raise AssertionError(f"{retained} disposed 3D canvases retained")
         browser.close()
         print("PASS", seconds, "seconds and", cycles, "round trips", flush=True)
 

@@ -45,7 +45,8 @@ function download(name,data) {
   setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
 async function request(command) {
-  const response=await fetch("/api/studio",command?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)}:{});
+  const options=command?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)}:{};
+  const response=await fetch("/api/studio",{...options,signal:AbortSignal.timeout(30000)});
   const data=await response.json();
   if(!response.ok) throw new Error(data.error||"실험을 갱신하지 못했습니다.");
   // Configuration is immutable during a run. Keep full snapshots for export
@@ -432,7 +433,7 @@ async function sendAction(action,fields) {
     return true;
   } catch(e){
     toggle(false);note(e.message,true);render(false);
-    if(e instanceof TypeError||e instanceof SyntaxError||e.message.includes("다른 탭"))studioView?.stale();
+    if(e instanceof TypeError||e instanceof SyntaxError||e.name==="TimeoutError"||e.message.includes("다른 탭"))studioView?.stale();
     return false;
   }
 }

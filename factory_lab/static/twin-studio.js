@@ -199,7 +199,7 @@
       const request=++requestId,rev=session.rev;
       $("cycleSignal").disabled=true;
       try{
-        const response=await fetch("/api/studio-care");
+        const response=await fetch("/api/studio-care",{signal:AbortSignal.timeout(15000)});
         const data=await response.json();
         if(request!==requestId||session.rev!==rev||reviewing||!view.enabled)return;
         if(!response.ok)throw Error(data.error||"정비 상태를 읽을 수 없습니다.");
@@ -211,7 +211,10 @@
         view.received?.();
         update();
       }catch(error){
-        if(request===requestId&&session.rev===rev)note(error.message,true);
+        if(request===requestId&&session.rev===rev){
+          if(error instanceof TypeError||error.name==="TimeoutError")stale();
+          note(error.message,true);
+        }
       }finally{
         if(request===requestId)syncActions(view.enabled);
       }

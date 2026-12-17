@@ -21,8 +21,8 @@
     if(!Number.isSafeInteger(press)||!Number.isSafeInteger(pack)) return null;
     return {buffers:[copies(a.buffers[0],3+press),copies(a.buffers[1],1+pack)],last:serial(pack)};
   }
-  const receipt = d => !d?.enabled ? "MES 미연결" :
-    `MES ${d.error?"전송 오류 · ":""}수신 ${d.accepted??0} · 대기 ${d.backlog??((d.pending||0)+(d.unconfirmed||0))}`;
+  const receipt = (d,care) => !d?.enabled ? "MES 미연결" :
+    `MES ${care?"전체 정비":"현재 실행"} · ${d.error?"전송 오류 · ":""}수신 ${d.accepted??0} · 대기 ${(d.pending||0)+(d.unconfirmed||0)}`;
   function fixed(a,source,{playing=false,speed=1,selected="PRESS-02",delivery=null,mode=""}={}) {
     const care=source==="maintenance", tick=a?.tick??0, o=a?.order;
     const buffers=a?.buffers || [], good=care?a?.summary?.good:o?.good;
@@ -46,7 +46,8 @@
         quality:care?r.quality:(raw.every(Number.isFinite)?"ok":"missing")};
     });
     const latest=o?.latest;
-    const summary=a?.summary, open=a?.active?.find(e=>["open","acknowledged"].includes(e.status));
+    const summary=a?.summary, decisions=a?.active?.filter(e=>["open","acknowledged"].includes(e.status));
+    const open=decisions?.find(e=>e.equipment_id===selected)||decisions?.[0];
     const notice=care ? (open?`${open.equipment_id} · 정비 판단이 필요합니다.`:
       a?.done?`관측 종료 · ${summary.shipped_s?summary.shipped_s+"초 출하":"미출하"}`:
       a?`납기 ${a.due}초 · 계획 정지 ${summary.planned_s}초 · 고장 정지 ${summary.corrective_s}초`:
@@ -58,7 +59,7 @@
       stats:care?[["양품",`${good??0} / ${a?.target||50}`],["공정 대기",unit(a?buffers[0]+buffers[1]:null,"개")],
         ["정비 요청",unit(a?.queue?.length,"건")],["기사 대기",unit(summary?.queue_s,"초")]]:
         [["공급",unit(a.fed,"개")],["포장",unit(a.produced,"개")],["양품",unit(good,"개")],["불량",unit(o?.rejected,"개")]],
-      notice,meta:receipt(care?delivery:a?.mes),latest,active:open?.equipment_id,editable:false};
+      notice,meta:receipt(care?delivery:a?.mes,care),latest,active:open?.equipment_id,editable:false};
   }
 
   const iconPaths={

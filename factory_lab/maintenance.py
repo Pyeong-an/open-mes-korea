@@ -179,10 +179,14 @@ class Experiment:
                                  units=packet[2] if packet else None,
                                  state=line.states.get(sid, "ready"), trace=list(self.trace[sid]),
                                  result=self.latest.get(sid)))
+        summary = line.summary()
+        # This retrospective count depends on hidden wear, not on sensor data.
+        if line.mode == "blind" and self.report is None:
+            summary.pop("healthy_service")
         return dict(run_id=self.run_id, tick=line.tick, mode=line.mode, done=line.done,
                     first=self.first.copy(), stations=stations, buffers=line.buffers.copy(),
                     queue=[j.copy() for j in line.queue], next_start=line.starts(),
-                    summary=line.summary(), active=[dict(ev, review=self.review(sid))
+                    summary=summary, active=[dict(ev, review=self.review(sid))
                                                     for sid, ev in self.active.items()], model=VERSION,
                     target=TARGET, due=DUE, end=END, report=self.report)
 
@@ -220,6 +224,11 @@ class Desk:
                     delivery=self.store.status())
         if history:
             view["history"] = self.store.history(limit=40)
+            # Redact only the reader's JSON copy, never a persisted receipt.
+            if self.exp and self.exp.line.mode == "blind" and not self.exp.report:
+                for event in view["history"]:
+                    if event["run_id"] == self.exp.run_id:
+                        (event.get("outcome") or {}).pop("healthy_service", None)
         return view
 
     def load(self, *, history=True):

@@ -28,8 +28,10 @@ const scene = window.createFactoryScene($("scene"), select);
 const twinView=window.mountTwin?.({
   source:"vision",host:$("scene"),select,
   pause:async()=>{
+    if(busy||!state)return false;
+    const run=state.run_id;
     if(!state.paused) await control("pause",{value:true});
-    return state.paused;
+    return state.run_id===run&&state.paused;
   },
   replay:raw=>window.twinFixed(raw,"vision",{selected}),
   inspect(frame){
@@ -250,7 +252,7 @@ async function refresh(command) {
   try {
     const cursor=previous&&revision?"?run="+previous.run_id+"&after="+previous.tick:"";
     const response=await fetch(command?"/api/control":"/api/state"+cursor,command?
-      {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)}:
+      {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command),signal:AbortSignal.timeout(15000)}:
       {headers:revision?{"X-Lab-Revision":revision}:{},signal:AbortSignal.timeout(5000)});
     if(ticket!==requestId) return;
     if(response.status===204){twinView?.received();return;}
@@ -287,7 +289,7 @@ async function refresh(command) {
 async function control(action,options={}) {
   if(busy || !state || twinView?.reviewing) return;
   busy=true;
-  try {await refresh({action,...options});}
+  try {await refresh({action,run_id:state.run_id,...options});}
   finally {busy=false;schedulePoll();}
 }
 function schedulePoll(immediate=false) {
