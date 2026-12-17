@@ -1,5 +1,7 @@
 # Factory Lab 계산 성능과 경량 실행
 
+이 문서는 앞선 최적화 기록입니다. 최근 3D 포함판의 계산 시간, 메모리와 오류 복구 시험은 [포크 전체 검증](FORK_REVIEW.md)에 정리했습니다.
+
 [최신 배포 파일과 컨테이너 크기 비교](SIZE.md)에 메모리 최적화 이후의 빌드 방식, 계산 시간, 최대 메모리와 재현 방법을 정리했습니다. 아래 메모리와 CPU 실험은 각각 당시의 두 버전을 비교합니다.
 
 **공장 설계를 열고 와셔 1만 개를 생산한 뒤 출하 이력을 조회하고 공정 기록 6천 행을 재생했을 때, 서버의 최대 작업 집합이 42.57MiB에서 32.74MiB로 23.1% 줄었습니다.** Windows와 CPython 3.12.10에서 [계산 최적화 직후](https://github.com/Pyeong-an/open-mes-korea/commit/042446d)와 [메모리 최적화 후](https://github.com/Pyeong-an/open-mes-korea/commit/f1691b8)를 비교했습니다. [측정 원본과 SHA-256](benchmarks/memory.json)에서 실행 순서별 결과를 볼 수 있습니다.

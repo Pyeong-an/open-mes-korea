@@ -1,5 +1,7 @@
 # 3D 디지털 트윈의 계산 시간과 메모리, 파일 크기
 
+이 문서는 3D 최적화 당시의 비교입니다. 이후의 검사·저장·화면 변경과 실행 파일 크기는 [포크 전체 검증](FORK_REVIEW.md)에서 확인하세요.
+
 [이전 버전 99142fd](https://github.com/Pyeong-an/open-mes-korea/commit/99142fd)와 [개선 버전 4f8301d](https://github.com/Pyeong-an/open-mes-korea/commit/4f8301d)를 비교했습니다. [측정 원자료와 SHA-256](benchmarks/twin_optimization.json) · [실행 안내](TWIN.md) · [기능 검증](TWIN_REVIEW.md)
 
 12공정에 설비 48대를 두고 작업 이력 175초를 재생했습니다. 화면을 갱신하는 계산 시간은 **69.0%**, 조회 요청 한 건을 처리할 때 파이썬이 추가로 할당한 메모리 최고치는 **95.1%** 줄었습니다. 보관하는 장면 수와 공장 시계는 그대로입니다.
