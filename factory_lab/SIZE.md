@@ -1,6 +1,6 @@
 # Factory Lab 배포 크기와 실행 성능
 
-이 페이지의 표는 예지보전을 추가하기 전의 최적화 기록입니다. [정책 비교 최적화](MAINTENANCE_COST.md) 후 기본 단일 파일은 171,998바이트, 고압축 단일 파일은 159,943바이트입니다. 빌드별 크기와 SHA-256은 [측정 파일](benchmarks/maintenance_optimization.json)에 있습니다.
+[3D와 경량판의 최신 측정 및 빌드 방법](TWIN_OPTIMIZATION.md)을 확인하세요. 이 페이지의 표는 예지보전을 추가하기 전의 최적화 기록입니다. [정책 비교 최적화](MAINTENANCE_COST.md) 후 기본 단일 파일은 171,998바이트, 고압축 단일 파일은 159,943바이트입니다. 빌드별 크기와 SHA-256은 [측정 파일](benchmarks/maintenance_optimization.json)에 있습니다.
 
 [기준 버전 9397623](https://github.com/Pyeong-an/open-mes-korea/commit/9397623)과 [경량 빌드 36e23d6](https://github.com/Pyeong-an/open-mes-korea/commit/36e23d6)를 비교했다. [측정값과 결과 해시](benchmarks/size.json)를 함께 제공한다.
 
@@ -29,6 +29,7 @@ $esbuild = "../factory-build/node_modules/@esbuild/win32-x64/esbuild.exe"
 uv run --no-project --python 3.12 --with zopfli==0.2.3.post1 python -B factory_lab/build_lite.py --esbuild $esbuild --zopfli --output ../Factory-Lab.pyz
 ```
 
+- `--pack-web`을 추가하면 종류별로 인접한 CSS, HTML, JS를 묶어 압축한다. 묶음 크기 목표는 80KiB이며 개별 파일을 쪼개지 않는다. 브라우저 요청 주소는 같다. 서버가 처음 파일을 꺼낼 때 해당 묶음을 잠시 메모리에 푼다. `--twin`, `--esbuild`, `--zopfli`와 함께 쓸 수 있다. 개별 소스 파일이 필요한 `--source`와는 함께 쓸 수 없다.
 - Python 소스는 문자열과 줄 번호를 보존하고, 공백과 주석 및 실행에 사용하지 않는 설명 문자열을 줄인다. 구문 트리와 행 번호 검사를 통과한 후보만 사용한다. 축소본의 열 번호와 설명 문자열은 달라질 수 있다.
 - 기본 빌드는 외부 도구 없이 화면 코드의 일부 공백과 주석을 줄인다. 고압축 빌드는 자바스크립트 축소와 CSS 공백 정리에 esbuild를 사용한다. Zopfli는 빌드 시간을 더 들여 표준 DEFLATE로 압축한다. 실행 시 임시 파일로 풀어 둘 필요가 없다.
 - 측정에 사용한 고압축 파일의 SHA-256은 `0bbda5534a56ed4a59a6efafbc12dc65b1beb0f34b2030321986a4a1594434db`다. Windows와 CPython 3.12.10에서 커밋한 입력 파일 38개로 다시 빌드해 일치했다. 도구 버전과 환경에 따라 크기와 해시는 달라질 수 있다.

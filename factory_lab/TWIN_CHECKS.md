@@ -1,6 +1,6 @@
 # Factory Lab 3D 검증 기록
 
-[후속 검증과 최신 수치](TWIN_REVIEW.md)에서 호기 추적, 기록 대조, GLB, 운반 경로와 변경된 패키지를 확인하세요. 아래 22개 항목과 측정치는 [첫 구현](https://github.com/Pyeong-an/open-mes-korea/commit/293555c)을 기준으로 보존했습니다.
+[후속 검증](TWIN_REVIEW.md)에서 호기 추적, 기록 대조, GLB와 운반 경로를 확인할 수 있습니다. 실행 파일의 크기와 성능은 [최신 측정](TWIN_OPTIMIZATION.md)을 참고하세요. 아래 22개 항목과 측정치는 [첫 구현](https://github.com/Pyeong-an/open-mes-korea/commit/293555c)을 기준으로 보존했습니다.
 
 2026-12-17 · 개인 포크 `feat/factory-lab` · [실행 및 시연 순서](TWIN.md) · [측정 원자료](benchmarks/twin.json)
 

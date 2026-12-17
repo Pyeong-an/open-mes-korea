@@ -1,0 +1,1262 @@
+{
+  "baseline": "99142fd28fee7c2b31c4dd94f0961526016473e8",
+  "runtime_commit": "4f8301df3becbbbadf22d314ceca04c9b759b3cb",
+  "measurement_scope": "Local Windows, Python 3.12.10, Edge. No plant devices. Layer-specific allocation sizes, not process RSS or total GPU memory.",
+  "package": {
+    "previous": {
+      "full": {
+        "size_bytes": 203009,
+        "sha256": "cc29a99edd932f835d6e771659075e6f3b5d4c084a4602867e97b0b48468c9ae"
+      },
+      "lite": {
+        "size_bytes": 162556,
+        "sha256": "970d17725f150a122b354fa26457d78c61ac0bc246805248214d99bc0bdcd5bb"
+      },
+      "standard_bytes": {
+        "full": 221755,
+        "lite": 175164
+      }
+    },
+    "pack_web": {
+      "standard": {
+        "full": {
+          "size_bytes": 211382,
+          "sha256": "6c054a68395734f125ac2ecb012911a8f0f248eeb547a44565a05677629a4ebb"
+        },
+        "lite": {
+          "size_bytes": 164773,
+          "sha256": "232b4b18074ca56ee7a7a40c060fa44ff20dfca1175a9f98834a050157410622"
+        }
+      },
+      "compressed_startup": {
+        "full": {
+          "size_bytes": 188968,
+          "sha256": "43b3764cbbbb6669336f2710bed1b348b80f637640ba728f8faf616136d57fc2",
+          "median_ms": 340.34,
+          "raw_ms": [
+            342.32,
+            327.48,
+            303.86,
+            357.01,
+            340.34,
+            326.67,
+            341.73
+          ]
+        },
+        "lite": {
+          "size_bytes": 150452,
+          "sha256": "8d5d2ecddd751f3cca8001669986e91d01f80f72afce0644d50e5a5ca7b0389b",
+          "median_ms": 326.18,
+          "raw_ms": [
+            312.58,
+            326.18,
+            316.86,
+            355.82,
+            434.59,
+            341.37,
+            311.86
+          ]
+        }
+      }
+    }
+  },
+  "ui": {
+    "before": {
+      "active_us": 165.71,
+      "hidden_us": 62.29,
+      "history_bytes": 1524004,
+      "buffer_bytes": 221184
+    },
+    "after": {
+      "active_us": 51.43,
+      "hidden_us": 1.14,
+      "history_bytes": 1201804,
+      "buffer_bytes": 153160
+    },
+    "method": "175 frames per batch, 3 warmups then median of 9, 3 runs per version. Synchronous adapter, DOM and renderer updates. V8 history delta after GC.",
+    "runs": [
+      {
+        "browser": "159.0.4402.55",
+        "ticks": 175,
+        "lanes": 48
+      },
+      {
+        "entry": "final.pyz",
+        "active_us": 160.57,
+        "hidden_us": 61.14,
+        "before_bytes": 3410076,
+        "history_bytes": 1529772,
+        "buffer_bytes": 221184,
+        "ui_digest": "f65e073146ed8f85d962f4a7586a823728924d37525ac55842bec8af804ed0c3"
+      },
+      {
+        "entry": "checked-full.pyz",
+        "active_us": 51.43,
+        "hidden_us": 1.14,
+        "before_bytes": 3294540,
+        "history_bytes": 1201804,
+        "buffer_bytes": 153160,
+        "ui_digest": "f65e073146ed8f85d962f4a7586a823728924d37525ac55842bec8af804ed0c3"
+      },
+      {
+        "entry": "checked-full.pyz",
+        "active_us": 46.86,
+        "hidden_us": 0.57,
+        "before_bytes": 3286080,
+        "history_bytes": 1204052,
+        "buffer_bytes": 153160,
+        "ui_digest": "f65e073146ed8f85d962f4a7586a823728924d37525ac55842bec8af804ed0c3"
+      },
+      {
+        "entry": "final.pyz",
+        "active_us": 165.71,
+        "hidden_us": 68.57,
+        "before_bytes": 3429184,
+        "history_bytes": 1524004,
+        "buffer_bytes": 221184,
+        "ui_digest": "f65e073146ed8f85d962f4a7586a823728924d37525ac55842bec8af804ed0c3"
+      },
+      {
+        "entry": "final.pyz",
+        "active_us": 171.43,
+        "hidden_us": 62.29,
+        "before_bytes": 3440904,
+        "history_bytes": 1517780,
+        "buffer_bytes": 221184,
+        "ui_digest": "f65e073146ed8f85d962f4a7586a823728924d37525ac55842bec8af804ed0c3"
+      },
+      {
+        "entry": "checked-full.pyz",
+        "active_us": 55.43,
+        "hidden_us": 1.14,
+        "before_bytes": 3289888,
+        "history_bytes": 1200972,
+        "buffer_bytes": 153160,
+        "ui_digest": "f65e073146ed8f85d962f4a7586a823728924d37525ac55842bec8af804ed0c3"
+      }
+    ]
+  },
+  "replay_http": {
+    "before": {
+      "vision": {
+        "frames": 410.0,
+        "peak_bytes": 3239370.0,
+        "json_bytes": 380000.0,
+        "gzip_bytes": 46176.5,
+        "median_ms": 6.9265
+      },
+      "maintenance": {
+        "frames": 211.0,
+        "peak_bytes": 2539672.0,
+        "json_bytes": 357411.0,
+        "gzip_bytes": 25070.0,
+        "median_ms": 11.939499999999999
+      },
+      "studio": {
+        "frames": 175.0,
+        "peak_bytes": 12391585.0,
+        "json_bytes": 1528312.0,
+        "gzip_bytes": 59322.5,
+        "median_ms": 36.466
+      }
+    },
+    "after": {
+      "vision": {
+        "frames": 410.0,
+        "peak_bytes": 580228.5,
+        "json_bytes": 301618.0,
+        "gzip_bytes": 42166.0,
+        "median_ms": 6.096
+      },
+      "maintenance": {
+        "frames": 211.0,
+        "peak_bytes": 396553.0,
+        "json_bytes": 258155.0,
+        "gzip_bytes": 21846.5,
+        "median_ms": 11.6105
+      },
+      "studio": {
+        "frames": 175.0,
+        "peak_bytes": 613266.0,
+        "json_bytes": 592436.0,
+        "gzip_bytes": 23137.5,
+        "median_ms": 19.476
+      }
+    },
+    "method": "Two 25-run medians per version, ABBA. In-memory HTTP request to gzip body, no network. tracemalloc peak measured separately. compact=1 on new viewer.",
+    "runs": [
+      {
+        "runs": 25,
+        "compact": false,
+        "motion_container_bytes": 54112,
+        "vision": {
+          "frames": 410,
+          "peak_bytes": 3239370,
+          "json_bytes": 380000,
+          "gzip_bytes": 46177,
+          "median_ms": 6.595
+        },
+        "maintenance": {
+          "frames": 211,
+          "peak_bytes": 2539672,
+          "json_bytes": 357411,
+          "gzip_bytes": 25062,
+          "median_ms": 11.862
+        },
+        "studio": {
+          "frames": 175,
+          "peak_bytes": 12391585,
+          "json_bytes": 1528312,
+          "gzip_bytes": 59321,
+          "median_ms": 37.005
+        }
+      },
+      {
+        "runs": 25,
+        "compact": true,
+        "motion_container_bytes": 5136,
+        "vision": {
+          "frames": 410,
+          "peak_bytes": 580227,
+          "json_bytes": 301618,
+          "gzip_bytes": 42167,
+          "median_ms": 5.854
+        },
+        "maintenance": {
+          "frames": 211,
+          "peak_bytes": 396553,
+          "json_bytes": 258155,
+          "gzip_bytes": 21845,
+          "median_ms": 11.505
+        },
+        "studio": {
+          "frames": 175,
+          "peak_bytes": 613266,
+          "json_bytes": 592436,
+          "gzip_bytes": 23137,
+          "median_ms": 19.482
+        }
+      },
+      {
+        "runs": 25,
+        "compact": true,
+        "motion_container_bytes": 5136,
+        "vision": {
+          "frames": 410,
+          "peak_bytes": 580230,
+          "json_bytes": 301618,
+          "gzip_bytes": 42165,
+          "median_ms": 6.338
+        },
+        "maintenance": {
+          "frames": 211,
+          "peak_bytes": 396553,
+          "json_bytes": 258155,
+          "gzip_bytes": 21848,
+          "median_ms": 11.716
+        },
+        "studio": {
+          "frames": 175,
+          "peak_bytes": 613266,
+          "json_bytes": 592436,
+          "gzip_bytes": 23138,
+          "median_ms": 19.47
+        }
+      },
+      {
+        "runs": 25,
+        "compact": false,
+        "motion_container_bytes": 54112,
+        "vision": {
+          "frames": 410,
+          "peak_bytes": 3239370,
+          "json_bytes": 380000,
+          "gzip_bytes": 46176,
+          "median_ms": 7.258
+        },
+        "maintenance": {
+          "frames": 211,
+          "peak_bytes": 2539672,
+          "json_bytes": 357411,
+          "gzip_bytes": 25078,
+          "median_ms": 12.017
+        },
+        "studio": {
+          "frames": 175,
+          "peak_bytes": 12391585,
+          "json_bytes": 1528312,
+          "gzip_bytes": 59324,
+          "median_ms": 35.927
+        }
+      }
+    ],
+    "full_fields_compatibility": {
+      "runs": 11,
+      "compact": false,
+      "motion_container_bytes": 5136,
+      "vision": {
+        "frames": 410,
+        "peak_bytes": 586457,
+        "json_bytes": 380000,
+        "gzip_bytes": 47233,
+        "median_ms": 6.87
+      },
+      "maintenance": {
+        "frames": 211,
+        "peak_bytes": 444264,
+        "json_bytes": 357411,
+        "gzip_bytes": 25258,
+        "median_ms": 13.251
+      },
+      "studio": {
+        "frames": 175,
+        "peak_bytes": 961314,
+        "json_bytes": 1528312,
+        "gzip_bytes": 59073,
+        "median_ms": 34.621
+      }
+    }
+  },
+  "materialized_local_replay_and_storage": {
+    "before": {
+      "bytes": 1243312,
+      "changes": 845
+    },
+    "vision": {
+      "frames": 410,
+      "peak_bytes": 1284169,
+      "json_bytes": 380000,
+      "gzip_bytes": 47165
+    },
+    "maintenance": {
+      "frames": 211,
+      "peak_bytes": 898585,
+      "json_bytes": 357411,
+      "gzip_bytes": 25129
+    },
+    "studio": {
+      "frames": 175,
+      "peak_bytes": 4867824,
+      "json_bytes": 1528312,
+      "gzip_bytes": 59472
+    },
+    "after": {
+      "bytes": 1243312,
+      "changes": 845
+    }
+  },
+  "glb_cost": {
+    "base": "99142fd28fee7c2b31c4dd94f0961526016473e8",
+    "browser": "159.0.4402.55",
+    "batch": 5,
+    "original": {
+      "file_bytes": 546716,
+      "per_call_ms": [
+        12.88,
+        12.7,
+        11.58,
+        12.38,
+        11.74,
+        12.44,
+        13.14,
+        12.22,
+        12.3
+      ],
+      "retained_js_bytes": [
+        2126309,
+        2111185,
+        2091917,
+        2091665,
+        2091885,
+        2099121,
+        2091961,
+        2091773,
+        2091701
+      ],
+      "median_per_call_ms": 12.38,
+      "median_retained_js_bytes": 2091917
+    },
+    "optimized": {
+      "file_bytes": 265412,
+      "per_call_ms": [
+        4.28,
+        3.94,
+        4.2,
+        4.2,
+        3.76,
+        3.9,
+        4.4,
+        5.64,
+        4.92
+      ],
+      "retained_js_bytes": [
+        323212,
+        271432,
+        270440,
+        276136,
+        270004,
+        269960,
+        269904,
+        269904,
+        270036
+      ],
+      "median_per_call_ms": 4.2,
+      "median_retained_js_bytes": 270036
+    }
+  },
+  "glb_validation": [
+    {
+      "source": "vision",
+      "bytes": 55124,
+      "meshes": 521,
+      "lanes": 3,
+      "validatorVersion": "2.0.0-dev.3.10",
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 0,
+      "numHints": 0
+    },
+    {
+      "source": "maintenance",
+      "bytes": 54856,
+      "meshes": 513,
+      "lanes": 3,
+      "validatorVersion": "2.0.0-dev.3.10",
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 0,
+      "numHints": 0
+    },
+    {
+      "source": "studio",
+      "bytes": 265412,
+      "meshes": 5300,
+      "lanes": 48,
+      "validatorVersion": "2.0.0-dev.3.10",
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 0,
+      "numHints": 0
+    },
+    {
+      "source": "csv",
+      "bytes": 5192,
+      "meshes": 21,
+      "lanes": 2,
+      "validatorVersion": "2.0.0-dev.3.10",
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 0,
+      "numHints": 0
+    }
+  ],
+  "render_6s": [
+    {
+      "channel": "msedge",
+      "version": "159.0.4402.55",
+      "requested": "default",
+      "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+      "os": "Windows-11-10.0.26300-SP0",
+      "renderer_sha256": "e9bebce186b423798c95006f990e330e50114cc77ce87958b96c4288d43aaaaf"
+    },
+    {
+      "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "eco": false,
+      "css": [
+        1920,
+        1080
+      ],
+      "pixels": [
+        1920,
+        1080
+      ],
+      "machines": 3,
+      "frames": 324,
+      "ms": 6015.1,
+      "fps": 53.86,
+      "avg_ms": 18.57,
+      "p95_ms": 18.1,
+      "draw_calls": 1944,
+      "buffer_bytes": 31136,
+      "software": false,
+      "target_fps": 30
+    },
+    {
+      "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "eco": true,
+      "css": [
+        1920,
+        1080
+      ],
+      "pixels": [
+        989,
+        556
+      ],
+      "machines": 48,
+      "frames": 336,
+      "ms": 6004.9,
+      "fps": 55.95,
+      "avg_ms": 17.87,
+      "p95_ms": 18.1,
+      "draw_calls": 2016,
+      "buffer_bytes": 140616,
+      "software": false,
+      "target_fps": 15
+    },
+    {
+      "channel": "msedge",
+      "version": "159.0.4402.55",
+      "requested": "software",
+      "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+      "os": "Windows-11-10.0.26300-SP0",
+      "renderer_sha256": "e9bebce186b423798c95006f990e330e50114cc77ce87958b96c4288d43aaaaf"
+    },
+    {
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "eco": false,
+      "css": [
+        1920,
+        1080
+      ],
+      "pixels": [
+        894,
+        503
+      ],
+      "machines": 3,
+      "frames": 257,
+      "ms": 6016.4,
+      "fps": 42.72,
+      "avg_ms": 23.41,
+      "p95_ms": 33.4,
+      "draw_calls": 1542,
+      "buffer_bytes": 31136,
+      "software": true,
+      "target_fps": 30
+    },
+    {
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "eco": true,
+      "css": [
+        1920,
+        1080
+      ],
+      "pixels": [
+        822,
+        462
+      ],
+      "machines": 48,
+      "frames": 136,
+      "ms": 6033,
+      "fps": 22.54,
+      "avg_ms": 44.36,
+      "p95_ms": 50.1,
+      "draw_calls": 816,
+      "buffer_bytes": 140616,
+      "software": true,
+      "target_fps": 15
+    }
+  ],
+  "hardware_8s_abba": [
+    [
+      {
+        "channel": "msedge",
+        "version": "159.0.4402.55",
+        "requested": "default",
+        "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+        "os": "Windows-11-10.0.26300-SP0",
+        "renderer_sha256": "4e9d7fb0a123f03b5c6e66524fc0333fce7a301190a618642fb3d5ef96a923df"
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": false,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          1920,
+          1080
+        ],
+        "machines": 3,
+        "frames": 481,
+        "ms": 8016.5,
+        "fps": 60,
+        "avg_ms": 16.67,
+        "p95_ms": 16.8,
+        "draw_calls": 2886,
+        "buffer_bytes": 57344,
+        "software": false,
+        "target_fps": 30
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": true,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          989,
+          556
+        ],
+        "machines": 48,
+        "frames": 481,
+        "ms": 8016.4,
+        "fps": 60,
+        "avg_ms": 16.67,
+        "p95_ms": 16.8,
+        "draw_calls": 2886,
+        "buffer_bytes": 204800,
+        "software": false,
+        "target_fps": 15
+      }
+    ],
+    [
+      {
+        "channel": "msedge",
+        "version": "159.0.4402.55",
+        "requested": "default",
+        "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+        "os": "Windows-11-10.0.26300-SP0",
+        "renderer_sha256": "e9bebce186b423798c95006f990e330e50114cc77ce87958b96c4288d43aaaaf"
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": false,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          1920,
+          1080
+        ],
+        "machines": 3,
+        "frames": 467,
+        "ms": 8016.5,
+        "fps": 58.25,
+        "avg_ms": 17.17,
+        "p95_ms": 16.8,
+        "draw_calls": 2802,
+        "buffer_bytes": 31136,
+        "software": false,
+        "target_fps": 30
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": true,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          989,
+          556
+        ],
+        "machines": 48,
+        "frames": 481,
+        "ms": 8016.5,
+        "fps": 60,
+        "avg_ms": 16.67,
+        "p95_ms": 16.8,
+        "draw_calls": 2886,
+        "buffer_bytes": 140616,
+        "software": false,
+        "target_fps": 15
+      }
+    ],
+    [
+      {
+        "channel": "msedge",
+        "version": "159.0.4402.55",
+        "requested": "default",
+        "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+        "os": "Windows-11-10.0.26300-SP0",
+        "renderer_sha256": "e9bebce186b423798c95006f990e330e50114cc77ce87958b96c4288d43aaaaf"
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": false,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          1920,
+          1080
+        ],
+        "machines": 3,
+        "frames": 467,
+        "ms": 8016.6,
+        "fps": 58.25,
+        "avg_ms": 17.17,
+        "p95_ms": 16.8,
+        "draw_calls": 2802,
+        "buffer_bytes": 31136,
+        "software": false,
+        "target_fps": 30
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": true,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          989,
+          556
+        ],
+        "machines": 48,
+        "frames": 481,
+        "ms": 8016.4,
+        "fps": 60,
+        "avg_ms": 16.67,
+        "p95_ms": 16.8,
+        "draw_calls": 2886,
+        "buffer_bytes": 140616,
+        "software": false,
+        "target_fps": 15
+      }
+    ],
+    [
+      {
+        "channel": "msedge",
+        "version": "159.0.4402.55",
+        "requested": "default",
+        "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+        "os": "Windows-11-10.0.26300-SP0",
+        "renderer_sha256": "4e9d7fb0a123f03b5c6e66524fc0333fce7a301190a618642fb3d5ef96a923df"
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": false,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          1920,
+          1080
+        ],
+        "machines": 3,
+        "frames": 454,
+        "ms": 8651.4,
+        "fps": 52.48,
+        "avg_ms": 19.06,
+        "p95_ms": 16.8,
+        "draw_calls": 2724,
+        "buffer_bytes": 57344,
+        "software": false,
+        "target_fps": 30
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": true,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          989,
+          556
+        ],
+        "machines": 48,
+        "frames": 411,
+        "ms": 8015.9,
+        "fps": 51.27,
+        "avg_ms": 19.5,
+        "p95_ms": 18.1,
+        "draw_calls": 2466,
+        "buffer_bytes": 204800,
+        "software": false,
+        "target_fps": 15
+      }
+    ]
+  ],
+  "motion_control": {
+    "sync": [
+      {
+        "channel": "msedge",
+        "version": "159.0.4402.55",
+        "requested": "default",
+        "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+        "os": "Windows-11-10.0.26300-SP0",
+        "renderer_sha256": "e9bebce186b423798c95006f990e330e50114cc77ce87958b96c4288d43aaaaf"
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": false,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          1920,
+          1080
+        ],
+        "machines": 3,
+        "frames": 323,
+        "ms": 6003.1,
+        "staggered": false,
+        "idle_ticks": [
+          8
+        ],
+        "fps": 53.81,
+        "avg_ms": 18.59,
+        "p95_ms": 18.1,
+        "draw_calls": 1938,
+        "buffer_bytes": 31136,
+        "software": false,
+        "target_fps": 30
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": true,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          989,
+          556
+        ],
+        "machines": 48,
+        "frames": 338,
+        "ms": 6015.3,
+        "staggered": false,
+        "idle_ticks": [],
+        "fps": 56.19,
+        "avg_ms": 17.8,
+        "p95_ms": 18.1,
+        "draw_calls": 2028,
+        "buffer_bytes": 140616,
+        "software": false,
+        "target_fps": 15
+      }
+    ],
+    "stagger": [
+      {
+        "channel": "msedge",
+        "version": "159.0.4402.55",
+        "requested": "default",
+        "cpu": "Intel(R) Core(TM) Ultra 5 228V",
+        "os": "Windows-11-10.0.26300-SP0",
+        "renderer_sha256": "e9bebce186b423798c95006f990e330e50114cc77ce87958b96c4288d43aaaaf"
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": false,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          1920,
+          1080
+        ],
+        "machines": 3,
+        "frames": 337,
+        "ms": 6005.8,
+        "staggered": true,
+        "idle_ticks": [],
+        "fps": 56.11,
+        "avg_ms": 17.82,
+        "p95_ms": 18.1,
+        "draw_calls": 2022,
+        "buffer_bytes": 31136,
+        "software": false,
+        "target_fps": 30
+      },
+      {
+        "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "eco": true,
+        "css": [
+          1920,
+          1080
+        ],
+        "pixels": [
+          989,
+          556
+        ],
+        "machines": 48,
+        "frames": 337,
+        "ms": 6007.8,
+        "staggered": false,
+        "idle_ticks": [],
+        "fps": 56.09,
+        "avg_ms": 17.83,
+        "p95_ms": 18.1,
+        "draw_calls": 2022,
+        "buffer_bytes": 140616,
+        "software": false,
+        "target_fps": 15
+      }
+    ]
+  },
+  "soak": [
+    {
+      "gpu": "ANGLE (Intel, Intel(R) Arc(TM) 130V GPU (16GB) (0x000064A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "version": "159.0.4402.55"
+    },
+    {
+      "frames": 1,
+      "drawCalls": 8,
+      "instances": 978,
+      "machines": 3,
+      "width": 825,
+      "height": 390,
+      "resources": 24,
+      "software": false,
+      "active": false,
+      "visible": true,
+      "following": false,
+      "isolated": false,
+      "visibleMachines": 3,
+      "shadowBakes": 1,
+      "shadowBits": 24,
+      "stagingBytes": 5376,
+      "bufferBytes": 31136,
+      "tick": 1,
+      "attached": 1,
+      "dom": 373,
+      "phase": "start",
+      "n": 0,
+      "queries": 1,
+      "commands": 0,
+      "assets": 2,
+      "heap": 2432172,
+      "listeners": 97
+    },
+    {
+      "frames": 2904,
+      "drawCalls": 17426,
+      "instances": 1525504,
+      "machines": 3,
+      "width": 825,
+      "height": 390,
+      "resources": 24,
+      "software": false,
+      "active": false,
+      "visible": true,
+      "following": false,
+      "isolated": false,
+      "visibleMachines": 3,
+      "shadowBakes": 1,
+      "shadowBits": 24,
+      "stagingBytes": 5376,
+      "bufferBytes": 31136,
+      "tick": 60,
+      "attached": 1,
+      "dom": 373,
+      "phase": "continuous",
+      "n": 60.0,
+      "queries": 91,
+      "commands": 0,
+      "assets": 2,
+      "heap": 2870612,
+      "listeners": 97
+    },
+    {
+      "frames": 4374,
+      "drawCalls": 26246,
+      "instances": 2297202,
+      "machines": 3,
+      "width": 825,
+      "height": 390,
+      "resources": 24,
+      "software": false,
+      "active": false,
+      "visible": true,
+      "following": false,
+      "isolated": false,
+      "visibleMachines": 3,
+      "shadowBakes": 1,
+      "shadowBits": 24,
+      "stagingBytes": 5376,
+      "bufferBytes": 31136,
+      "tick": 90,
+      "attached": 1,
+      "dom": 373,
+      "phase": "continuous",
+      "n": 90.0,
+      "queries": 136,
+      "commands": 0,
+      "assets": 2,
+      "heap": 2885140,
+      "listeners": 97
+    },
+    {
+      "frames": 4,
+      "drawCalls": 26,
+      "instances": 2540,
+      "machines": 3,
+      "width": 825,
+      "height": 390,
+      "resources": 24,
+      "software": false,
+      "active": true,
+      "visible": true,
+      "following": false,
+      "isolated": false,
+      "visibleMachines": 3,
+      "shadowBakes": 1,
+      "shadowBits": 24,
+      "stagingBytes": 5376,
+      "bufferBytes": 31136,
+      "tick": 91,
+      "attached": 1,
+      "dom": 373,
+      "phase": "toggle",
+      "n": 1,
+      "queries": 137,
+      "commands": 0,
+      "assets": 2,
+      "heap": 3112064,
+      "listeners": 97
+    },
+    {
+      "frames": 3,
+      "drawCalls": 20,
+      "instances": 2024,
+      "machines": 3,
+      "width": 825,
+      "height": 390,
+      "resources": 24,
+      "software": false,
+      "active": false,
+      "visible": true,
+      "following": false,
+      "isolated": false,
+      "visibleMachines": 3,
+      "shadowBakes": 1,
+      "shadowBits": 24,
+      "stagingBytes": 5376,
+      "bufferBytes": 31136,
+      "tick": 91,
+      "attached": 1,
+      "dom": 373,
+      "phase": "toggle",
+      "n": 3,
+      "queries": 137,
+      "commands": 0,
+      "assets": 2,
+      "heap": 3339288,
+      "listeners": 97
+    },
+    {
+      "frames": 3,
+      "drawCalls": 20,
+      "instances": 2024,
+      "machines": 3,
+      "width": 825,
+      "height": 390,
+      "resources": 24,
+      "software": false,
+      "active": false,
+      "visible": true,
+      "following": false,
+      "isolated": false,
+      "visibleMachines": 3,
+      "shadowBakes": 1,
+      "shadowBits": 24,
+      "stagingBytes": 5376,
+      "bufferBytes": 31136,
+      "tick": 92,
+      "attached": 1,
+      "dom": 373,
+      "phase": "toggle",
+      "n": 10,
+      "queries": 139,
+      "commands": 0,
+      "assets": 2,
+      "heap": 3436784,
+      "listeners": 97
+    },
+    {
+      "frames": 3,
+      "drawCalls": 20,
+      "instances": 2015,
+      "machines": 3,
+      "width": 825,
+      "height": 390,
+      "resources": 24,
+      "software": false,
+      "active": false,
+      "visible": true,
+      "following": false,
+      "isolated": false,
+      "visibleMachines": 3,
+      "shadowBakes": 1,
+      "shadowBits": 24,
+      "stagingBytes": 5376,
+      "bufferBytes": 31136,
+      "tick": 94,
+      "attached": 1,
+      "dom": 373,
+      "phase": "toggle",
+      "n": 20,
+      "queries": 142,
+      "commands": 0,
+      "assets": 2,
+      "heap": 3536276,
+      "listeners": 97
+    },
+    {
+      "frames": 3,
+      "drawCalls": 20,
+      "instances": 2024,
+      "machines": 3,
+      "width": 825,
+      "height": 390,
+      "resources": 24,
+      "software": false,
+      "active": false,
+      "visible": true,
+      "following": false,
+      "isolated": false,
+      "visibleMachines": 3,
+      "shadowBakes": 1,
+      "shadowBits": 24,
+      "stagingBytes": 5376,
+      "bufferBytes": 31136,
+      "tick": 96,
+      "attached": 1,
+      "dom": 373,
+      "phase": "toggle",
+      "n": 30,
+      "queries": 145,
+      "commands": 0,
+      "assets": 2,
+      "heap": 3615640,
+      "listeners": 97
+    },
+    {
+      "frames": 3,
+      "drawCalls": 20,
+      "instances": 2015,
+      "machines": 3,
+      "width": 825,
+      "height": 390,
+      "resources": 24,
+      "software": false,
+      "active": false,
+      "visible": true,
+      "following": false,
+      "isolated": false,
+      "visibleMachines": 3,
+      "shadowBakes": 1,
+      "shadowBits": 24,
+      "stagingBytes": 5376,
+      "bufferBytes": 31136,
+      "tick": 98,
+      "attached": 1,
+      "dom": 373,
+      "phase": "toggle",
+      "n": 40,
+      "queries": 147,
+      "commands": 0,
+      "assets": 2,
+      "heap": 3683684,
+      "listeners": 97
+    },
+    {
+      "frames": 3,
+      "drawCalls": 20,
+      "instances": 2024,
+      "machines": 3,
+      "width": 825,
+      "height": 390,
+      "resources": 24,
+      "software": false,
+      "active": false,
+      "visible": true,
+      "following": false,
+      "isolated": false,
+      "visibleMachines": 3,
+      "shadowBakes": 1,
+      "shadowBits": 24,
+      "stagingBytes": 5376,
+      "bufferBytes": 31136,
+      "tick": 100,
+      "attached": 1,
+      "dom": 373,
+      "phase": "toggle",
+      "n": 50,
+      "queries": 150,
+      "commands": 0,
+      "assets": 2,
+      "heap": 3752820,
+      "listeners": 97
+    }
+  ],
+  "audit": {
+    "dataset": "Patrick Jordan et al., TUM, DASCEN-LF (CC BY 4.0)",
+    "source": "https://github.com/iwb/ce-dascen-lf-data/tree/ab8f9fec35f3c210fcc248829944074b046dbe32/scenarios",
+    "scope": "CSV vs UI and WebGL inputs, forward and backward seeks. No physical or pixel validation.",
+    "scenarios": [
+      {
+        "scenario": "01",
+        "events": 477,
+        "stations": 10,
+        "ties": 112,
+        "tied_rows": 251,
+        "multi_site_ties": 112
+      },
+      {
+        "scenario": "02",
+        "events": 723,
+        "stations": 13,
+        "ties": 185,
+        "tied_rows": 426,
+        "multi_site_ties": 185
+      },
+      {
+        "scenario": "03",
+        "events": 1235,
+        "stations": 13,
+        "ties": 231,
+        "tied_rows": 519,
+        "multi_site_ties": 230
+      },
+      {
+        "scenario": "04",
+        "events": 788,
+        "stations": 13,
+        "ties": 172,
+        "tied_rows": 397,
+        "multi_site_ties": 172
+      },
+      {
+        "scenario": "05",
+        "events": 986,
+        "stations": 13,
+        "ties": 207,
+        "tied_rows": 464,
+        "multi_site_ties": 206
+      },
+      {
+        "scenario": "06",
+        "events": 563,
+        "stations": 13,
+        "ties": 134,
+        "tied_rows": 307,
+        "multi_site_ties": 134
+      }
+    ],
+    "events": 4772,
+    "verified_seeks": 9544,
+    "verified_station_states": 121210
+  },
+  "tests": {
+    "core": 228,
+    "industrial": 81,
+    "devices": 2,
+    "orders": 7,
+    "modes": 3,
+    "simulated_seconds": 15831,
+    "layouts": 257,
+    "routes": 1910,
+    "mes_sensor_values": 6150
+  }
+}

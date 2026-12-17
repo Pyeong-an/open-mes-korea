@@ -18,7 +18,7 @@ from verify_twin_browser import ROOT, serve
 
 # The independent sampler counts completed renderer callbacks, not idle browser
 # animation callbacks. The JS clock and frame timestamps stay in one process.
-BENCH = """async ({eco,seconds}) => {
+BENCH = """async ({eco,seconds,stagger}) => {
   const host=document.getElementById("fixture");
   const stage=createTwinGL(host,{select(){},lost(){throw Error("Lost WebGL context");}});
   const canvas=host.querySelector("canvas"), gl=canvas.getContext("webgl2");
@@ -29,7 +29,9 @@ BENCH = """async ({eco,seconds}) => {
   function step(tick){
     const stations=Array.from({length:count},(_,i)=>{
       const lanes=Array.from({length:parallel},(_,j)=>{
-        const phase=(tick+2*i+j)/(4+i%4);
+        // In the default fixture all three cycles roll over at tick 8.
+        // Offset the last lane to measure uninterrupted interpolation as a control.
+        const phase=(tick+2*i+j+(stagger&&!eco&&i===2?1:0))/(4+i%4);
         return {lane:j+1, state:"running", progress:phase%1, cycles:Math.floor(phase),
                 serial:1+i*4+j};
       });
@@ -42,7 +44,7 @@ BENCH = """async ({eco,seconds}) => {
   const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
   const warm=await nextFrame();
   let tick=-1, first, last, before, previous;
-  const intervals=[];
+  const intervals=[],idleTicks=new Set();
   while(true){
     const now=await nextFrame();
     const current=Math.floor((now-warm)/250);
@@ -50,6 +52,7 @@ BENCH = """async ({eco,seconds}) => {
     const stats=stage.stats();
     if(now-warm<1500)continue;
     if(!before){before=stats;first=last=now;previous=stats.frames;}
+    if(!stats.active)idleTicks.add(tick);
     if(stats.frames===previous){
       if(now-last>5000)throw Error("No rendered frame in 5s");
       continue;
@@ -67,6 +70,7 @@ BENCH = """async ({eco,seconds}) => {
     const round=n=>Math.round(n*100)/100;
     const result={gpu,eco,css:[canvas.clientWidth,canvas.clientHeight],
       pixels:[canvas.width,canvas.height],machines:stats.machines,frames,ms:round(ms),
+      staggered:stagger&&!eco,idle_ticks:[...idleTicks],
       fps:round(frames*1000/ms),avg_ms:round(ms/frames),
       p95_ms:round(intervals[Math.ceil(frames*.95)-1]),
       draw_calls:stats.drawCalls-before.drawCalls,buffer_bytes:stats.bufferBytes};
@@ -85,7 +89,7 @@ def cpu_name():
     return platform.processor() or platform.machine()
 
 
-def measure(playwright, url, channel, backend, seconds):
+def measure(playwright, url, channel, backend, seconds, stagger=False):
     # Force software for WebGL only. Keep the browser compositor on its
     # default backend in both tests so it isn't part of the comparison.
     switches = ["--use-angle=swiftshader-webgl"] if backend == "software" else []
@@ -108,7 +112,7 @@ def measure(playwright, url, channel, backend, seconds):
         print(json.dumps(dict(channel=channel, version=browser.version, requested=backend,
                               cpu=cpu_name(), os=platform.platform(), renderer_sha256=digest.hexdigest())), flush=True)
         for eco in (False, True):
-            result = page.evaluate(BENCH, dict(eco=eco, seconds=seconds))
+            result = page.evaluate(BENCH, dict(eco=eco, seconds=seconds, stagger=stagger))
             if errors:
                 raise AssertionError(errors)
             gpu = result["gpu"].lower()
@@ -125,6 +129,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--entry", type=Path, default=ROOT / "server.py")
     parser.add_argument("--seconds", type=int, default=6, help="Seconds per scene, excluding 1.5 s warmup")
+    parser.add_argument("--stagger", action="store_true", help="Offset one cycle in the three-machine scene")
     parser.add_argument("--channel", default="msedge")
     parser.add_argument("--backend", choices=("default", "software", "both"), default="both")
     args = parser.parse_args()
@@ -133,4 +138,4 @@ if __name__ == "__main__":
     modes = ("default", "software") if args.backend == "both" else (args.backend,)
     with serve(args.entry) as base, sync_playwright() as p:
         for mode in modes:
-            measure(p, base, args.channel, mode, args.seconds)
+            measure(p, base, args.channel, mode, args.seconds, args.stagger)
