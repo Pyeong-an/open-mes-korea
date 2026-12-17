@@ -22,7 +22,7 @@
 
 ## 현장 검증에 참여하기
 
-[개인 포크의 help wanted 이슈](https://github.com/Pyeong-an/open-mes-korea/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22)에서 아래 여섯 가지를 확인해 주실 분을 찾습니다. 공개 허가를 받은 집계나 일반 의견만 댓글로 남겨 주세요. 회사명, 원본 사진, 주문 기록, 도면, 설계 파일은 올리지 마세요.
+[개인 포크의 help wanted 이슈](https://github.com/Pyeong-an/open-mes-korea/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22)에서 아래 일곱 가지를 확인해 주실 분을 찾습니다. 공개 허가를 받은 집계나 일반 의견만 댓글로 남겨 주세요. 회사명, 원본 사진, 주문 기록, 도면, 설계 파일은 올리지 마세요.
 
 | 확인하려는 것 | 참여 방법 |
 | --- | --- |
@@ -32,6 +32,7 @@
 | [재검사·병렬 작업·분할 출하에서 현장 절차와 다른 단계는 어디인가](https://github.com/Pyeong-an/open-mes-korea/issues/4) | 실제 설비나 주문을 연결하지 않고 아래 예제를 실행합니다. 판단하기 어려운 지점과 필요한 동작만 알려 주세요. |
 | [정비 권고 후 실제로 생산을 멈추고 재개하기까지 얼마나 걸리는가](https://github.com/Pyeong-an/open-mes-korea/issues/5) | [현장 PC 집계](industrial/MAINTENANCE_TIMES.md)로 승인, 정지, 작업, 재개까지 걸린 시간을 구분합니다. 공개 가능한 시간대나 기록 관행만 알려 주세요. |
 | [설비 간격과 센서 호기·시간은 어떻게 대조하는가](https://github.com/Pyeong-an/open-mes-korea/issues/6) | [현장 대조 도구](industrial/TWIN_ALIGNMENT.md)로 항목마다 한 구간만 확인하거나 일반적인 기록 방법을 알려 주세요. |
+| [같은 구간에서 적재 운행, 빈 차 이동, 통로 대기는 어떻게 다른가](https://github.com/Pyeong-an/open-mes-korea/issues/7) | [운반 시간 대조 안내](industrial/TWIN_TRAVEL.md)를 참고해 같은 경로에서 예상보다 오래 걸린 이유나 대기 시간을 구분하는 방법을 알려 주세요. |
 
 **공개 자료로 확인한 범위**는 [검사 사진과 센서 기록](industrial/README.md)에서 확인할 수 있습니다. 완료 화면의 정지 예시는 병입 라인에서 관측한 [정지 1,388건](industrial/SIGNALS.md)의 10·50·90백분위수를 반올림했습니다. 라인 전체가 한 번 멈추고 인력이 대기할 때의 추가 시간과 인건비를 비교합니다. 조립라인의 정지 빈도 추정이나 설비별 고장 예측에는 사용하지 않습니다.
 
