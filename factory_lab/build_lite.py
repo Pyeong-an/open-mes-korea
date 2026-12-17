@@ -88,7 +88,31 @@ def _standard_zip(path, files):
             archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
 
 
-def build(output, *, source=False, esbuild=None, zopfli=False, twin=False):
+def _pack_web(contents):
+    """Share DEFLATE history between similar assets, keeping HTTP URLs independent."""
+    index = {}
+    # Keep a cold lookup bounded. A request never extracts the full web app.
+    limit = 80 * 1024
+    number = 0
+    for ext in (".css", ".html", ".js"):
+        block = bytearray()
+        for name in sorted(contents):
+            if not name.startswith("static/") or not name.endswith(ext):
+                continue
+            data = contents.pop(name)
+            if block and len(block) + len(data) > limit:
+                contents[f"static/{number}"] = bytes(block)
+                number += 1
+                block.clear()
+            index[name] = (number, len(block), len(block) + len(data))
+            block.extend(data)
+        if block:
+            contents[f"static/{number}"] = bytes(block)
+            number += 1
+    contents["static/index"] = json.dumps(index, separators=(",", ":")).encode()
+
+
+def build(output, *, source=False, esbuild=None, zopfli=False, twin=False, pack_web=False):
     """Package just the runtime, assets, evaluation summary and license."""
     files = {name: ROOT / name for name in SOURCES}
     if twin:
@@ -96,6 +120,8 @@ def build(output, *, source=False, esbuild=None, zopfli=False, twin=False):
     files["LICENSE"] = ROOT.parent / "LICENSE"
 
     output = Path(output)
+    if source and pack_web:
+        raise ValueError("--source must keep separate web files")
     if source and esbuild is not None:
         raise ValueError("--source cannot be used with --esbuild")
     if output.resolve() in files.values() or output.resolve() in {ROOT / name for name in TWIN_SOURCES} or output.resolve() in (
@@ -106,6 +132,8 @@ def build(output, *, source=False, esbuild=None, zopfli=False, twin=False):
     for name, path in files.items():
         original = path.read_bytes().replace(b"\r\n", b"\n")
         contents[name] = original if source else _compact(name, original, esbuild)
+    if pack_web:
+        _pack_web(contents)
     output.parent.mkdir(parents=True, exist_ok=True)
     # Replace only after the archive closes successfully, including on Windows.
     with tempfile.TemporaryDirectory(dir=output.parent) as directory:
@@ -127,10 +155,12 @@ def main():
     mode.add_argument("--source", action="store_true", help="Keep original LF sources for debugging")
     mode.add_argument("--esbuild", type=Path, help="Trusted local esbuild 0.25.12 executable")
     parser.add_argument("--zopfli", action="store_true", help="Spend more build time on DEFLATE")
+    parser.add_argument("--pack-web", action="store_true", help="Compress nearby web files in shared ZIP blocks")
     parser.add_argument("--twin", action="store_true", help="Include the offline 3D renderer and replay")
     args = parser.parse_args()
     try:
-        build(args.output, source=args.source, esbuild=args.esbuild, zopfli=args.zopfli, twin=args.twin)
+        build(args.output, source=args.source, esbuild=args.esbuild, zopfli=args.zopfli,
+              twin=args.twin, pack_web=args.pack_web)
     except ValueError as exc:
         parser.error(str(exc))
     print(f"{args.output} ({args.output.stat().st_size:,} bytes)")

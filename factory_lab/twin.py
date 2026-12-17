@@ -3,23 +3,24 @@
 from bisect import bisect_right
 from collections import deque
 from copy import deepcopy
-import struct
 from urllib.parse import parse_qs
 
 from engine import Factory, METRICS, STATIONS
+from journal import encode
 from plant import Plant
 
 
 WINDOW = 600
 MAX_EVENTS = 512
-_MOTION = struct.Struct("<3q3d")
 _CHANGED = "실행이 바뀌었거나 아직 시작하지 않았습니다. 현재 화면을 다시 확인하세요."
 
 
 def motion(frame):
-    """Keep only the mechanical channels missing from the existing 600-row history."""
-    stations = frame["stations"]
-    return _MOTION.pack(*(s["cycles"] for s in stations), *(s["phase"] for s in stations))
+    """Pack the two 0..4 buffers and three five-decimal phases into one uint64."""
+    a, b = frame["buffers"]
+    x, y, z = frame["stations"]
+    return (a | b << 4 | round(x["phase"] * 100000) << 8 | round(y["phase"] * 100000) << 25
+            | round(z["phase"] * 100000) << 42)
 
 
 def _part(n):
@@ -41,12 +42,40 @@ def _event(tick, kind, station, message):
     return dict(tick=tick, kind=kind, station=station, message=message)
 
 
+class _Frames(list):
+    """Buffer a few complete scenes per HTTP response, never a global cache.
+
+    The latest row stays readable for event comparisons. Without a writer
+    internal callers still receive a regular, materialized JSON sequence.
+    """
+
+    def __init__(self, write):
+        self.write = write
+        self.first = None
+
+    def append(self, frame):
+        if self.first is None:
+            self.first = frame["tick"]
+            if self.write:
+                self.write(b'{"frames":[')
+        elif self.write and len(self) == 8:
+            self.write(encode(self)[1:-1].encode() + b",")
+            self.clear()
+        super().append(frame)
+
+
 def _result(source, run, frames, events, **fields):
-    first, last = frames[0]["tick"], frames[-1]["tick"]
-    return dict(source=source, run_id=run, first=first, last=last,
-                truncated=first > (0 if source == "studio" else 1),
-                frames=frames, events=sorted(events, key=lambda e: e["tick"])[-MAX_EVENTS:],
-                events_truncated=len(events) > MAX_EVENTS, **fields)
+    first = frames.first
+    result = dict(source=source, run_id=run, first=first, last=frames[-1]["tick"],
+                  truncated=first > (0 if source == "studio" else 1),
+                  events=sorted(events, key=lambda e: e["tick"])[-MAX_EVENTS:],
+                  events_truncated=len(events) > MAX_EVENTS, **fields)
+    if frames.write:
+        frames.write(encode(frames)[1:].encode() + b",")
+        frames.write(encode(result)[1:].encode())
+    else:
+        result["frames"] = frames
+        return result
 
 
 def _recover_motion(samples, row, seed):
@@ -70,12 +99,13 @@ def _recover_motion(samples, row, seed):
     return result
 
 
-def _vision(lab, run, row, statuses):
+def _vision(lab, run, row, statuses, compact=False, write=None):
     with lab.lock:
         if run != lab.run_id:
             raise ValueError(_CHANGED)
         samples = list(lab.history)
-        tracks = list(lab.motion)
+        cursor = lab.motion_cursor
+        tracks = lab.motion[cursor:] + lab.motion[:cursor]
         seed, current = lab.seed, motion(lab.frame)
         order = lab.order
         if order:
@@ -86,18 +116,20 @@ def _vision(lab, run, row, statuses):
         # On restart use the exact local samples to validate reconstructed motion.
         # With no origin we expose only the retained suffix, never infer positions.
         tracks = _recover_motion(samples, row, seed) or tracks or [current]
-    frames, events = [], []
+    frames, events = _Frames(write), deque(maxlen=MAX_EVENTS + 1)
+    previous = inspection = fifo = None
     for (tick, produced, rows), track in zip(samples[-len(tracks):], tracks, strict=True):
-        values = _MOTION.unpack(track)
-        cycles = values[:3]
-        fifo = parts(cycles)
+        # Each completed cycle moves one part. The initial queues held two each.
+        a, b = track & 15, (track >> 4) & 15
+        cycles = produced + a + b - 4, produced + b - 2, produced
         stations = []
         for i, (sid, data) in enumerate(zip(STATIONS, row.iter_unpack(rows))):
             temp, vibration, noise, power, score, status, fault, running, eta = data
-            station = dict(id=sid, name=STATIONS[sid][0], cycles=cycles[i], phase=values[i+3],
-                           temp=temp, vibration=vibration, noise=noise, power=power, score=score,
-                           running=running, fault=fault, status=statuses[status],
-                           eta=None if eta < 0 else eta)
+            phase = ((track >> (8 + 17 * i)) & 0x1ffff) / 100000
+            station = dict(id=sid, cycles=cycles[i], phase=phase, temp=temp, vibration=vibration,
+                           noise=noise, power=power, score=score, running=running, fault=fault, status=statuses[status])
+            if not compact:
+                station.update(name=STATIONS[sid][0], eta=None if eta < 0 else eta)
             stations.append(station)
             if not frames:
                 continue
@@ -108,21 +140,25 @@ def _vision(lab, run, row, statuses):
             if prev["fault"] != fault:
                 events.append(_event(tick, "fault" if fault else "repair", sid,
                                      "마모 신호 시작" if fault else "정비 후 첫 측정"))
-        inspection = None
-        if order:
+        if order and (not inspection or inspection["checked"] != produced):
             latest = inspections[produced - 1] if produced else None
             rejected = bisect_right(defects, produced)
-            inspection = dict(checked=produced, rejected=rejected, good=produced - rejected,
-                              target=order.target, latest=latest, defects=defects[:rejected])
+            inspection = dict(checked=produced, rejected=rejected, good=produced - rejected, latest=latest)
+            if not compact:
+                inspection.update(target=order.target, defects=defects[:rejected])
             if latest and latest["tick"] == tick and latest["rejected"]:
                 events.append(_event(tick, "reject", "PACK-03", f"검사 #{produced} · 불량 분리"))
-        frames.append(dict(tick=tick, run_id=run, stations=stations, produced=produced,
-                           fed=cycles[0], buffers=list(map(len, fifo["buffers"])),
-                           parts=fifo, order=inspection))
+        frame = dict(tick=tick, run_id=run, stations=stations, produced=produced,
+                     fed=cycles[0], buffers=[a, b], order=inspection)
+        if not compact:
+            if previous != cycles:
+                previous, fifo = cycles, parts(cycles)
+            frame["parts"] = fifo
+        frames.append(frame)
     return _result("vision", run, frames, events)
 
 
-def _maintenance(desk, run):
+def _maintenance(desk, run, compact=False, write=None):
     from maintenance import Experiment
 
     with desk.lock:
@@ -133,7 +169,7 @@ def _maintenance(desk, run):
     # Replay only recorded decisions into an isolated, non-persistent experiment.
     # No reveal(), no scenario labels, no RNG state and no future measurement.
     exp = Experiment(saved["seed"], saved["mode"], run)
-    frames, events = [], []
+    frames, events = _Frames(write), []
     decisions = iter(saved["decisions"])
     pending = next(decisions, None)
     for tick in range(1, saved["tick"] + 1):
@@ -142,14 +178,8 @@ def _maintenance(desk, run):
             command = pending[1]
             exp.decide(command, legacy=not command.get("recheck"))
             pending = next(decisions, None)
-        frame = exp.snapshot()
-        # History itself supplies the trace. Keep the final revision within each
-        # tick while retaining all transitions as independently seekable events.
-        for station in frame["stations"]:
-            station.pop("trace")
-        frame.pop("first")
-        frame.pop("report")
-        frames.append(frame)
+        # History itself supplies the trace, so avoid copying 90 scores per machine at every tick.
+        frames.append(exp.snapshot(replay=True, compact=compact))
     labels = dict(anomaly="이상 감지", spike="일시 이상", forecast="정비 권고", stop="기능 정지",
                   open="확인 요청", acknowledged="권고 확인", deferred="보류", rejected="기각",
                   approved="승인", queued="기사 대기", repairing="정비 시작",
@@ -250,7 +280,24 @@ class Script:
         return checkpoint, list(ops)
 
 
-def _studio(studio, run):
+def _scene(plant, specs):
+    """Only dynamic fields used by studioFrame. Static specs travel once in config."""
+    stations = [plant._station(i, spec, True) for i, spec in enumerate(specs)]
+    transfers, _ = plant._transfers()
+    ops = plant.ops
+    state = dict(tick=plant.tick, status=plant.status, target=plant.target,
+                 good=plant.good, rejected=plant.rejected, shipped=plant.shipped,
+                 wip=plant.started - plant.good - plant.rejected, finished=plant.good - plant.shipped,
+                 materials=[dict(name=m["name"], stock=n) for m, n in zip(plant.materials, plant.stock)],
+                 stations=stations, transfers=transfers)
+    if ops:
+        full = ops.snapshot(plant)
+        state["ops"] = {k: full[k] for k in ("down", "queued", "hold", "reworking", "off", "warehouse_full",
+                                            "repairs", "starved", "receipts", "stock_wait")}
+    return state
+
+
+def _studio(studio, run, compact=False, write=None):
     with studio.lock:
         if run != studio.run_id or not studio.plant:
             raise ValueError(_CHANGED)
@@ -263,26 +310,27 @@ def _studio(studio, run):
 
     plant = deepcopy(checkpoint) if checkpoint is not None else Plant(config)
     first = max(first, plant.tick)
-    frames, events = [], []
+    frames, events = _Frames(write), deque(maxlen=MAX_EVENTS + 1)
+    specs = [dict(cycle=s["cycle"]) for s in plant.stations] if compact else None
 
     def capture():
         if plant.tick < first:
             return
-        state = plant.snapshot()
+        if compact:
+            state = _scene(plant, specs)
+        else:
+            state = plant.snapshot()
+            state.pop("events")
         identify(plant, state)
-        log = state.pop("events")
-        frame = dict(tick=plant.tick, run_id=run, plant=state)
-        if frames and frames[-1]["tick"] == plant.tick:
-            frames.pop()
-            while events and events[-1]["tick"] == plant.tick:
-                events.pop()
-        frames.append(frame)
-        for event in reversed(log):
+        frames.append(dict(tick=plant.tick, run_id=run, plant=state))
+        for event in reversed(plant.events):
             if event["tick"] == plant.tick:
                 events.append(dict(event, station=None))
 
     def advance(target, waiting=False):
         while plant.tick < target:
+            # Emit only after every command at this tick has committed.
+            capture()
             before = plant.tick
             seconds = min(target - before, max(1, first - before))
             if waiting:
@@ -291,9 +339,7 @@ def _studio(studio, run):
                 plant.advance(seconds)
             if plant.tick <= before:
                 raise ValueError("기록한 시점까지 진행할 수 없습니다.")
-            capture()
 
-    capture()
     for tick, command in operations:
         advance(tick)
         action = command["action"]
@@ -306,14 +352,15 @@ def _studio(studio, run):
             continue
         else:
             plant.operate(command)
-        capture()
     advance(end)
+    capture()
     return _result("studio", run, frames, events, config=config, rev=rev)
 
 
-def replay(server, query, row, statuses):
+def replay(server, query, row, statuses, write=None):
     args = parse_qs(query, keep_blank_values=True, max_num_fields=4)
-    if set(args) != {"source", "run"} or any(len(values) != 1 for values in args.values()):
+    brief = args.pop("compact", None)
+    if brief not in (None, ["1"]) or set(args) != {"source", "run"} or any(len(v) != 1 for v in args.values()):
         raise ValueError("기록 출처와 실행 ID를 지정하세요.")
     source, run = args["source"][0], args["run"][0]
     if not run:
@@ -323,12 +370,12 @@ def replay(server, query, row, statuses):
         lab = getattr(server, "_lab", vars(server).get("lab"))
         if lab is None:
             raise ValueError(_CHANGED)
-        return _vision(lab, run, row, statuses)
+        return _vision(lab, run, row, statuses, bool(brief), write)
     if source == "maintenance":
         desk = getattr(server, "_desk", vars(server).get("desk"))
         if desk is None:
             raise ValueError(_CHANGED)
-        return _maintenance(desk, run)
+        return _maintenance(desk, run, bool(brief), write)
     if source == "studio":
-        return _studio(server.studio, run)
+        return _studio(server.studio, run, bool(brief), write)
     raise ValueError("기록 출처를 확인하세요.")

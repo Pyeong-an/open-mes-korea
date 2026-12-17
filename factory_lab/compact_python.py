@@ -17,7 +17,7 @@ import zlib
 _RUNTIME = frozenset(
     "advisory.py wear.py trial.py health.py health_model.py maintenance.py maintenance_store.py studio_care.py "
     "camera.py engine.py journal.py orders.py planner.py plant.py plant_ops.py "
-    "replay.py server.py studio.py telemetry.py vision.py".split()
+    "replay.py server.py studio.py telemetry.py twin.py vision.py".split()
 )
 _NOTICE = re.compile(
     r"copyright|copyleft|spdx|licen[cs]e|all rights reserved|©|\(c\)\s*\d{4}|저작권|라이선스",

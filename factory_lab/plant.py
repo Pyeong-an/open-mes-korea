@@ -260,8 +260,12 @@ class _Parallel:
         plant.work[i] = self.order[0].value if self.order else None
         return next_dt
 
-    def snapshot(self, plant, spec):
+    _priority = {name: i for i, name in enumerate(("done", "hold", "off", "rework", "busy", "blocked", "down", "idle"))}
+
+    def snapshot(self, plant, spec, compact=False):
         i, ops = self.i, plant.ops
+        off = ops.off(plant.tick)
+        best = len(self._priority)
         rows = []
         for lane in self.lanes:
             extra = (ops.cfg["rework_time"] if i == plant.gate and ops.reworking
@@ -271,7 +275,7 @@ class _Parallel:
                 state = "done"
             elif i == plant.gate and ops.hold and lane.serial == ops.hold:
                 state = "hold"
-            elif ops.off(plant.tick):
+            elif off:
                 state = "off"
             elif lane.slot in ops.blocked:
                 state = "down"
@@ -281,13 +285,18 @@ class _Parallel:
                 state = "idle"
             else:
                 state = "blocked" if lane.value == spec["cycle"] else "busy"
-            rows.append(dict(lane=lane.number, serial=lane.serial, cycles=lane.cycles,
-                             state=state, progress=progress, down=ops.down[lane.slot],
-                             queued=ops.queued[lane.slot],
-                             utilization=round(lane.busy * 100 / plant.tick, 1) if plant.tick else 0))
-        priority = ("done", "hold", "off", "rework", "busy", "blocked", "down", "idle")
-        focus = min(rows, key=lambda row: priority.index(row["state"]))
-        return dict(spec, state=focus["state"], progress=focus["progress"],
+            utilization = round(lane.busy * 100 / plant.tick, 1) if plant.tick else 0
+            down, queued = ops.down[lane.slot], ops.queued[lane.slot]
+            if compact:
+                # Positional fields are unpacked only when seeking in twin-studio.js.
+                rows.append((lane.number, lane.serial, lane.cycles, state, progress, down, queued, utilization))
+            else:
+                rows.append(dict(lane=lane.number, serial=lane.serial, cycles=lane.cycles, state=state,
+                                 progress=progress, down=down, queued=queued, utilization=utilization))
+            rank = self._priority[state]
+            if rank < best:
+                best, focus, value = rank, state, progress
+        return dict(spec, state=focus, progress=value,
                     queue=plant.queue[i], cycles=plant.cycles[i], lanes=rows,
                     merge=[lane.serial for lane in self.order],
                     utilization=round(plant.busy[i] * 100 / (len(rows) * plant.tick), 1)
@@ -821,9 +830,9 @@ class Plant:
                     unit_cost=(total + self.good // 2) // self.good if self.good else 0,
                     margin_pct=round(100 * profit / sales, 2) if sales else 0)
 
-    def _station(self, i, spec):
+    def _station(self, i, spec, compact=False):
         if i in self.cells:
-            return self.cells[i].snapshot(self, spec)
+            return self.cells[i].snapshot(self, spec, compact)
         work = self.work[i]
         progress = (work or 0) / spec["cycle"]
         if self.ops and i == self.gate and self.ops.reworking:
@@ -850,6 +859,13 @@ class Plant:
                     queue=self.queue[i], cycles=self.cycles[i],
                     utilization=round(self.busy[i] * 100 / self.tick, 1) if self.tick else 0)
 
+    def _transfers(self):
+        if self.ops:
+            return self.ops.transfers(self)
+        trips = [link.snapshot(len(self.stations) - 1) for link in self.links
+                 if self.status == "running" and link.direction]
+        return trips, sum(link.elapsed * link.length / link.duration for link in self.links)
+
     def snapshot(self):
         # "needed" is a lower bound. Later rejects may require further receipts.
         stock = self.stock
@@ -860,12 +876,7 @@ class Plant:
             for i, m in enumerate(self.materials)
         ]
         stations = [self._station(i, s) for i, s in enumerate(self.stations)]
-        if self.ops:
-            transfers, distance = self.ops.transfers(self)
-        else:
-            transfers = [link.snapshot(len(stations) - 1) for link in self.links
-                         if self.status == "running" and link.direction]
-            distance = sum(link.elapsed * link.length / link.duration for link in self.links)
+        transfers, distance = self._transfers()
         result = dict(tick=self.tick, status=self.status, target=self.target, started=self.started,
                     inspected=self.inspected, good=self.good, rejected=self.rejected,
                     finished=self.good - self.shipped, shipped=self.shipped,

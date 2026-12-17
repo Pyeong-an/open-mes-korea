@@ -107,6 +107,30 @@ if active:
         self.run_python("-c", script, self.bundle, "0")
         self.run_python("-c", script, full, "1")
 
+    def test_grouped_assets_match_separate_files_in_both_apps(self):
+        for twin in (False, True):
+            plain = self.directory / "separate.pyz"
+            grouped = self.directory / "grouped.pyz"
+            build(plain, twin=twin)
+            build(grouped, twin=twin, pack_web=True)
+            self.assertLess(grouped.stat().st_size, plain.stat().st_size)
+            script = """
+import sys, zipfile
+sys.path.insert(0, sys.argv[1])
+from server import resource, asset, _web_index
+with zipfile.ZipFile(sys.argv[2]) as separate:
+    assert set(_web_index()) == {k for k in separate.namelist() if k.startswith('static/')}
+    for name in _web_index():
+        assert separate.read(name) == resource(name), name
+    assert (b'/twin.js' in asset('studio.html', False, 0)[0]) == ('twin.py' in separate.namelist())
+"""
+            self.run_python("-c", script, grouped, plain)
+            with zipfile.ZipFile(grouped) as packed:
+                self.assertLessEqual(max(item.file_size for item in packed.infolist()
+                                         if item.filename.startswith("static/")), 80 * 1024)
+            with self.assertRaises(ValueError):
+                build(grouped, pack_web=True, source=True)
+
     def test_failed_optimization_leaves_existing_artifact_untouched(self):
         output = self.directory / "last-good.pyz"
         output.write_bytes(self.bundle.read_bytes())

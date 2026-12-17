@@ -124,6 +124,96 @@ class FixedTests(unittest.TestCase):
             self.assertIsNone(server._store)
 
 
+class TransferTests(unittest.TestCase):
+    def test_motion_ring_wraps_and_preserves_all_original_positions(self):
+        lab = Lab()
+        expected = []
+        for n in range(1273):
+            if n % 100 == 0:
+                lab.engine.inject(("FEED-01", "PRESS-02", "PACK-03")[(n // 100) % 3])
+            elif n % 100 == 60:
+                for sid in list(lab.engine.faults):
+                    lab.engine.repair(sid)
+            lab.step()
+            expected.append(lab.frame)
+        self.assertEqual(len(lab.motion) * lab.motion.itemsize, 4800)
+        for actual, origin in zip(history(lab)["frames"], expected[-600:], strict=True):
+            for key in ("tick", "fed", "produced", "buffers"):
+                self.assertEqual(actual[key], origin[key])
+            for new, old in zip(actual["stations"], origin["stations"], strict=True):
+                self.assertEqual((new["cycles"], new["phase"]), (old["cycles"], old["phase"]))
+
+    def test_http_batches_match_full_replay_and_keep_compact_inputs(self):
+        from types import SimpleNamespace
+        from verify_twin_history import request
+        from benchmark_memory import decode
+
+        lab, desk = Lab(), Desk(MaintenanceStore())
+        self.addCleanup(desk.store.close)
+        server = SimpleNamespace(server_port=8765, lab=lab, desk=desk, studio=lab.studio)
+        lab.control(dict(action="start_order", run_id=lab.run_id))
+        while not lab.paused:
+            lab.step()
+        decide(desk, "start", mode="guide")
+        decide(desk, "advance", seconds=END)
+        decide(desk, "ack")
+        design(lab.studio, "start", config=lab.studio.load()["presets"][5])
+        design(lab.studio, "advance", seconds=7)
+        design(lab.studio, "receive", index=0, qty=1)
+        design(lab.studio, "advance", seconds=9)
+        for name, obj in (("vision", lab), ("maintenance", desk.exp), ("studio", lab.studio)):
+            query = f"source={name}&run={obj.run_id}"
+            path = "/api/twin?" + query
+            normal = twin.replay(server, query, ROW, STATUS_NAMES)
+            expected = json.loads(json.dumps(normal))
+            for gzip_on in (True, False):
+                plain = decode(request(Handler, server, path, gzip_on))
+                brief = decode(request(Handler, server, path + "&compact=1", gzip_on))
+                self.assertEqual(json.loads(plain), expected)
+                self.assertLess(len(brief), len(plain))
+                self.check_compact(deepcopy(expected), json.loads(brief))
+            for bad in ("0", "2", "1&compact=1", ""):
+                self.assertIn(b" 400 ", request(Handler, server, path + "&compact=" + bad).splitlines()[0])
+
+    def check_compact(self, expected, brief):
+        self.assertEqual({k: v for k, v in expected.items() if k != "frames"},
+                         {k: v for k, v in brief.items() if k != "frames"})
+        for old, new in zip(expected["frames"], brief["frames"], strict=True):
+            self.assertEqual((new["run_id"], new["tick"]), (old["run_id"], old["tick"]))
+            if expected["source"] == "vision":
+                for key in ("fed", "produced", "buffers"):
+                    self.assertEqual(new[key], old[key])
+                for key in ("good", "rejected", "latest"):
+                    self.assertEqual(new["order"][key], old["order"][key])
+                for station in old["stations"]:
+                    station.pop("name")
+                    station.pop("eta")
+                self.assertEqual(new["stations"], old["stations"])
+            elif expected["source"] == "maintenance":
+                for key in ("done", "queue", "summary", "buffers", "target", "due"):
+                    self.assertEqual(new[key], old[key])
+                for station in old["stations"]:
+                    result = station["result"]
+                    station["result"] = {k: result[k] for k in ("risk", "reason", "advice", "quality", "score")
+                                         if k in result}
+                self.assertEqual(new["stations"], old["stations"])
+                self.assertEqual(new["active"], [{k: e[k] for k in ("tick", "status", "revision", "equipment_id")}
+                                                 for e in old["active"]])
+            else:
+                base, view = old["plant"], new["plant"]
+                for key in ("tick", "status", "target", "transfers", "shipped", "wip", "finished", "good", "rejected"):
+                    self.assertEqual(base[key], view[key])
+                for key in ("queued", "down", "hold", "reworking", "stock_wait", "off", "starved",
+                            "warehouse_full", "repairs", "receipts"):
+                    self.assertEqual(base["ops"][key], view["ops"][key])
+                for i, station in enumerate(view["stations"]):
+                    if "lanes" in station:
+                        keys = ("lane", "serial", "cycles", "state", "progress", "down", "queued", "utilization")
+                        station["lanes"] = [dict(zip(keys, row, strict=True)) for row in station["lanes"]]
+                    full = dict(expected["config"]["stations"][i], **station)
+                    self.assertEqual(base["stations"][i], full)
+
+
 class CareTests(unittest.TestCase):
     def test_quality_replay_preserves_sensor_clock_when_packets_arrive_out_of_order(self):
         with closing(MaintenanceStore()) as store:

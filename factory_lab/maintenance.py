@@ -169,27 +169,36 @@ class Experiment:
                                                              **others))
         return self.report
 
-    def snapshot(self):
+    def snapshot(self, *, replay=False, compact=False):
         line = self.line
         stations = []
         for i, sid in enumerate(IDS):
             packet = line.measurements.get(sid)
-            stations.append(dict(id=sid, cycles=line.cycles[i], phase=round(line.phase[i], 5),
-                                 values=packet[1] if packet else None,
-                                 sample_tick=packet[0] if packet else None,
-                                 units=packet[2] if packet else None,
-                                 state=line.states.get(sid, "ready"), trace=list(self.trace[sid]),
-                                 result=self.latest.get(sid)))
+            latest = self.latest.get(sid)
+            if compact and latest:
+                latest = {k: latest[k] for k in ("quality", "score", "risk", "reason", "advice") if k in latest}
+            station = dict(id=sid, cycles=line.cycles[i], phase=round(line.phase[i], 5),
+                           values=packet[1] if packet else None, sample_tick=packet[0] if packet else None,
+                           units=packet[2] if packet else None, state=line.states.get(sid, "ready"), result=latest)
+            if not replay:
+                station["trace"] = list(self.trace[sid])
+            stations.append(station)
         summary = line.summary()
         # This retrospective count depends on hidden wear, not on sensor data.
         if line.mode == "blind" and self.report is None:
             summary.pop("healthy_service")
-        return dict(run_id=self.run_id, tick=line.tick, mode=line.mode, done=line.done,
-                    first=self.first.copy(), stations=stations, buffers=line.buffers.copy(),
-                    queue=[j.copy() for j in line.queue], next_start=line.starts(),
-                    summary=summary, active=[dict(ev, review=self.review(sid))
-                                                    for sid, ev in self.active.items()], model=VERSION,
-                    target=TARGET, due=DUE, end=END, report=self.report)
+        result = dict(run_id=self.run_id, tick=line.tick, done=line.done,
+                      stations=stations, buffers=line.buffers.copy(), queue=[j.copy() for j in line.queue],
+                      summary=summary, target=TARGET, due=DUE)
+        if compact:
+            result["active"] = [{k: ev[k] for k in ("equipment_id", "status", "tick", "revision")}
+                                for ev in self.active.values()]
+        else:
+            result.update(mode=line.mode, next_start=line.starts(), model=VERSION, end=END,
+                          active=[dict(ev, review=self.review(sid)) for sid, ev in self.active.items()])
+        if not replay:
+            result.update(first=self.first.copy(), report=self.report)
+        return result
 
 
 class Desk:

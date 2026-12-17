@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import uuid
+from array import array
 from codecs import BOM_UTF8
 from collections import deque
 from functools import lru_cache
@@ -127,8 +128,19 @@ def _csv_stream():
     return io.TextIOWrapper(buffer, encoding="utf-8", newline="")
 
 
+@lru_cache(maxsize=1)
+def _web_index():
+    try:
+        return json.loads(__loader__.get_data("static/index"))
+    except OSError:  # Separate files in a normal or debug zipapp.
+        return {}
+
+
 def resource(name):
     if ARCHIVE:
+        if name.startswith("static/") and (entry := _web_index().get(name)):
+            number, start, end = entry
+            return __loader__.get_data(f"static/{number}")[start:end]
         return __loader__.get_data(name)
     return (STATIC.parent / name).read_bytes()
 
@@ -173,7 +185,7 @@ def encode_report(report, compressed):
     """Write large report arrays in bounded batches, preserving wire order.
 
     Keep only the finished (usually compressed) response for Content-Length.
-    Report values are JSON objects, scalars, or arrays of concrete rows.
+    Accept concrete data or a producer that writes JSON bytes into the stream.
     """
     stream = io.BytesIO()
     compressor = zlib.compressobj(level=1, wbits=31) if compressed else None
@@ -181,7 +193,10 @@ def encode_report(report, compressed):
     def write(data):
         stream.write(compressor.compress(data) if compressor else data)
 
-    _write_json_block(report, write)
+    if callable(report):
+        report(write)
+    else:
+        _write_json_block(report, write)
     if compressor:
         stream.write(compressor.flush())
     return stream.getvalue()
@@ -230,7 +245,8 @@ class Lab:
 
     def restore_history(self, samples):
         self.history = History(samples)
-        self.motion = deque(maxlen=History.maxlen)
+        self.motion = array("Q")
+        self.motion_cursor = 0
 
     def reset(self, order=None):
         self.restored = False
@@ -289,7 +305,12 @@ class Lab:
                     self.log("공정 재개" if new["running"] else "공정 대기", "system", new["id"])
         self.history.record(self.frame)
         if twin:
-            self.motion.append(twin.motion(self.frame))
+            pose = twin.motion(self.frame)
+            if len(self.motion) < History.maxlen:
+                self.motion.append(pose)
+            else:
+                self.motion[self.motion_cursor] = pose
+                self.motion_cursor = (self.motion_cursor + 1) % History.maxlen
         if self.order and prev and self.frame["produced"] > prev["produced"]:
             from vision import inspect_piece
             piece = inspect_piece(self.frame["produced"], binary=True)
@@ -522,10 +543,12 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(data, mime, compressed=compressed, etag=etag)
         elif path == "/api/twin" and twin:
             try:
-                result = twin.replay(self.server, url.query, ROW, STATUS_NAMES)
+                compressed = self.accepts_gzip()
+                result = encode_report(lambda write: twin.replay(self.server, url.query, ROW, STATUS_NAMES, write),
+                                       compressed)
             except ValueError as error:
                 return self.reply(dict(error=str(error)), status=400)
-            self.reply(result)
+            self.reply(result, compressed=compressed)
         elif path == "/api/maintenance":
             self.maintenance(self.server.desk.load(history=url.query != "history=0"))
         elif path == "/api/studio-care":
