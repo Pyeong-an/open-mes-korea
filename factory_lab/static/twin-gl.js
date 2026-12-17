@@ -14,6 +14,11 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
   // the browser composites a full-page snapshot, without a continuous RAF.
   const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,preserveDrawingBuffer:true,powerPreference:"low-power"});
   if(!gl) throw new Error("WebGL 2를 지원하지 않습니다.");
+  // Cap fill cost only on CPU rasterizers. Text, controls and picking keep
+  // their CSS resolution. Do not retain or transmit a device identifier.
+  const info=gl.getExtension("WEBGL_debug_renderer_info");
+  const software=/swiftshader|llvmpipe|software|basic render|swrast/i.test(
+    gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER));
   const free=[], tracked=(kind,object)=>{
     if(!object)throw new Error("그래픽 자원 부족");
     free.push(()=>gl["delete"+kind](object));
@@ -460,7 +465,8 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
   }
   function resize(){
     width=host.clientWidth;height=host.clientHeight;
-    const dpr=min(devicePixelRatio||1,frame?.eco?1:2,Math.sqrt((frame?.eco?550000:2100000)/max(1,width*height)));
+    const budget=software?(frame?.eco?380000:450000):(frame?.eco?550000:2100000);
+    const dpr=min(devicePixelRatio||1,frame?.eco?1:2,Math.sqrt(budget/max(1,width*height)));
     const w=max(1,Math.round(width*dpr)),h=max(1,Math.round(height*dpr));
     if(canvas.width!==w||canvas.height!==h) {
       if(canvas.width!==w)canvas.width=w;
@@ -641,7 +647,7 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
   document.addEventListener("visibilitychange",visibility);
   function stats(){
     return {frames,drawCalls,instances,machines:scene?.entries.length||0,width:canvas.width,height:canvas.height,
-      resources:free.length,active:!!raf,visible,following,isolated,
+      resources:free.length,software,active:!!raf,visible,following,isolated,
       bufferBytes:[...building.layers,...motion.layers].reduce((n,l)=>n+l.allocated,0)};
   }
   function destroy(){
