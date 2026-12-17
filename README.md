@@ -1,3 +1,66 @@
+# Factory Lab | 가상공장으로 납기 지연 원인 찾기
+
+**기계를 지금 멈춰 정비할까요, 주문을 끝낼 때까지 더 돌릴까요?**
+Factory Lab에서는 같은 주문을 두 번 실행해 각 선택이 출하 시각과 비용을 얼마나 바꾸는지 확인할 수 있습니다. 실제 설비를 멈추거나 회사 데이터를 올릴 필요가 없습니다.
+
+[실행 코드](https://github.com/Pyeong-an/open-mes-korea/tree/feat/factory-lab) · [예제와 사용법](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/README.md) · [3D 화면 따라 하기](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/TWIN.md) · [검증에 참여하기](#현장-경험으로-도와주세요)
+
+Pyeong-an이 [Open MES Korea](https://github.com/baryonlabs/open-mes-korea)를 포크해 만든 오픈소스 실험 도구입니다. 가상공장은 **`feat/factory-lab`** 브랜치에 있습니다. 이 페이지 아래에는 원본 MES 소개도 남겨 두었습니다.
+
+## 가상 주문 한 건 따라가기
+
+> **① 주문 입력** → **② 자재 운반과 조립** → **③ 검사와 재작업** → **④ 포장과 출하**
+> 같은 주문에서 설비 배치나 정비 시점 하나를 바꾼 뒤, 어느 단계에서 얼마나 기다렸는지 비교합니다.
+
+예를 들어 양품 50개를 215초 안에 보내야 하는 모의 주문이 있습니다. 조립 중 압입기의 진동이 커지면 AI가 정비를 권합니다. 3D 화면에서 해당 기계를 선택해 신호를 보고 정비 시점을 결정합니다.
+
+| 같은 주문에서 선택한 행동 | 마지막 출하 | 납기 결과 |
+| --- | ---: | ---: |
+| 110초에 권고를 승인하고 정비 | 211초 | 4초 여유 |
+| 고장이 난 뒤 수리 | 244초 | 29초 지연 |
+
+이 예제에서는 **33초** 차이가 났습니다. 여기에는 정비를 바로 승인한다는 가정이 있습니다. 실제로 기사가 올 때까지 생산을 계속한다면 결과가 달라집니다. [이 가정에 의견 남기기 → #5](https://github.com/Pyeong-an/open-mes-korea/issues/5)
+
+[![3D 화면에서 압입기를 선택해 진동 신호와 정비 권고를 확인하는 모습](https://raw.githubusercontent.com/Pyeong-an/open-mes-korea/refs/heads/feat/factory-lab/factory_lab/twin.png)](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/TWIN.md)
+
+모의 실험 한 건의 결과로 현장 성능을 예측할 수는 없습니다. [가상 주문 300건 비교](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/POLICY_AUDIT.md)에서는 AI가 193건, 단순 센서 규칙이 197건의 납기를 지켰습니다.
+
+## 직접 실행하기
+
+Python 3.10 이상과 Git이 있는 컴퓨터에서 아래 명령을 실행하세요. 기본 실험은 Python 표준 라이브러리로 동작합니다.
+
+```sh
+git clone --depth 1 --branch feat/factory-lab https://github.com/Pyeong-an/open-mes-korea.git factory-lab-demo
+cd factory-lab-demo
+python factory_lab/server.py --ephemeral
+```
+
+[3D 정비 실험 열기](http://127.0.0.1:8765/maintenance?twin=1) → **다음 권고까지** → **압입 조립** → **정비 판단 보기** 순서로 진행하세요. 위 명령은 서버를 끄면 실험 기록이 사라집니다.
+
+- [공장 설계](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/OPS.md)에서 설비 배치, 공용 운반차, 창고 크기를 바꿔 봅니다.
+- [검사와 재작업](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/README.md#7번-와셔는-어디로-갔을까)에서 불합격한 부품 한 개가 다시 검사받고 출하되는 과정을 따라갑니다.
+- 선택한 생산 실적을 [로컬 Open MES Korea](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/mes/README.md)에 기록하려면 별도로 Docker와 실험용 확장을 준비합니다.
+
+## 현장 경험으로 도와주세요
+
+아래에서 익숙한 단계 하나를 골라 **실제 업무와 다른 점 한 가지**를 알려 주세요. 설치 없이 일반적인 경험만 남겨도 됩니다. 원본 사진, 센서 로그, 거래처 정보, 도면 등 내부 자료는 공개하지 마세요.
+
+| 단계 | 아직 현장과 대조할 부분 |
+| --- | --- |
+| 주문과 출하 | [#1 같은 주문인데 예상보다 늦다면 어떤 대기 시간부터 확인하나요?](https://github.com/Pyeong-an/open-mes-korea/issues/1) |
+| 운반 | [#7 짐을 실은 시간, 빈 차로 이동한 시간, 통로에서 기다린 시간을 어떻게 나누나요?](https://github.com/Pyeong-an/open-mes-korea/issues/7) |
+| 설비와 센서 | [#6 기계가 여러 대일 때 몇 호기의 어느 시점 값인지 어떻게 확인하나요?](https://github.com/Pyeong-an/open-mes-korea/issues/6) |
+| 이상 경보 | [#3 정비 이력과 비교해 놓친 고장과 잘못 울린 경보를 어떻게 세나요?](https://github.com/Pyeong-an/open-mes-korea/issues/3) |
+| 정비 | [#5 정비 승인 즉시 멈추나요, 기사가 도착할 때까지 가동하나요?](https://github.com/Pyeong-an/open-mes-korea/issues/5) |
+| 와셔 검사 | [#2 정상 부품을 불량으로 보거나 균열을 놓치는 경우가 얼마나 되나요?](https://github.com/Pyeong-an/open-mes-korea/issues/2) |
+| 재검사와 출하 | [#4 일부 부품이 보류되면 나머지 양품은 언제 먼저 출하할 수 있나요?](https://github.com/Pyeong-an/open-mes-korea/issues/4) |
+
+[공개 데이터 실험](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/industrial/README.md) · [3D 검증 22항목](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/TWIN_CHECKS.md) · [로그와 3D 모델 대조](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/TWIN_REVIEW.md) · [저사양 PC 설정](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/PERFORMANCE.md) · [3D 최적화](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/TWIN_OPTIMIZATION.md) · [성능 및 복구 검증](https://github.com/Pyeong-an/open-mes-korea/blob/feat/factory-lab/factory_lab/FORK_REVIEW.md)
+
+---
+
+## 원본 프로젝트 소개
+
 <div align="center">
 
 # Open MES Korea
