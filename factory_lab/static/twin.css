@@ -111,6 +111,11 @@
  .tw-summary>div{padding:0 9px}
 }
 
+.tw .tw-routes{border-top:1px solid var(--hair);font:inherit;padding:9px 16px;overflow-wrap:anywhere}
+.tw-routes summary{cursor:pointer;color:var(--a);font-weight:650}
+.tw-routes small{display:block;color:var(--mute);margin:9px 0}
+.tw-routes ol{padding-left:22px;margin:0;line-height:1.85}
+.tw-routes li::marker{color:var(--a)}
 .tw .tw-export{box-sizing:border-box;color:var(--ink);width:min(390px,94vw);padding:22px;border:1px solid var(--hair);border-radius:14px;box-shadow:0 18px 64px #143b4940}
 .tw-export::backdrop{background:#0c263a75}
 .tw-export strong{font-size:17px}

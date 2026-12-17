@@ -539,7 +539,8 @@ window.createTwinGL = function createTwinGL(host, {select, move, lost}) {
     if(reset||changed)rebuild=true;
     geometry=shape;modeKey=key;
     const retarget=following&&(changed||frame.selected!==next.selected||frame.lane!==next.lane);
-    frame=next;scene=coords(next);
+    const routes=next.source==="studio"?(changed?art.routes(next.stations):scene.routes):null;
+    frame=next;scene=coords(next);scene.routes=routes;
     if(reset){drag=pinch=null;pointers.clear();resetView();}
     else if(retarget)focus(frame.selected,frame.lane);
     if(changed)resize();

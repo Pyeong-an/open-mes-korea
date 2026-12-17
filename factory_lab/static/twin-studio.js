@@ -109,7 +109,7 @@
     ];
     const mes=raw.receipt?"MES 실적 수신 확인":raw.mes?"MES 실적 미전송":"독립 실행";
     return {
-      source:"studio",run_id:raw.run_id,version:raw.rev,tick:p?.tick??0,paused:paused||p?.status!=="running",
+      source:"studio",transport:config.ops?.transport,run_id:raw.run_id,version:raw.rev,tick:p?.tick??0,paused:paused||p?.status!=="running",
       speed,selected:picked.id,lane:picked.lanes.some(l=>l.lane===lane)?lane:1,
       editable:!p&&!history,stations,buffers:[],transfers,materials:p?.materials||config.materials,
       shipped:p?.shipped??0,good:p?.good??0,rejected:p?.rejected??0,finished:p?.finished??0,

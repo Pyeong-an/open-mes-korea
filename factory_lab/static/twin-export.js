@@ -29,6 +29,7 @@
     };
     const binary=[],geometry=new Map(),styles=new Map(),parts=new Map();
     const yTurn=a=>[0,-Math.sin(a/2),0,Math.cos(a/2)];
+    if(scene.routes)Object.assign(meta,{transport:frame.transport||"dedicated",links:scene.routes.links});
     const root={name:"Factory Lab",children:[],extras:meta};
     if(scale!==1)root.scale=[scale,scale,scale];
     if(angle)root.rotation=yTurn(angle*Math.PI/180);

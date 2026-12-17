@@ -46,6 +46,44 @@ def inspect(path, count):
     return root, lanes
 
 
+def routes(page):
+    """Compare every link against the simulator, including overlaps and common docks."""
+    from math import ceil, dist
+    from random import Random
+    from types import SimpleNamespace
+
+    from plant import INBOUND, OUTBOUND
+    from plant_ops import conflicts
+
+    rng = Random(753)
+    cells = [(x, y) for x in range(10) for y in range(6)]
+    cases = [[(2, 3), (4, 3)], [(0, 3), (7, 3), (2, 3)], [(0, 0), (6, 4), (6, 0), (0, 4)],
+             [(0, 0), (2, 2), (1, 0)], [(0, 0), (2, 2), (1, 1)]]
+    cases.extend(rng.sample(cells, 1 + i % 12) for i in range(252))
+    reports = page.evaluate("""cases => cases.map(points=>
+        twinModels.routes(points.map(([x,y])=>({x,y}))))""", cases)
+    total = 0
+    for case, report in zip(cases, reports, strict=True):
+        points = [INBOUND, *case, OUTBOUND]
+        links = [SimpleNamespace(start=a, end=b) for a, b in zip(points, points[1:])]
+        total += len(links)
+        pairs = passes = 0
+        for link, data in zip(links, report["links"], strict=True):
+            hits = [j for j, other in enumerate(links, 1) if other is not link and conflicts(link, other)]
+            pairs += len(hits)
+            # Independent separating-axis check for a straight segment
+            # against the interior of each non-endpoint unit grid cell.
+            (a, b), (c, d) = link.start, link.end
+            via = [j for j, (x, y) in enumerate(case, 1)
+                   if (x, y) not in (link.start, link.end) and
+                   min(a, c) <= x <= max(a, c) and min(b, d) <= y <= max(b, d) and
+                   2 * abs((c - a) * (y - b) - (d - b) * (x - a)) < abs(c - a) + abs(d - b)]
+            passes += bool(via)
+            assert data == dict(seconds=ceil(dist(link.start, link.end)), through=via, cross=hits)
+        assert report["pairs"] == pairs // 2 and report["passes"] == passes
+    print("PASS", len(cases), "layouts,", total, "directed links", flush=True)
+
+
 def exercise(page, url, folder):
     commands = []
     page.on("request", lambda r: commands.append(r.url) if r.method != "GET" else None)
@@ -92,12 +130,16 @@ def exercise(page, url, folder):
     assert meta["scale"] == "illustrative"
     page.goto(url + "/studio?twin=1")
     page.wait_for_selector(".tw-studio canvas")
+    routes(page)
     begin(page, stress_config(page))
     samples(page, 6)
+    page.click(".tw-routes summary")
+    assert page.locator(".tw-routes li").count() == 13
     tool(page, "isolate")
     tool(page, "export")
     root, lanes = save("studio", 48)
     assert root["extras"]["tick"] == 6 and "cell9" not in json.dumps(lanes)
+    assert len(root["extras"]["links"]) == 13
     assert len({tuple(s["translation"]) for s in lanes}) == 48
     assert all(s["extras"]["lane"] == i % 4 + 1 for i, s in enumerate(lanes))
     assert lanes[34]["extras"]["state"] in ("down", "failed", "repair")

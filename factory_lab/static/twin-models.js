@@ -341,6 +341,48 @@ window.twinModels = (() => {
   }
 
   const racks=[-4.68,-1.75].map(z=>({x:-13.2,z,a:0,w:.93,d:1.32,h:2.9}));
+  // Same directed links and grid as plant._Shuttle. Common berths are
+  // independent, apart from collinear overlap (plant_ops.conflicts).
+  function routes(stations){
+    const points=[[-1,3],...stations.map(s=>[s.x,s.y]),[10,3]];
+    const side=([x,y],[u,v],[a,b])=>(u-x)*(b-y)-(v-y)*(a-x);
+    function crosses(a,b,c,d){
+      const x=side(a,b,c),y=side(a,b,d);
+      if(!x&&!y){
+        const k=a[0]===b[0]?1:0;
+        return Math.max(Math.min(a[k],b[k]),Math.min(c[k],d[k]))<
+          Math.min(Math.max(a[k],b[k]),Math.max(c[k],d[k]));
+      }
+      return b!==c&&x*y<=0&&side(c,d,a)*side(c,d,b)<=0;
+    }
+    // Clip against the open unit cell. A tangent at a corner doesn't enter.
+    function enters(a,b,p){
+      let lo=0,hi=1;
+      for(let k=0;k<2;k++){
+        const length=b[k]-a[k],center=p[k]-a[k];
+        if(!length){if(center)return false;continue;}
+        const t=center/length,r=.5/Math.abs(length);
+        lo=Math.max(lo,t-r);hi=Math.min(hi,t+r);
+      }
+      return hi-lo>1e-9;
+    }
+    const links=points.slice(1).map((b,i)=>{
+      const a=points[i],through=[];
+      for(let j=1;j<points.length-1;j++){
+        if(j!==i&&j!==i+1&&enters(a,b,points[j]))through.push(j);
+      }
+      const seconds=Math.ceil(Math.sqrt((a[0]-b[0])**2+(a[1]-b[1])**2));
+      return {seconds,through,cross:[]};
+    });
+    let pairs=0;
+    for(let i=0;i<links.length;i++)for(let j=i+1;j<links.length;j++){
+      if(crosses(points[i],points[i+1],points[j],points[j+1])){
+        links[i].cross.push(j+1);links[j].cross.push(i+1);pairs++;
+      }
+    }
+    return {links,pairs,passes:links.filter(t=>t.through.length).length};
+  }
+
   function deck(g,scene,isolated=false) {
     const {b,c,ao}=g, {width:w,depth:d,fixed,csv}=scene;
     // Cast concrete table with expansion joints and high-contrast safety margins.
@@ -393,7 +435,9 @@ window.twinModels = (() => {
       const route=[[-13.2,1.2],...scene.layout.map(e=>[e.x,e.z]),[13.2,1.2]];
       route.slice(1).forEach(([x,z],i)=>{
         const [x0,z0]=route[i], length=Math.hypot(x-x0,z-z0), angle=Math.atan2(z-z0,x-x0);
-        b((x+x0)/2,.012,(z+z0)/2,length,.013,.32,0x95b4bd,0,angle);
+        const link=scene.routes?.links[i];
+        const color=link?.through.length?0xd45834:link?.cross.length?0xe6a231:0x95b4bd;
+        b((x+x0)/2,.012,(z+z0)/2,length,.013,.32,color,0,angle);
         arrow(g,(x+x0)/2,(z+z0)/2,angle,1.55,ocean);
       });
       // Stock shelving and the outbound staging lanes are fixed location landmarks.
@@ -462,5 +506,5 @@ window.twinModels = (() => {
     if(transfers.length)g.begin(0,0,1,0,low);
   }
 
-  return {deck, machine, record, activity, loads, corners, stateOf, racks};
+  return {routes, deck, machine, record, activity, loads, corners, stateOf, racks};
 })();

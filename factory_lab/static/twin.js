@@ -107,6 +107,7 @@
       </div>
       <div class="tw-summary"></div>
       <div class="tw-foot"><span></span><small></small></div>
+      ${source==="studio"?'<details class="tw-routes"><summary></summary><small></small><ol></ol></details>':""}
       <div class="tw-time" hidden>
         <div><button type="button" data-tw="back" aria-label="이전 기록">◀</button>
         <button type="button" data-tw="play">재생</button>
@@ -243,6 +244,19 @@
       action.hidden=!!replay||stale||!opt.inspect||(!frame.latest&&frame.active!==focused);
       action.textContent=source==="vision"?"검사 사진 보기":"정비 판단 보기";
       render(".tw-summary",(frame.stats||[]).map(([k,v])=>`<div>${esc(k)} <b>${esc(v)}</b></div>`).join(""));
+      if(source==="studio"){
+        const {links,pairs,passes}=stage.snapshot().scene.routes;
+        const docks=["입고",...list.map(s=>s.name),"출하"];
+        text(".tw-routes summary",`운반 구간 ${links.length}개 · 교차·겹침 ${pairs}쌍 · 다른 공정 칸 통과 ${passes}구간`);
+        const info=frame.transport==="crossing"?"교차 구간은 왕복이 끝날 때까지 출발을 기다립니다.":
+          frame.transport==="shared"?"공용차가 수거하러 가는 빈 차 경로는 매번 달라집니다.":"전용차는 교차 구간에서도 독립적으로 움직입니다.";
+        text(".tw-routes small",info+" 표기한 초는 직선 편도 기본값입니다. 대기·우회·통로 폭은 제외합니다.");
+        render(".tw-routes ol",links.map((t,i)=>{
+          const via=t.through.length?" · "+t.through.map(j=>esc(docks[j])).join(", ")+" 칸 통과":"";
+          const cross=t.cross.length?" · "+t.cross.join(", ")+"번과 교차·겹침":"";
+          return `<li>${esc(docks[i])} → ${esc(docks[i+1])} <b>${t.seconds}초</b>${cross}${via}</li>`;
+        }).join(""));
+      }
       text(".tw-foot span",frame.notice||"");
       foot();
       find(".tw-foot").title=frame.run_id?"실행 "+frame.run_id:"";
